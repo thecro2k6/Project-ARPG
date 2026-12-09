@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "enemy.fixture_stalker",
+    display_name: "Fixture Stalker",
+    max_health: 40.0,
+    move_speed: 2.5,
+    aggro_radius: 8.0,
+    leash_radius: 16.0,
+    retarget_threshold: 0.75,
+    trigger_range: 1.7,
+    damage: 6.0,
+    telegraph_seconds: 0.5,
+    active_seconds: 0.1,
+    recovery_seconds: 0.4,
+    cooldown_seconds: 1.0,
+    attack_shape: MeleeSector(
+        range: 1.8,
+        half_angle_radians: 0.9,
+    ),
+)

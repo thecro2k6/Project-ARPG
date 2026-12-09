@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "enemy.ashen_stalker",
+    display_name: "Ashen Stalker",
+    max_health: 50.0,
+    move_speed: 2.8,
+    aggro_radius: 9.0,
+    leash_radius: 18.0,
+    retarget_threshold: 0.75,
+    trigger_range: 1.75,
+    damage: 8.0,
+    telegraph_seconds: 0.55,
+    active_seconds: 0.12,
+    recovery_seconds: 0.45,
+    cooldown_seconds: 1.10,
+    attack_shape: MeleeSector(
+        range: 1.9,
+        half_angle_radians: 0.959931,
+    ),
+)

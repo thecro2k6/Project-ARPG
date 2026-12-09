@@ -1,11 +1,11 @@
-# Engineering Audit Findings — Phase 0 / Phase 1 / Phase 2
+# Engineering Audit Findings — Phase 0 / Phase 1 / Phase 2 / Phase 3
 
 **Audit date:** 2026-12-09  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
-**Inspected HEAD:** `92fb753c637e59f92aa4be0778c557c7072eebb3` (plus subsequent Phase 2 implementation in working tree)  
-**Audit state:** Static source/documentation audit and Phase 2 source implementation completed; Rust toolchain and native runtime validation not available.  
-**Phase state:** Phase 0, Phase 1, and Phase 2 remain unaccepted (**In progress** / awaiting Cargo & native validation).
+**Inspected baseline:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f` (plus subsequent Phase 3 action-combat source implementation)  
+**Audit state:** Phase 3 source/documentation implementation completed; Rust toolchain and native runtime validation not available.  
+**Phase state:** Phase 0, Phase 1, Phase 2, and Phase 3 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -127,21 +127,32 @@ Native testing must assess immediate retargeting, stop distance, reversal behavi
 
 - `NavGrid2d` checks static obstacles only; players and the two melee enemies do not push each other apart dynamically when standing within overlapping melee ranges, and an enemy's melee approach does not prevent two enemies from standing at the same coordinate. Deferred until dynamic crowd/actor separation is explicitly required.
 
+### R-010 — Phase 3 action, Evade, and enemy telegraph tuning remains provisional
+
+- Player skill timings/damages/cooldowns (`Basic Strike` 12 dmg / `0.16s` windup, `Heavy Strike` 28 dmg / `0.42s` windup / `1.40s` cooldown, `Area Burst` 22 dmg / `2.2m` radius / `2.60s` cooldown), `Evade` (`4.2m`, `grants_invulnerability: false`, `1.10s` cooldown), and enemy telegraph/damage parameters (`Ashen Stalker` / `Ashen Mauler`) are provisional vertical-slice values authored in `assets/data/*.ron` and awaiting native play-feel verification.
+
 ## 4. Current source architecture and implementation inventory
 
 The following is a static source inventory, not a claim that the application has compiled or run:
 
+- `game/crates/arpg_domain/src/ids.rs`: `ZoneId`, `SkillId` (`skill.<name>`), and `EnemyArchetypeId` (`enemy.<name>`).
 - `game/crates/arpg_domain/src/navigation.rs`: Bevy-independent 2D grid navigation, obstacle footprints/inflation, connected-component reachability, deterministic integer-cost A*, supercover line-of-sight and path string-pulling, bounded destination resolution.
 - `game/crates/arpg_domain/src/movement.rs`: Bevy-independent movement configuration/modifiers/state, scalar forward speed, direction-change projection, held-cursor retarget behavior, distance-budget waypoint traversal, braking and arrival handling.
-- `game/crates/arpg_domain/src/combat.rs`: Bevy-independent validated `Health`, flat `DamageResult`, `AttackProfile`, single-strike `AttackState` timing, `EnemyAiState`, `EnemyBehaviorConfig`, approach retarget helpers, and `ray_sphere_intersection`.
+- `game/crates/arpg_domain/src/targeting.rs`: `TargetingMode`, `AreaShape::{MeleeSector, MeleeCapsule, Circle}`, directional/ground-target aim resolution, and spatial hit validation (`shape_hits_target`).
+- `game/crates/arpg_domain/src/evade.rs`: `EvadeSpec` (with explicit `grants_invulnerability: false`), grid-stepped `compute_evade_plan`, and `step_evade_runtime`.
+- `game/crates/arpg_domain/src/action.rs`: `ActionPhase`, `MovementPolicy`, `PhaseCancellationPolicy`, `ActionSpec`, and `ActionRuntime` with single-resolution active window and per-skill cooldowns.
+- `game/crates/arpg_domain/src/skills.rs`: `SkillDefinition`, `SkillCatalog`, and Phase 3 baseline skill constructors.
+- `game/crates/arpg_domain/src/combat.rs`: Bevy-independent validated `Health`, flat `DamageResult`, `EnemyAiState` (`Idle`, `Chasing`, `Telegraphing`, `Attacking`, `Recovery`, `Returning`, `Dead`), `EnemyCombatConfig`, `EnemyCombatRuntime`, approach retarget helpers, and `ray_sphere_intersection`.
+- `game/crates/arpg_content/src/`: RON schemas (`ZoneMetadata`, `SkillContentDefinition`, `EnemyContentDefinition`), directory loader, and cross-bundle schema/domain validation.
+- `game/crates/arpg_content_check/src/main.rs`: CLI validator for zones, skills, and enemy archetypes.
 - `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: `Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`.
 - `game/crates/arpg_app/src/plugins/world.rs`: 64 m × 64 m test courtyard, obstacle footprints, walkable player spawn, and headless construction support.
-- `game/crates/arpg_app/src/plugins/combat.rs`: combatant health/attack/dead markers, target selection resource, combat messages, event-driven flash/cue/death timers, world-space health bars, and selection ring visuals.
-- `game/crates/arpg_app/src/plugins/player.rs`: player entity, health, target-aware navigation approach, melee attack resolution, and spawn validation.
-- `game/crates/arpg_app/src/plugins/enemy.rs`: two validated courtyard melee enemies, AI state machine (`Idle -> Chasing -> Attacking -> Dead`), navigation chase, and melee retaliation.
-- `game/crates/arpg_app/src/plugins/input.rs`: enemy proxy ray picking (`LmbCaptureMode`), move-only left-button press/hold/release ground targeting, and click marker behavior.
+- `game/crates/arpg_app/src/plugins/combat.rs`: RON-loaded `GameCombatCatalog`, combatant health/dead markers, informational target selection, `SkillEffectMessage`, `AreaBurstCueState`/`AreaBurstCueMarker`, `EnemyTelegraphState`/`EnemyTelegraphVisual`, event-driven flash/cue/death timers, and health bars.
+- `game/crates/arpg_app/src/plugins/player.rs`: player entity, `PlayerActionState`, explicit skill/Evade activation & cancellation, `MovementPolicy` locomotion coexistence, and spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/enemy.rs`: two courtyard enemy variants (`Ashen Stalker`, `Ashen Mauler`), `EnemyCombatState`, non-homing committed telegraphs, grid chase/return navigation, and spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/input.rs`: enemy proxy ray picking (`LmbCaptureMode`), move-only left-button press/hold/release ground targeting, `CursorWorldAim`, `ActionBindings`, and `PlayerActionRequest`.
 - `game/crates/arpg_app/src/plugins/camera.rs`: fixed-angle camera follow, edge clamping, projection synchronization and ordering.
-- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and Phase 1 + Phase 2 integration tests.
+- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and 19 Phase 1 + Phase 3 headless integration tests.
 - Root React/Three.js files: workbench/prototype only; not the authoritative implementation of runtime navigation or gameplay.
 
 ## 5. Validation debt — mandatory evidence still outstanding
@@ -160,6 +171,7 @@ At the time of this update, no Rust toolchain was available in the working conta
 | Phase 0 manual smoke test | NOT VERIFIED |
 | Phase 1 manual movement/camera smoke test | NOT VERIFIED |
 | Phase 2 manual combat smoke test | NOT VERIFIED |
+| Phase 3 manual action-combat smoke test | NOT VERIFIED |
 
 ### Required PC validation sequence
 
@@ -175,7 +187,7 @@ cargo run -p arpg_content_check -- assets/data
 cargo run -p arpg_app
 ```
 
-Then perform the Phase 0, Phase 1, and Phase 2 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
+Then perform the Phase 0, Phase 1, Phase 2, and Phase 3 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
 
 ## 6. Acceptance and workflow guardrails
 
@@ -241,9 +253,13 @@ This ledger supplements those documents; it does not replace phase specification
 ### R-009 — Phase 2 selected-target auto-repeat is not the approved final combat model
 
 - **Severity:** Gameplay architecture / design alignment
-- **Status:** Direction corrected in source-of-truth documentation; Phase 2 implementation remains a temporary foundation prototype.
-- **Finding:** Phase 2 currently treats an enemy click as persistent target selection and automatically repeats the basic melee attack whenever the player is in range. That is adequate to exercise health, damage, attack timers, approach navigation, enemy retaliation, and death feedback, but it produces a target-lock/auto-attack interaction rather than the requested Path of Exile 2-inspired action-combat direction.
-- **Correction:** Added ADR-P012 and updated the game design baseline, Phase 2 specification, roadmap, and project status. The approved direction requires explicit player-issued attacks/skills, spatial/directional/area targeting where appropriate, movement/action coexistence, per-action commitment and interruption rules, active evade, readable enemy attack telegraphs, and differentiated skill behaviours. Click-to-move remains the approved movement baseline.
-- **Implementation consequence:** Do not expand the current auto-repeat target loop as the default skill execution model. Retain it only as a Phase 2 technical test harness. Phase 3 must replace/extend the player-facing interaction with an action-combat vertical slice and corresponding domain/ECS tests.
-- **Scope guard:** This correction does not authorize speculative WASD movement, controller bindings, a complete support-gem system, passive tree, broad skill catalogue, or full damage/defence matrix.
-- **Validation:** Documentation/static source alignment only. No Rust code was changed or compiled in this correction; all Cargo/native validation remains NOT RUN / NOT VERIFIED.
+- **Status:** Superseded in source by Phase 3 explicit action combat; Cargo & native verification pending.
+- **Finding:** Phase 2 previously treated an enemy click as persistent target selection and automatically repeated the basic melee attack whenever the player was in range. That exercised initial plumbing, but produced a target-lock/auto-attack interaction rather than the approved Path of Exile 2-inspired action-combat direction (ADR-P012).
+- **Correction:** Replaced the Phase 2 auto-repeat target loop in `/game` with the Phase 3 action-combat vertical slice (`docs/phase-3/PHASE_3_SPEC.md`, ADR-P012 through ADR-P016): `LMB` on an enemy now selects/inspects only (no move, no auto-attack), skills (`RMB`/`1` Basic Strike, `Q` Heavy Strike, `W` Area Burst) and `Space` Evade require explicit player commands and validate spatial shapes/grid displacement, and enemies execute non-homing telegraphs.
+- **Validation:** Source and headless integration tests authored; all Cargo/native checks remain NOT RUN / NOT VERIFIED due to missing Rust toolchain in container.
+
+## 12. Phase 3 action-combat source implementation — 2026-12-09
+
+- Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (82 total source-level tests across `/game`: 39 domain, 7 content, 2 CLI, 34 app).
+- Container validation performed: static grep/layout hygiene checks only (no `unsafe`, no `unwrap(`/`expect(`, zero Bevy imports in `arpg_domain`, root workbench preserved, no `.github` workflows, no hand-authored `Cargo.lock`).
+- **Validation remains NOT RUN / NOT VERIFIED:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual smoke tests.

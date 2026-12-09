@@ -1,0 +1,38 @@
+(
+    content_version: 1,
+    id: "skill.area_burst",
+    display_name: "Area Burst",
+    targeting: GroundTargeted,
+    shape: Circle(
+        radius: 2.2,
+    ),
+    damage: 22.0,
+    max_cast_range: 7.5,
+    resource_cost: 0.0,
+    lifecycle: (
+        skill_id: "skill.area_burst",
+        windup_seconds: 0.28,
+        active_seconds: 0.10,
+        recovery_seconds: 0.28,
+        cooldown_seconds: 2.60,
+        windup_movement: StationaryCommitted,
+        active_movement: StationaryCommitted,
+        recovery_movement: MovementReduced(
+            speed_multiplier: 0.45,
+        ),
+        cancellation: (
+            move_cancels_windup: false,
+            move_cancels_active: false,
+            move_cancels_recovery: true,
+            evade_cancels_windup: true,
+            evade_cancels_active: false,
+            evade_cancels_recovery: true,
+            skill_cancels_windup: false,
+            skill_cancels_active: false,
+            skill_cancels_recovery: true,
+        ),
+        scales_with_action_speed: true,
+        cooldown_starts_on_begin: false,
+    ),
+    evade: None,
+)

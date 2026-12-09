@@ -31,5 +31,7 @@ impl Plugin for CorePlugin {
 }
 
 fn log_in_world_ready() {
-    info!("Project ARPG Phase 2 scene ready (click/hold ground to move, click enemy to attack)");
+    info!(
+        "Project ARPG Phase 3 scene ready (LMB ground move / enemy select, RMB/1 Basic Strike, Q Heavy Strike, W Area Burst, Space Evade)"
+    );
 }

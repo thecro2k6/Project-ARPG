@@ -21,7 +21,7 @@ pub fn build_app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Project ARPG — Phase 2".to_owned(),
+                    title: "Project ARPG — Phase 3".to_owned(),
                     resolution: WindowResolution::new(1920, 1080),
                     ..default()
                 }),
@@ -54,7 +54,7 @@ pub fn build_headless_app() -> App {
     app
 }
 
-/// Builds a headless Bevy application running the full Phase 2 gameplay plugins
+/// Builds a headless Bevy application running the full Phase 3 gameplay plugins
 /// (`Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`) without
 /// requiring a GPU window or rendering backend.
 #[must_use]
@@ -85,7 +85,8 @@ pub fn run() -> AppExit {
 mod tests {
     use std::time::Duration;
 
-    use arpg_domain::combat::{ENEMY_MAX_HEALTH, EnemyAiState, PLAYER_MAX_HEALTH};
+    use arpg_domain::action::ActionPhase;
+    use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
     use bevy::time::TimeUpdateStrategy;
@@ -95,15 +96,19 @@ mod tests {
         CameraConfig, CameraFollowConfig, CameraTarget, MainCamera, compute_camera_transform,
     };
     use crate::plugins::combat::{
-        AttackCueState, CombatAttack, CombatTargetSelection, CombatantDead, CombatantHealth,
-        DeathPresentationState, Enemy, EnemySelectRequest, HitFlashState, TargetableProxy,
+        AreaBurstCueState, AttackCueState, CombatTargetSelection, CombatantDead, CombatantHealth,
+        DeathPresentationState, Enemy, EnemySelectRequest, EnemyTelegraphState, HitFlashState,
+        TargetableProxy, area_burst_id, ashen_mauler_id, ashen_stalker_id, basic_strike_id,
+        evade_id, heavy_strike_id,
     };
-    use crate::plugins::enemy::EnemyMovementState;
+    use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyCombatState, EnemyMovementState};
     use crate::plugins::input::{
-        ClickMarker, GroundMoveRequest, GroundSelection, LmbCaptureMode, PointerActionState,
-        PointerRayOutcome, evaluate_pointer_ray,
+        ClickMarker, CursorWorldAim, GroundMoveRequest, GroundSelection, LmbCaptureMode,
+        PlayerActionRequest, PointerActionState, PointerRayOutcome, evaluate_pointer_ray,
     };
-    use crate::plugins::player::{Player, PlayerMovementModifiers, PlayerMovementState};
+    use crate::plugins::player::{
+        Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
+    };
     use crate::plugins::world::{GroundPlane, NavWorld};
     use crate::states::AppState;
 
@@ -140,6 +145,26 @@ mod tests {
         movement.state.phase
     }
 
+    fn player_action_phase(app: &mut App) -> ActionPhase {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<&PlayerActionState, With<Player>>();
+        let Ok(action) = query.single(app.world()) else {
+            panic!("expected single PlayerActionState");
+        };
+        action.runtime.phase()
+    }
+
+    fn player_health_current(app: &mut App) -> f32 {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<&CombatantHealth, With<Player>>();
+        let Ok(hp) = query.single(app.world()) else {
+            panic!("expected single Player CombatantHealth");
+        };
+        hp.health.current()
+    }
+
     fn click_marker_state(app: &mut App) -> (Vec3, Visibility) {
         let mut query = app
             .world_mut()
@@ -150,6 +175,62 @@ mod tests {
         (transform.translation, *visibility)
     }
 
+    fn enemy_entities(app: &mut App) -> Vec<Entity> {
+        let mut query = app.world_mut().query_filtered::<Entity, With<Enemy>>();
+        let mut list: Vec<Entity> = query.iter(app.world()).collect();
+        list.sort_by_key(|e| e.to_bits());
+        list
+    }
+
+    fn enemy_by_archetype(app: &mut App, archetype: &arpg_domain::ids::EnemyArchetypeId) -> Entity {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &EnemyCombatConfigComponent), With<Enemy>>();
+        for (entity, cfg) in query.iter(app.world()) {
+            if &cfg.config.archetype_id == archetype {
+                return entity;
+            }
+        }
+        panic!("expected enemy with archetype {archetype}");
+    }
+
+    fn entity_health(app: &App, entity: Entity) -> f32 {
+        let Some(health) = app.world().get::<CombatantHealth>(entity) else {
+            panic!("expected CombatantHealth on entity {entity:?}");
+        };
+        health.health.current()
+    }
+
+    fn teleport_player(app: &mut App, pos: Vec3) {
+        let mut q = app.world_mut().query_filtered::<
+            (&mut Transform, &mut GlobalTransform, &mut PlayerMovementState),
+            With<Player>,
+        >();
+        let Ok((mut tf, mut gtf, mut mov)) = q.single_mut(app.world_mut()) else {
+            panic!("expected single Player entity");
+        };
+        tf.translation = pos;
+        *gtf = GlobalTransform::from(*tf);
+        mov.state.position = PlanarPoint::new(pos.x, pos.z);
+        mov.state.stop();
+    }
+
+    fn teleport_enemy(app: &mut App, enemy: Entity, pos: Vec3) {
+        if let Some(mut tf) = app.world_mut().get_mut::<Transform>(enemy) {
+            tf.translation = pos;
+        }
+        if let Some(mut gtf) = app.world_mut().get_mut::<GlobalTransform>(enemy) {
+            *gtf = GlobalTransform::from(Transform::from_translation(pos));
+        }
+        if let Some(mut mov) = app.world_mut().get_mut::<EnemyMovementState>(enemy) {
+            mov.state.position = PlanarPoint::new(pos.x, pos.z);
+            mov.state.stop();
+        }
+        if let Some(mut combat) = app.world_mut().get_mut::<EnemyCombatState>(enemy) {
+            combat.runtime.home_position = PlanarPoint::new(pos.x, pos.z);
+        }
+    }
+
     #[test]
     fn headless_app_transitions_from_boot_to_in_world() {
         let mut app = build_headless_app();
@@ -158,8 +239,6 @@ mod tests {
             AppState::Boot
         );
 
-        // State transitions are applied before Update; the transition requested
-        // by the first Update is therefore observed on the following frame.
         app.update();
         assert_eq!(
             *app.world().resource::<State<AppState>>().get(),
@@ -264,7 +343,6 @@ mod tests {
             Some(updated_target)
         );
 
-        // Sending an out-of-bounds target while moving must preserve the valid route.
         app.world_mut().write_message(GroundMoveRequest {
             world_position: Vec3::new(50.0, 0.0, 50.0),
             is_held: true,
@@ -277,7 +355,6 @@ mod tests {
             Some(updated_target)
         );
 
-        // Stop sending messages (simulate button release); player finishes route to latest target.
         for _ in 0..240 {
             app.update();
             if player_phase(&mut app) == MovementPhase::Idle {
@@ -302,7 +379,6 @@ mod tests {
         let pos_before_flip = player_translation(&mut app);
         assert!(pos_before_flip.x > 0.5);
 
-        // Immediately reverse 180 degrees.
         app.world_mut().write_message(GroundMoveRequest {
             world_position: Vec3::new(-4.0, 0.0, 3.5),
             is_held: false,
@@ -322,7 +398,6 @@ mod tests {
     fn movement_routes_around_courtyard_pillar_and_clamps_blocked_clicks() {
         let mut app = setup_in_world_gameplay_app();
 
-        // Click directly inside the NE pillar at (7.5, 7.5): marker must clamp outside pillar.
         app.world_mut().write_message(GroundMoveRequest {
             world_position: Vec3::new(7.5, 0.0, 7.5),
             is_held: false,
@@ -342,7 +417,6 @@ mod tests {
             );
         }
 
-        // Now route cleanly from one side of the NE pillar (4.25, 7.25) to the far side (10.75, 7.75).
         app.world_mut().write_message(GroundMoveRequest {
             world_position: Vec3::new(4.25, 0.0, 7.25),
             is_held: false,
@@ -393,7 +467,6 @@ mod tests {
             is_held: false,
         });
 
-        // Advance one step and verify Projection is not mutated by CameraFollow alone.
         app.update();
         {
             let mut proj_query = app
@@ -414,7 +487,6 @@ mod tests {
                 break;
             }
         }
-        // Let camera follow finish settling after arrival.
         for _ in 0..90 {
             app.update();
         }
@@ -441,8 +513,6 @@ mod tests {
     fn camera_config_sync_runs_before_final_follow_transform_update() {
         let mut app = setup_in_world_gameplay_app();
 
-        // Move the player directly to create a changed follow target in the same
-        // frame that the camera configuration and projection are changed.
         {
             let mut player_query = app
                 .world_mut()
@@ -536,41 +606,20 @@ mod tests {
         assert!((player_translation(&mut app) - target).length() < 1e-4);
     }
 
-    fn enemy_entities(app: &mut App) -> Vec<Entity> {
-        let mut query = app.world_mut().query_filtered::<Entity, With<Enemy>>();
-        let mut list: Vec<Entity> = query.iter(app.world()).collect();
-        list.sort_by_key(|e| e.to_bits());
-        list
-    }
-
-    fn entity_health(app: &App, entity: Entity) -> f32 {
-        let Some(health) = app.world().get::<CombatantHealth>(entity) else {
-            panic!("expected CombatantHealth on entity {entity:?}");
-        };
-        health.health.current()
-    }
-
-    fn teleport_enemy(app: &mut App, enemy: Entity, pos: Vec3) {
-        if let Some(mut tf) = app.world_mut().get_mut::<Transform>(enemy) {
-            tf.translation = pos;
-        }
-        if let Some(mut gtf) = app.world_mut().get_mut::<GlobalTransform>(enemy) {
-            *gtf = GlobalTransform::from(Transform::from_translation(pos));
-        }
-        if let Some(mut mov) = app.world_mut().get_mut::<EnemyMovementState>(enemy) {
-            mov.state.position = PlanarPoint::new(pos.x, pos.z);
-            mov.state.stop();
-        }
-    }
-
     #[test]
-    fn two_enemies_spawn_at_valid_walkable_positions_with_unique_entities() {
+    fn two_distinct_enemy_variants_spawn_at_walkable_positions() {
         let mut app = setup_in_world_gameplay_app();
         let enemies = enemy_entities(&mut app);
         assert_eq!(enemies.len(), 2);
         assert_ne!(enemies[0], enemies[1]);
 
-        for enemy in enemies {
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        assert_ne!(stalker, mauler);
+        assert_eq!(entity_health(&app, stalker), 50.0);
+        assert_eq!(entity_health(&app, mauler), 75.0);
+
+        for enemy in [stalker, mauler] {
             let Some(tf) = app.world().get::<Transform>(enemy) else {
                 panic!("expected Transform on enemy");
             };
@@ -580,21 +629,20 @@ mod tests {
                     .grid()
                     .is_world_point_clear(PlanarPoint::new(tf.translation.x, tf.translation.z))
             );
-            assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH);
             assert!(app.world().get::<TargetableProxy>(enemy).is_some());
+            assert!(app.world().get::<EnemyTelegraphState>(enemy).is_some());
         }
     }
 
     #[test]
-    fn enemy_click_selects_nearest_without_ground_move_and_ground_click_clears_target() {
+    fn enemy_click_selects_without_moving_or_auto_attacking_and_ground_click_clears_target() {
         let mut app = setup_in_world_gameplay_app();
-        let enemies = enemy_entities(&mut app);
-        let far_enemy = enemies[0];
-        let near_enemy = enemies[1];
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
 
-        // Stack both enemies along the same vertical ray to verify nearest proxy wins.
-        teleport_enemy(&mut app, far_enemy, Vec3::new(-4.0, 0.0, -5.5));
-        teleport_enemy(&mut app, near_enemy, Vec3::new(-4.0, 2.0, -5.5));
+        // Move mauler far north so it does not interfere; place stalker inside melee distance of player spawn.
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -25.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.0));
 
         let mut ground_query = app
             .world_mut()
@@ -611,7 +659,7 @@ mod tests {
             .map(|(e, gtf, proxy)| (e, gtf.translation() + proxy.local_offset, proxy.radius))
             .collect();
 
-        let enemy_ray = Ray3d::new(Vec3::new(-4.0, 12.0, -5.5), Dir3::NEG_Y);
+        let enemy_ray = Ray3d::new(Vec3::new(0.0, 12.0, 5.0), Dir3::NEG_Y);
         let mut pointer = PointerActionState::default();
         let press_outcome = evaluate_pointer_ray(
             enemy_ray,
@@ -620,49 +668,36 @@ mod tests {
             &ground_gtf,
             candidates.clone(),
         );
-        assert_eq!(press_outcome, PointerRayOutcome::SelectedEnemy(near_enemy));
+        assert_eq!(press_outcome, PointerRayOutcome::SelectedEnemy(stalker));
         assert_eq!(pointer.mode, LmbCaptureMode::EnemyClick);
 
-        // Holding mouse button after an enemy click must NOT emit a GroundMoveRequest.
+        // Holding after enemy click must NOT emit movement.
         let held_after_enemy =
-            evaluate_pointer_ray(enemy_ray, true, &mut pointer, &ground_gtf, candidates.clone());
+            evaluate_pointer_ray(enemy_ray, true, &mut pointer, &ground_gtf, candidates);
         assert_eq!(held_after_enemy, PointerRayOutcome::Ignored);
 
-        // Dispatch enemy select into ECS world and confirm ground selection stays empty.
+        // Select enemy via LMB and advance 45 frames: NO movement and NO automatic player attack!
+        let spawn_pos = player_translation(&mut app);
         app.world_mut()
-            .write_message(EnemySelectRequest { enemy: near_enemy });
-        app.update();
+            .write_message(EnemySelectRequest { enemy: stalker });
+        for _ in 0..45 {
+            app.update();
+        }
         assert_eq!(
             app.world()
                 .resource::<CombatTargetSelection>()
                 .selected_enemy,
-            Some(near_enemy)
+            Some(stalker)
         );
-        assert!(
-            app.world()
-                .resource::<GroundSelection>()
-                .last_world_position
-                .is_none()
-        );
+        assert_eq!(player_translation(&mut app), spawn_pos);
+        assert_eq!(player_phase(&mut app), MovementPhase::Idle);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+        assert_eq!(entity_health(&app, stalker), 50.0);
 
-        // Clicking open ground cancels the combat target and initiates ground movement.
-        pointer.mode = LmbCaptureMode::Idle;
-        let ground_ray = Ray3d::new(Vec3::new(0.0, 12.0, 7.5), Dir3::NEG_Y);
-        let ground_outcome =
-            evaluate_pointer_ray(ground_ray, false, &mut pointer, &ground_gtf, candidates);
-        let PointerRayOutcome::MoveGround {
-            world_position,
-            is_held,
-        } = ground_outcome
-        else {
-            panic!("expected ground move outcome");
-        };
-        assert!(!is_held);
-        assert!((world_position - Vec3::new(0.0, 0.0, 7.5)).length() < 1e-4);
-
+        // Clicking open ground clears target selection and initiates click-to-move.
         app.world_mut().write_message(GroundMoveRequest {
-            world_position,
-            is_held,
+            world_position: Vec3::new(0.0, 0.0, 7.5),
+            is_held: false,
         });
         app.update();
         assert!(
@@ -675,59 +710,181 @@ mod tests {
     }
 
     #[test]
-    fn selecting_second_enemy_replaces_first_target_and_cancels_pending_wind_up() {
+    fn explicit_basic_strike_hits_directional_sector_misses_behind_and_does_not_auto_repeat() {
         let mut app = setup_in_world_gameplay_app();
-        let enemies = enemy_entities(&mut app);
-        let enemy_a = enemies[0];
-        let enemy_b = enemies[1];
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
 
-        // Put both enemies in melee range of player spawn (0.0, 0.0, 3.5).
-        teleport_enemy(&mut app, enemy_a, Vec3::new(-1.2, 0.0, 3.5));
-        teleport_enemy(&mut app, enemy_b, Vec3::new(1.2, 0.0, 3.5));
+        // Stalker is in front (+Z at 5.1m from 3.5m = 1.6m), Mauler is directly behind (2.2m = 1.3m behind).
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.1));
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, 2.2));
 
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy: enemy_a });
-        // Run a few frames into enemy_a wind-up (0.20s wind-up => 5 frames is ~0.083s).
-        for _ in 0..5 {
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 6.5)),
+        });
+
+        // Early windup frame: no hit yet (0.16s windup).
+        app.update();
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Windup);
+        assert_eq!(entity_health(&app, stalker), 50.0);
+        assert_eq!(entity_health(&app, mauler), 75.0);
+
+        // Advance past windup -> active -> recovery -> idle (40 frames = 0.67s).
+        for _ in 0..40 {
             app.update();
         }
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+        // Exactly ONE directional strike hit Stalker (12 damage); Mauler behind took zero!
+        assert_eq!(entity_health(&app, stalker), 38.0);
+        assert_eq!(entity_health(&app, mauler), 75.0);
 
-        let mut atk_q = app
-            .world_mut()
-            .query_filtered::<&CombatAttack, With<Player>>();
-        let Ok(atk) = atk_q.single(app.world()) else {
-            panic!("expected Player CombatAttack");
-        };
-        assert!(atk.state.is_winding_up());
-        assert_eq!(atk.pending_target, Some(enemy_a));
-        assert_eq!(entity_health(&app, enemy_a), ENEMY_MAX_HEALTH);
-
-        // Immediately select enemy_b; enemy_a receives no partial hit and wind-up restarts on enemy_b.
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy: enemy_b });
-        app.update();
-
-        assert_eq!(
-            app.world()
-                .resource::<CombatTargetSelection>()
-                .selected_enemy,
-            Some(enemy_b)
-        );
-        assert_eq!(entity_health(&app, enemy_a), ENEMY_MAX_HEALTH);
+        // Advance another 40 frames with zero input: must NOT auto-repeat!
+        for _ in 0..40 {
+            app.update();
+        }
+        assert_eq!(entity_health(&app, stalker), 38.0);
     }
 
     #[test]
-    fn player_approaches_out_of_range_target_around_obstacle_without_crossing_blocked_cells() {
+    fn heavy_strike_resists_ground_move_cancels_on_evade_and_uses_independent_cooldown() {
         let mut app = setup_in_world_gameplay_app();
-        let enemy = enemy_entities(&mut app)[0];
-        // Place enemy directly north of the central plinth (0, 0, -3.5) from player at (0, 0, 3.5).
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, -3.5));
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -25.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.8));
 
+        // 1. Trigger Heavy Strike aimed +Z.
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 8.0)),
+        });
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Windup);
+
+        // GroundMoveRequest during Heavy Strike windup must be ignored.
+        let windup_pos = player_translation(&mut app);
+        app.world_mut().write_message(GroundMoveRequest {
+            world_position: Vec3::new(-5.0, 0.0, 3.5),
+            is_held: false,
+        });
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Windup);
+        assert_eq!(player_translation(&mut app), windup_pos);
+
+        // 2. Evade cancels Heavy Strike mid-windup without consuming Heavy Strike cooldown!
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 3.5)),
+        });
+        for _ in 0..30 {
+            app.update();
+        }
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+        assert_eq!(entity_health(&app, stalker), 50.0);
+        assert!(player_translation(&mut app).x > 3.8);
+
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&PlayerActionState, With<Player>>();
+            let Ok(act) = q.single(app.world()) else {
+                panic!("expected PlayerActionState");
+            };
+            assert!(act.runtime.is_off_cooldown(&heavy_strike_id()));
+            assert!(!act.runtime.is_off_cooldown(&evade_id()));
+        }
+
+        // 3. Re-position player and execute full Heavy Strike (28 damage, 1.40s cooldown).
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, 3.5));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.8));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 8.0)),
+        });
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(entity_health(&app, stalker), 22.0);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        // Heavy Strike is on cooldown, while Basic Strike remains immediately usable!
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 8.0)),
+        });
+        app.update();
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 8.0)),
+        });
+        app.update();
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Windup);
+    }
+
+    #[test]
+    fn area_burst_hits_multiple_enemies_at_ground_target_without_selection() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+
+        // Position both enemies inside a 2.2m radius around (4.5, 4.0) while neither is selected.
+        teleport_enemy(&mut app, stalker, Vec3::new(3.8, 0.0, 4.2));
+        teleport_enemy(&mut app, mauler, Vec3::new(5.4, 0.0, 3.8));
+        assert!(
+            app.world()
+                .resource::<CombatTargetSelection>()
+                .selected_enemy
+                .is_none()
+        );
+
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: area_burst_id(),
+            cursor_world_aim: Some(PlanarPoint::new(4.5, 4.0)),
+        });
+
+        let mut burst_visual_seen = false;
+        for _ in 0..50 {
+            app.update();
+            let burst_cue = app.world().resource::<AreaBurstCueState>();
+            if burst_cue.active {
+                burst_visual_seen = true;
+                assert!((burst_cue.radius - 2.2).abs() < 1e-4);
+                assert!((burst_cue.center.x - 4.5).abs() < 1e-4);
+            }
+        }
+        assert!(burst_visual_seen);
+        assert_eq!(entity_health(&app, stalker), 28.0);
+        assert_eq!(entity_health(&app, mauler), 53.0);
+    }
+
+    #[test]
+    fn evade_via_keyboard_traverses_clear_space_and_stops_before_blocked_plinth() {
+        let mut app = setup_in_world_gameplay_app();
+        // Keep enemies away so combat doesn't interrupt test positioning.
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, stalker, Vec3::new(-25.0, 0.0, -25.0));
+        teleport_enemy(&mut app, mauler, Vec3::new(25.0, 0.0, -25.0));
+
+        // 1. Trigger Evade via Space key + CursorWorldAim straight north toward the central plinth at (0, 0).
+        app.world_mut().resource_mut::<CursorWorldAim>().world_position =
+            Some(Vec3::new(0.0, 0.0, -5.0));
         app.world_mut()
-            .write_message(EnemySelectRequest { enemy });
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Space);
 
-        let mut entered_range = false;
-        for _ in 0..240 {
+        for _ in 0..35 {
             app.update();
             let pos = player_translation(&mut app);
             assert!(
@@ -735,83 +892,205 @@ mod tests {
                     .resource::<NavWorld>()
                     .grid()
                     .is_world_point_clear(PlanarPoint::new(pos.x, pos.z)),
-                "player crossed blocked cell during combat approach at ({:.2}, {:.2})",
-                pos.x,
+                "evade must never enter blocked cells"
+            );
+            assert!(
+                pos.z > 1.75,
+                "evade must stop before central plinth instead of teleporting across it (z={:.2})",
                 pos.z
             );
-            if entity_health(&app, enemy) < ENEMY_MAX_HEALTH {
-                entered_range = true;
-                break;
-            }
         }
-        assert!(entered_range, "player should route around plinth and strike enemy");
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        // 2. Wait out Evade cooldown (1.10s = ~70 frames) then Evade east in open ground.
+        for _ in 0..75 {
+            app.update();
+        }
+        let open_start = Vec3::new(0.0, 0.0, 4.0);
+        teleport_player(&mut app, open_start);
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 4.0)),
+        });
+        for _ in 0..35 {
+            app.update();
+        }
+        let open_end = player_translation(&mut app);
+        assert!(
+            (open_end.x - 4.2).abs() < 0.05,
+            "open evade should traverse ~4.2m, arrived at x={:.3}",
+            open_end.x
+        );
     }
 
     #[test]
-    fn player_attack_cadence_respects_action_speed_and_clears_dead_enemy_lifecycle() {
+    fn basic_strike_recovery_allows_move_cancel_and_scales_with_action_speed() {
         let mut app = setup_in_world_gameplay_app();
-        let enemy = enemy_entities(&mut app)[0];
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, 5.0));
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.0));
 
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy });
-
-        // With 2.0x action speed, 0.20s wind-up completes in ~0.10s (6-7 frames at 60Hz).
         {
             let mut mods_q = app
                 .world_mut()
                 .query_filtered::<&mut PlayerMovementModifiers, With<Player>>();
-            let Ok(mut mods) = mods_q.single_mut(app.world()) else {
+            let Ok(mut mods) = mods_q.single_mut(app.world_mut()) else {
                 panic!("expected PlayerMovementModifiers");
             };
             mods.modifiers.action_speed_multiplier = 2.0;
         }
 
-        // Frame 1 begins wind-up; frames 2..7 advance 6 * 1/60 = 0.10s -> 2.0x effective = 0.20s!
-        for _ in 0..8 {
+        // Start Basic Strike (0.16s windup -> ~0.08s = 5 frames at 2.0x speed).
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 6.0)),
+        });
+        for _ in 0..6 {
             app.update();
         }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH - 12.0);
-        // Cooldown (0.75s at 2.0x => 0.375s = ~23 frames) blocks premature second hit.
+        assert_eq!(entity_health(&app, stalker), 38.0);
+
+        // Advance until entering Recovery, then cancel immediately with GroundMoveRequest.
         for _ in 0..10 {
             app.update();
+            if player_action_phase(&mut app) == ActionPhase::Recovery {
+                break;
+            }
         }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH - 12.0);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Recovery);
 
-        // Hit flash & attack cue activate cleanly on strike.
+        app.world_mut().write_message(GroundMoveRequest {
+            world_position: Vec3::new(-4.0, 0.0, 3.5),
+            is_held: false,
+        });
+        app.update();
+        assert_eq!(player_phase(&mut app), MovementPhase::Moving);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+    }
+
+    #[test]
+    fn enemy_telegraph_does_not_home_so_evading_out_avoids_damage_while_staying_inside_hits() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -25.0));
+        // Place Stalker straight south at (0, 0, 5.0) within 1.75m trigger_range of player at (0, 0, 3.5).
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.0));
+
+        // Frame 1: Stalker enters Telegraphing and exposes EnemyTelegraphState.
+        app.update();
+        assert_eq!(
+            app.world().get::<EnemyAiState>(stalker).copied(),
+            Some(EnemyAiState::Telegraphing)
+        );
+        let Some(tele_start) = app.world().get::<EnemyTelegraphState>(stalker).copied() else {
+            panic!("expected EnemyTelegraphState");
+        };
+        assert!(tele_start.active);
+
+        // Evade perpendicular (+X, 4.2m) to step cleanly out of the committed MeleeSector!
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 3.5)),
+        });
+        for _ in 0..45 {
+            app.update();
+        }
+        assert_eq!(player_health_current(&mut app), PLAYER_MAX_HEALTH);
+
+        // Case B: Trigger Evade mid-Mauler telegraph while still physically inside Mauler's
+        // committed MeleeCapsule at strike time (verifying grants_invulnerability == false).
+        teleport_enemy(&mut app, stalker, Vec3::new(-25.0, 0.0, -25.0));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, 3.5));
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, 5.2));
+        app.update();
+        assert_eq!(
+            app.world().get::<EnemyAiState>(mauler).copied(),
+            Some(EnemyAiState::Telegraphing)
+        );
+
+        // Advance 45 frames (~0.75s of Mauler's 0.85s telegraph), then Evade straight +Z into Mauler
+        // so the player is actively mid-Evade inside the MeleeCapsule when the strike resolves.
+        for _ in 0..45 {
+            app.update();
+        }
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 5.2)),
+        });
         for _ in 0..25 {
             app.update();
-            if entity_health(&app, enemy) <= ENEMY_MAX_HEALTH - 24.0 {
-                break;
-            }
         }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH - 24.0);
-        let Some(flash) = app.world().get::<HitFlashState>(enemy) else {
-            panic!("expected HitFlashState on enemy");
-        };
-        assert!(flash.active);
+        assert_eq!(player_health_current(&mut app), PLAYER_MAX_HEALTH - 14.0);
+    }
 
-        let mut player_q = app
-            .world_mut()
-            .query_filtered::<(Entity, &AttackCueState), With<Player>>();
-        let Ok((_, player_cue)) = player_q.single(app.world()) else {
-            panic!("expected AttackCueState on Player");
-        };
-        assert!(player_cue.active);
+    #[test]
+    fn enemy_leash_returns_home_and_enemy_death_cleans_up_selection_and_entity() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -25.0));
 
-        // Advance until enemy health hits zero (50 / 12 = 5 hits).
-        for _ in 0..300 {
-            app.update();
-            if app.world().get::<CombatantDead>(enemy).is_some() {
-                break;
-            }
-        }
-
-        assert_eq!(entity_health(&app, enemy), 0.0);
-        assert!(app.world().get::<CombatantDead>(enemy).is_some());
-        assert!(app.world().get::<TargetableProxy>(enemy).is_none());
+        // Put Stalker home at (0, 0, -5) and player at (0, 0, -10) to start Chasing, then move player past leash.
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, -5.0));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -10.0));
+        app.update();
         assert_eq!(
-            app.world().get::<EnemyAiState>(enemy).copied(),
+            app.world().get::<EnemyAiState>(stalker).copied(),
+            Some(EnemyAiState::Chasing)
+        );
+
+        // Move player well beyond 18m leash_radius -> Stalker transitions to Returning -> Idle.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -28.0));
+        app.update();
+        assert_eq!(
+            app.world().get::<EnemyAiState>(stalker).copied(),
+            Some(EnemyAiState::Returning)
+        );
+        for _ in 0..180 {
+            app.update();
+            if app.world().get::<EnemyAiState>(stalker).copied() == Some(EnemyAiState::Idle) {
+                break;
+            }
+        }
+        assert_eq!(
+            app.world().get::<EnemyAiState>(stalker).copied(),
+            Some(EnemyAiState::Idle)
+        );
+
+        // Select and defeat Stalker using Heavy Strike (28) + two Basic Strikes (12 + 12 = 52 >= 50).
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.5));
+        app.world_mut()
+            .write_message(EnemySelectRequest { enemy: stalker });
+        app.update();
+
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -5.0)),
+        });
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(entity_health(&app, stalker), 22.0);
+        let Some(flash) = app.world().get::<HitFlashState>(stalker) else {
+            panic!("expected HitFlashState");
+        };
+        assert!(!flash.active, "hit flash should have expired after 0.12s");
+
+        for _ in 0..2 {
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: basic_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -5.0)),
+            });
+            for _ in 0..35 {
+                app.update();
+            }
+        }
+
+        assert_eq!(entity_health(&app, stalker), 0.0);
+        assert!(app.world().get::<CombatantDead>(stalker).is_some());
+        assert!(app.world().get::<TargetableProxy>(stalker).is_none());
+        assert_eq!(
+            app.world().get::<EnemyAiState>(stalker).copied(),
             Some(EnemyAiState::Dead)
         );
         assert!(
@@ -820,186 +1099,65 @@ mod tests {
                 .selected_enemy
                 .is_none()
         );
-
-        let Some(death_state) = app.world().get::<DeathPresentationState>(enemy) else {
-            panic!("expected DeathPresentationState on enemy");
+        let Some(death_state) = app.world().get::<DeathPresentationState>(stalker) else {
+            panic!("expected DeathPresentationState");
         };
         assert!(death_state.active);
 
-        // Complete 0.60s death presentation (~37 frames at 60Hz) and verify entity despawn.
+        // Advance past 0.60s death presentation (~45 frames) and verify entity despawn.
         for _ in 0..45 {
             app.update();
         }
-        assert!(app.world().get_entity(enemy).is_err());
+        assert!(app.world().get_entity(stalker).is_err());
     }
 
     #[test]
-    fn moving_out_of_range_during_wind_up_cancels_hit() {
+    fn player_death_stops_combat_and_blocks_subsequent_move_or_skill_requests() {
         let mut app = setup_in_world_gameplay_app();
-        let enemy = enemy_entities(&mut app)[0];
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, 5.1));
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -25.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, 5.0));
 
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy });
-        for _ in 0..5 {
-            app.update();
-        }
-
-        // Move enemy outside 2.0m player range before wind-up finishes; hit cancels.
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, 12.5));
-        for _ in 0..20 {
-            app.update();
-        }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH);
-
-        // Ground movement click mid wind-up also cancels the swing and clears target.
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, 5.1));
-        app.world_mut().write_message(GroundMoveRequest {
-            world_position: Vec3::new(0.0, 0.0, 3.5),
-            is_held: false,
-        });
-        for _ in 0..90 {
-            app.update();
-        }
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy });
-        for _ in 0..5 {
-            app.update();
-        }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH);
-        app.world_mut().write_message(GroundMoveRequest {
-            world_position: Vec3::new(0.0, 0.0, -2.5),
-            is_held: false,
-        });
-        for _ in 0..20 {
-            app.update();
-        }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH);
-    }
-
-    #[test]
-    fn enemy_aggro_chase_attack_damages_player_and_player_death_stops_combat() {
-        let mut app = setup_in_world_gameplay_app();
-        let enemies = enemy_entities(&mut app);
-        let chaser = enemies[0];
-        // Place chaser within 9.0m aggro radius but outside 1.7m melee range (at z = -1.5, dist = 5.0m).
-        // Move second enemy far north so only chaser engages cleanly.
-        teleport_enemy(&mut app, chaser, Vec3::new(2.5, 0.0, 3.5));
-        teleport_enemy(&mut app, enemies[1], Vec3::new(0.0, 0.0, -25.0));
-
-        // Enemy should immediately acquire aggro and transition to Chasing.
-        app.update();
-        assert_eq!(
-            app.world().get::<EnemyAiState>(chaser).copied(),
-            Some(EnemyAiState::Chasing)
-        );
-
-        // Step until enemy closes gap, enters Attacking, and deals one 5.0 damage strike.
-        for _ in 0..180 {
-            app.update();
-            let mut p_q = app
-                .world_mut()
-                .query_filtered::<&CombatantHealth, With<Player>>();
-            let Ok(p_hp) = p_q.single(app.world()) else {
-                panic!("expected Player health");
-            };
-            if p_hp.health.current() < PLAYER_MAX_HEALTH {
-                break;
-            }
-        }
-
-        assert_eq!(
-            app.world().get::<EnemyAiState>(chaser).copied(),
-            Some(EnemyAiState::Attacking)
-        );
-        {
-            let mut p_q = app
-                .world_mut()
-                .query_filtered::<&CombatantHealth, With<Player>>();
-            let Ok(p_hp) = p_q.single(app.world()) else {
-                panic!("expected Player health");
-            };
-            assert_eq!(p_hp.health.current(), PLAYER_MAX_HEALTH - 5.0);
-        }
-
-        // Bring player health low so the next enemy strike defeats the player.
         {
             let mut p_q = app
                 .world_mut()
                 .query_filtered::<&mut CombatantHealth, With<Player>>();
-            let Ok(mut p_hp) = p_q.single_mut(app.world()) else {
-                panic!("expected Player health");
+            let Ok(mut p_hp) = p_q.single_mut(app.world_mut()) else {
+                panic!("expected Player CombatantHealth");
             };
-            p_hp.health.apply_damage(91.0);
-            assert_eq!(p_hp.health.current(), 4.0);
+            p_hp.health.apply_damage(94.0);
+            assert_eq!(p_hp.health.current(), 6.0);
         }
 
-        // Issue a ground move & target request while alive; then let enemy finish cooldown + wind-up (4s).
-        for _ in 0..240 {
+        // Stalker telegraphs and deals 8.0 damage -> player dies.
+        for _ in 0..60 {
             app.update();
-            let mut p_q = app
-                .world_mut()
-                .query_filtered::<&CombatantHealth, With<Player>>();
-            let Ok(p_hp) = p_q.single(app.world()) else {
-                panic!("expected Player health");
-            };
-            if p_hp.health.is_dead() {
+            if player_health_current(&mut app) <= 0.0 {
                 break;
             }
         }
+        assert_eq!(player_health_current(&mut app), 0.0);
 
-        // Verify player died, enemies returned to Idle (stopped attacking), and player input no longer moves.
-        app.update();
-        assert_eq!(
-            app.world().get::<EnemyAiState>(chaser).copied(),
-            Some(EnemyAiState::Idle)
-        );
+        let dead_pos = player_translation(&mut app);
         app.world_mut().write_message(GroundMoveRequest {
             world_position: Vec3::new(0.0, 0.0, 12.0),
             is_held: false,
         });
-        let dead_pos = player_translation(&mut app);
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 3.5)),
+        });
         for _ in 0..10 {
             app.update();
         }
         assert_eq!(player_translation(&mut app), dead_pos);
         assert_eq!(player_phase(&mut app), MovementPhase::Idle);
-    }
-
-    #[test]
-    fn stale_despawned_target_is_cleared_safely_and_feedback_timers_expire() {
-        let mut app = setup_in_world_gameplay_app();
-        let enemy = enemy_entities(&mut app)[0];
-        teleport_enemy(&mut app, enemy, Vec3::new(0.0, 0.0, 5.0));
-
-        app.world_mut()
-            .write_message(EnemySelectRequest { enemy });
-        for _ in 0..15 {
-            app.update();
-        }
-        assert_eq!(entity_health(&app, enemy), ENEMY_MAX_HEALTH - 12.0);
-        let Some(flash_during) = app.world().get::<HitFlashState>(enemy) else {
-            panic!("expected HitFlashState");
-        };
-        assert!(flash_during.active);
-
-        // Advance past 0.12s flash + 0.14s cue duration (~12 frames at 60Hz) and verify both expire.
-        for _ in 0..15 {
-            app.update();
-        }
-        let Some(flash_after) = app.world().get::<HitFlashState>(enemy) else {
-            panic!("expected HitFlashState");
-        };
-        assert!(!flash_after.active);
-
-        // Despawn the selected enemy unexpectedly and ensure target clears safely without panic.
-        app.world_mut().despawn(enemy);
-        app.update();
-        assert!(
-            app.world()
-                .resource::<CombatTargetSelection>()
-                .selected_enemy
-                .is_none()
-        );
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+        let stalker_state = app.world().get::<EnemyAiState>(stalker).copied();
+        assert!(matches!(
+            stalker_state,
+            Some(EnemyAiState::Idle | EnemyAiState::Returning)
+        ));
     }
 }

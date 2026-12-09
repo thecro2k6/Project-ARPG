@@ -4,10 +4,12 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::definitions::ZoneMetadata;
+use serde::de::DeserializeOwned;
+
+use crate::definitions::{EnemyContentDefinition, SkillContentDefinition, ZoneMetadata};
 
 /// A deserialized content record paired with its source path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LoadedRecord<T> {
     /// Path to the RON file on disk.
     pub source_path: PathBuf,
@@ -16,10 +18,14 @@ pub struct LoadedRecord<T> {
 }
 
 /// Collection of all content definitions loaded from a content root.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct ContentBundle {
     /// Loaded zone metadata definitions.
     pub zones: Vec<LoadedRecord<ZoneMetadata>>,
+    /// Loaded player skill and Evade definitions.
+    pub skills: Vec<LoadedRecord<SkillContentDefinition>>,
+    /// Loaded enemy combat/telegraph archetype definitions.
+    pub enemies: Vec<LoadedRecord<EnemyContentDefinition>>,
 }
 
 /// Errors encountered while reading or deserializing content definitions.
@@ -31,6 +37,10 @@ pub enum ContentError {
     MissingZonesDirectory(PathBuf),
     /// The zones directory contains no RON files to validate.
     NoZoneFiles(PathBuf),
+    /// An existing skills directory contains no RON files.
+    NoSkillFiles(PathBuf),
+    /// An existing enemies directory contains no RON files.
+    NoEnemyFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -67,6 +77,16 @@ impl fmt::Display for ContentError {
                 "zones directory '{}' contains no RON files",
                 path.display()
             ),
+            Self::NoSkillFiles(path) => write!(
+                f,
+                "skills directory '{}' contains no RON files",
+                path.display()
+            ),
+            Self::NoEnemyFiles(path) => write!(
+                f,
+                "enemies directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -80,7 +100,11 @@ impl fmt::Display for ContentError {
 impl std::error::Error for ContentError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::InvalidRoot(_) | Self::MissingZonesDirectory(_) | Self::NoZoneFiles(_) => None,
+            Self::InvalidRoot(_)
+            | Self::MissingZonesDirectory(_)
+            | Self::NoZoneFiles(_)
+            | Self::NoSkillFiles(_)
+            | Self::NoEnemyFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -104,24 +128,48 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
     if zone_files.is_empty() {
         return Err(ContentError::NoZoneFiles(zones_dir));
     }
+    bundle.zones = parse_ron_records(&zone_files)?;
 
-    for path in zone_files {
-        let contents = fs::read_to_string(&path).map_err(|source| ContentError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let data: ZoneMetadata =
-            ron::from_str(&contents).map_err(|source| ContentError::RonParse {
-                path: path.clone(),
-                source,
-            })?;
-        bundle.zones.push(LoadedRecord {
-            source_path: path,
-            data,
-        });
+    let skills_dir = root.join("skills");
+    if skills_dir.is_dir() {
+        let skill_files = collect_ron_files(&skills_dir)?;
+        if skill_files.is_empty() {
+            return Err(ContentError::NoSkillFiles(skills_dir));
+        }
+        bundle.skills = parse_ron_records(&skill_files)?;
+    }
+
+    let enemies_dir = root.join("enemies");
+    if enemies_dir.is_dir() {
+        let enemy_files = collect_ron_files(&enemies_dir)?;
+        if enemy_files.is_empty() {
+            return Err(ContentError::NoEnemyFiles(enemies_dir));
+        }
+        bundle.enemies = parse_ron_records(&enemy_files)?;
     }
 
     Ok(bundle)
+}
+
+fn parse_ron_records<T: DeserializeOwned>(
+    paths: &[PathBuf],
+) -> Result<Vec<LoadedRecord<T>>, ContentError> {
+    let mut records = Vec::with_capacity(paths.len());
+    for path in paths {
+        let contents = fs::read_to_string(path).map_err(|source| ContentError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        let data: T = ron::from_str(&contents).map_err(|source| ContentError::RonParse {
+            path: path.clone(),
+            source,
+        })?;
+        records.push(LoadedRecord {
+            source_path: path.clone(),
+            data,
+        });
+    }
+    Ok(records)
 }
 
 fn collect_ron_files(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
@@ -185,6 +233,16 @@ mod tests {
 
         assert!(matches!(result, Err(ContentError::NoZoneFiles(_))));
         cleanup_result?;
+        Ok(())
+    }
+
+    #[test]
+    fn loads_full_assets_data_directory_including_skills_and_enemies() -> Result<(), ContentError> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
+        let bundle = load_content_directory(&root)?;
+        assert_eq!(bundle.zones.len(), 2);
+        assert_eq!(bundle.skills.len(), 4);
+        assert_eq!(bundle.enemies.len(), 2);
         Ok(())
     }
 }

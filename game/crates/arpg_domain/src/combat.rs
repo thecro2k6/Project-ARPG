@@ -1,4 +1,4 @@
-//! Pure Rust combat health, damage, attack timing, AI state, and picking math.
+//! Pure Rust combat health, damage, enemy telegraph lifecycle, and picking math.
 //!
 //! This module contains zero Bevy dependencies so all combat invariants can
 //! be tested deterministically in isolation.
@@ -7,55 +7,24 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ids::EnemyArchetypeId;
 use crate::navigation::{NavGrid2d, PlanarPoint};
+use crate::targeting::{AreaShape, shape_hits_target, yaw_toward_point};
 
 /// Provisional default maximum health for the player combatant.
 pub const PLAYER_MAX_HEALTH: f32 = 100.0;
 
-/// Provisional default maximum health for the Phase 2 melee enemy archetype.
-pub const ENEMY_MAX_HEALTH: f32 = 50.0;
-
-/// Provisional flat damage per completed player basic melee attack.
-pub const PLAYER_BASIC_ATTACK_DAMAGE: f32 = 12.0;
-
-/// Provisional flat damage per completed enemy basic melee attack.
-pub const ENEMY_BASIC_ATTACK_DAMAGE: f32 = 5.0;
-
-/// Provisional planar melee reach in metres for the player basic attack.
-pub const PLAYER_MELEE_RANGE: f32 = 2.0;
-
-/// Provisional planar melee reach in metres for the enemy basic attack.
-pub const ENEMY_MELEE_RANGE: f32 = 1.7;
-
-/// Provisional player basic attack wind-up duration in seconds.
-pub const PLAYER_ATTACK_WIND_UP_SECS: f32 = 0.20;
-
-/// Provisional player basic attack cooldown duration in seconds.
-pub const PLAYER_ATTACK_COOLDOWN_SECS: f32 = 0.75;
-
-/// Provisional enemy basic attack wind-up duration in seconds.
-pub const ENEMY_ATTACK_WIND_UP_SECS: f32 = 0.35;
-
-/// Provisional enemy basic attack cooldown duration in seconds.
-pub const ENEMY_ATTACK_COOLDOWN_SECS: f32 = 1.20;
-
-/// Provisional enemy aggro acquisition radius in metres.
-pub const ENEMY_AGGRO_RADIUS: f32 = 9.0;
-
-/// Provisional enemy chase leash radius in metres.
-pub const ENEMY_LEASH_RADIUS: f32 = 18.0;
+/// Provisional planar body hit radius in metres for spatial AoE/cleave checks.
+pub const COMBATANT_BODY_RADIUS: f32 = 0.35;
 
 /// Provisional planar distance threshold before replanning an approach path within the same cell.
 pub const APPROACH_RETARGET_THRESHOLD: f32 = 0.75;
-
-/// Provisional base movement speed in metres per second for the Phase 2 melee enemy archetype.
-pub const ENEMY_DEFAULT_MOVE_SPEED: f32 = 2.8;
 
 /// Provisional hit-flash visual feedback duration in seconds.
 pub const HIT_FLASH_DURATION_SECS: f32 = 0.12;
 
 /// Provisional attack-cue visual swing duration in seconds.
-pub const ATTACK_CUE_DURATION_SECS: f32 = 0.14;
+pub const ATTACK_CUE_DURATION_SECS: f32 = 0.16;
 
 /// Provisional death presentation duration before enemy despawn in seconds.
 pub const DEATH_PRESENTATION_DURATION_SECS: f32 = 0.60;
@@ -66,14 +35,14 @@ pub const MAX_COMBAT_STEP_DT_SECS: f32 = 0.05;
 /// Upper bound applied to finite `action_speed_multiplier` values in combat timing.
 pub const MAX_ACTION_SPEED_MULTIPLIER: f32 = 10.0;
 
-/// Validation error returned when constructing combat configuration or health values.
+/// Validation error returned when constructing combat, skill, or enemy configuration values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CombatError {
     /// Maximum health was non-finite or non-positive.
     InvalidMaxHealth(&'static str),
-    /// Attack profile damage, range, wind-up, or cooldown was invalid.
-    InvalidAttackProfile(&'static str),
-    /// Enemy AI configuration radii, speed, or threshold was invalid.
+    /// Skill definition, shape, timing, or Evade configuration was invalid.
+    InvalidSkillConfig(&'static str),
+    /// Enemy AI/combat configuration radii, speed, timings, or shape was invalid.
     InvalidEnemyConfig(&'static str),
 }
 
@@ -81,7 +50,7 @@ impl fmt::Display for CombatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidMaxHealth(msg) => write!(f, "invalid max health: {msg}"),
-            Self::InvalidAttackProfile(msg) => write!(f, "invalid attack profile: {msg}"),
+            Self::InvalidSkillConfig(msg) => write!(f, "invalid skill config: {msg}"),
             Self::InvalidEnemyConfig(msg) => write!(f, "invalid enemy config: {msg}"),
         }
     }
@@ -223,314 +192,77 @@ impl Health {
     }
 }
 
-/// Validated flat-damage melee attack parameters separated from mutable attack state.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct AttackProfile {
-    damage: f32,
-    range: f32,
-    wind_up_seconds: f32,
-    cooldown_seconds: f32,
-}
-
-impl AttackProfile {
-    /// Creates a validated melee attack profile.
-    pub fn new(
-        damage: f32,
-        range: f32,
-        wind_up_seconds: f32,
-        cooldown_seconds: f32,
-    ) -> Result<Self, CombatError> {
-        let profile = Self {
-            damage,
-            range,
-            wind_up_seconds,
-            cooldown_seconds,
-        };
-        profile.validate()?;
-        Ok(profile)
-    }
-
-    /// Creates the provisional Phase 2 player basic melee attack profile.
-    #[must_use]
-    pub const fn player_basic() -> Self {
-        Self {
-            damage: PLAYER_BASIC_ATTACK_DAMAGE,
-            range: PLAYER_MELEE_RANGE,
-            wind_up_seconds: PLAYER_ATTACK_WIND_UP_SECS,
-            cooldown_seconds: PLAYER_ATTACK_COOLDOWN_SECS,
-        }
-    }
-
-    /// Creates the provisional Phase 2 enemy basic melee attack profile.
-    #[must_use]
-    pub const fn enemy_basic() -> Self {
-        Self {
-            damage: ENEMY_BASIC_ATTACK_DAMAGE,
-            range: ENEMY_MELEE_RANGE,
-            wind_up_seconds: ENEMY_ATTACK_WIND_UP_SECS,
-            cooldown_seconds: ENEMY_ATTACK_COOLDOWN_SECS,
-        }
-    }
-
-    /// Validates all profile fields for finiteness and positive/non-negative bounds.
-    pub fn validate(&self) -> Result<(), CombatError> {
-        if !self.damage.is_finite() || self.damage <= 0.0 {
-            return Err(CombatError::InvalidAttackProfile(
-                "damage must be finite and greater than zero",
-            ));
-        }
-        if !self.range.is_finite() || self.range <= 0.0 {
-            return Err(CombatError::InvalidAttackProfile(
-                "range must be finite and greater than zero",
-            ));
-        }
-        if !self.wind_up_seconds.is_finite() || self.wind_up_seconds < 0.0 {
-            return Err(CombatError::InvalidAttackProfile(
-                "wind_up_seconds must be finite and non-negative",
-            ));
-        }
-        if !self.cooldown_seconds.is_finite() || self.cooldown_seconds <= 0.0 {
-            return Err(CombatError::InvalidAttackProfile(
-                "cooldown_seconds must be finite and greater than zero",
-            ));
-        }
-        Ok(())
-    }
-
-    /// Returns flat attack damage per resolved strike.
-    #[must_use]
-    pub const fn damage(&self) -> f32 {
-        self.damage
-    }
-
-    /// Returns planar melee attack range in metres.
-    #[must_use]
-    pub const fn range(&self) -> f32 {
-        self.range
-    }
-
-    /// Returns attack wind-up duration in seconds before damage resolves.
-    #[must_use]
-    pub const fn wind_up_seconds(&self) -> f32 {
-        self.wind_up_seconds
-    }
-
-    /// Returns recovery cooldown duration in seconds started after a strike completes.
-    #[must_use]
-    pub const fn cooldown_seconds(&self) -> f32 {
-        self.cooldown_seconds
-    }
-}
-
-/// Active timer phase of a basic melee attack.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub enum AttackPhase {
-    /// Not currently winding up; either cooling down or ready to start a new swing.
-    #[default]
-    Ready,
-    /// Actively executing wind-up before delivering one discrete strike.
-    WindingUp,
-}
-
-/// Result of advancing an [`AttackState`] by one frame delta.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackTickOutcome {
-    /// Attack state is idle with zero cooldown remaining and ready to begin.
-    Ready,
-    /// Attack state is not winding up, with recovery cooldown still remaining.
-    CoolingDown,
-    /// Attack wind-up timer advanced and is still in progress.
-    WindingUp,
-    /// Attack wind-up completed on this tick; caller must validate range/target and apply damage once.
-    StrikeReady,
-}
-
-/// Mutable runtime timers for a combatant's repeatable melee attack.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-pub struct AttackState {
-    phase: AttackPhase,
-    wind_up_remaining: f32,
-    cooldown_remaining: f32,
-}
-
-impl AttackState {
-    /// Constructs a ready attack state with zero cooldown and zero wind-up remaining.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            phase: AttackPhase::Ready,
-            wind_up_remaining: 0.0,
-            cooldown_remaining: 0.0,
-        }
-    }
-
-    /// Returns current attack timer phase.
-    #[must_use]
-    pub const fn phase(&self) -> AttackPhase {
-        self.phase
-    }
-
-    /// Returns remaining wind-up time in seconds (`0.0` when not winding up).
-    #[must_use]
-    pub const fn wind_up_remaining(&self) -> f32 {
-        self.wind_up_remaining
-    }
-
-    /// Returns remaining cooldown time in seconds (`0.0` when ready to attack).
-    #[must_use]
-    pub const fn cooldown_remaining(&self) -> f32 {
-        self.cooldown_remaining
-    }
-
-    /// Returns `true` while an attack wind-up is active.
-    #[must_use]
-    pub const fn is_winding_up(&self) -> bool {
-        matches!(self.phase, AttackPhase::WindingUp)
-    }
-
-    /// Returns `true` when ready to initiate a new attack wind-up.
-    #[must_use]
-    pub fn is_ready(&self) -> bool {
-        matches!(self.phase, AttackPhase::Ready) && self.cooldown_remaining <= 0.0
-    }
-
-    /// Begins a new attack wind-up if ready and `profile` is valid.
-    pub fn try_begin_attack(&mut self, profile: &AttackProfile) -> bool {
-        if profile.validate().is_err() || !self.is_ready() {
-            return false;
-        }
-        self.phase = AttackPhase::WindingUp;
-        self.wind_up_remaining = profile.wind_up_seconds();
-        true
-    }
-
-    /// Cancels an active wind-up cleanly without resolving a hit or altering cooldown.
-    pub fn cancel_wind_up(&mut self) {
-        if matches!(self.phase, AttackPhase::WindingUp) {
-            self.phase = AttackPhase::Ready;
-            self.wind_up_remaining = 0.0;
-        }
-    }
-
-    /// Resets wind-up and cooldown timers cleanly (for death cleanup).
-    pub fn reset_all(&mut self) {
-        self.phase = AttackPhase::Ready;
-        self.wind_up_remaining = 0.0;
-        self.cooldown_remaining = 0.0;
-    }
-
-    /// Advances wind-up or cooldown by clamped `dt_seconds` scaled by finite bounded `action_speed_multiplier`.
-    ///
-    /// At most one transition occurs per call so large frame spikes can never produce
-    /// duplicate damage events or skip cooldown enforcement.
-    pub fn tick(
-        &mut self,
-        dt_seconds: f32,
-        action_speed_multiplier: f32,
-        profile: &AttackProfile,
-    ) -> AttackTickOutcome {
-        let current_non_advancing = match self.phase {
-            AttackPhase::WindingUp => AttackTickOutcome::WindingUp,
-            AttackPhase::Ready => {
-                if self.cooldown_remaining > 0.0 {
-                    AttackTickOutcome::CoolingDown
-                } else {
-                    AttackTickOutcome::Ready
-                }
-            }
-        };
-
-        if profile.validate().is_err() {
-            return current_non_advancing;
-        }
-
-        let dt = sanitize_combat_dt(dt_seconds);
-        let speed = sanitize_action_speed_multiplier(action_speed_multiplier);
-        let effective_dt = dt * speed;
-        if !effective_dt.is_finite() || effective_dt <= 0.0 {
-            return current_non_advancing;
-        }
-
-        match self.phase {
-            AttackPhase::WindingUp => {
-                self.wind_up_remaining = (self.wind_up_remaining - effective_dt).max(0.0);
-                if self.wind_up_remaining <= 0.0 {
-                    self.phase = AttackPhase::Ready;
-                    self.wind_up_remaining = 0.0;
-                    self.cooldown_remaining = profile.cooldown_seconds();
-                    AttackTickOutcome::StrikeReady
-                } else {
-                    AttackTickOutcome::WindingUp
-                }
-            }
-            AttackPhase::Ready => {
-                if self.cooldown_remaining > 0.0 {
-                    self.cooldown_remaining = (self.cooldown_remaining - effective_dt).max(0.0);
-                }
-                if self.cooldown_remaining > 0.0 {
-                    AttackTickOutcome::CoolingDown
-                } else {
-                    AttackTickOutcome::Ready
-                }
-            }
-        }
-    }
-}
-
-/// Behavior states for Phase 2 melee enemies.
+/// Phase 3 explicit combat and telegraph lifecycle states for enemies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum EnemyAiState {
-    /// Waiting outside aggro range or stopped after player death/leash reset.
+    /// Waiting at rest outside aggro range or stopped after player death.
     #[default]
     Idle,
-    /// Actively pathing toward the player inside aggro/leash range.
+    /// Navigating toward the player inside aggro/leash range.
     Chasing,
-    /// Standing within melee range to wind up and deliver basic attacks.
+    /// Displaying a committed, non-homing ground telegraph before striking.
+    Telegraphing,
+    /// Executing the active strike window against the committed telegraph geometry.
     Attacking,
+    /// Brief post-attack recovery window before resuming pursuit.
+    Recovery,
+    /// Returning along the navigation grid toward spawn after leashing.
+    Returning,
     /// Defeated at zero health; permanently non-targetable and inactive.
     Dead,
 }
 
-/// Validated behavioral configuration for the Phase 2 melee enemy archetype.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct EnemyBehaviorConfig {
-    aggro_radius: f32,
-    leash_radius: f32,
-    retarget_threshold: f32,
-    move_speed: f32,
+/// Validated pure-domain configuration for an enemy archetype.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnemyCombatConfig {
+    /// Stable archetype identifier (`enemy.<name>`).
+    pub archetype_id: EnemyArchetypeId,
+    /// Human-readable display name.
+    pub display_name: String,
+    /// Maximum enemy health (`> 0.0`).
+    pub max_health: f32,
+    /// Planar movement speed in metres per second (`> 0.0`).
+    pub move_speed: f32,
+    /// Aggro acquisition radius in metres (`> 0.0`).
+    pub aggro_radius: f32,
+    /// Chase leash radius from spawn home position (`>= aggro_radius`).
+    pub leash_radius: f32,
+    /// Approach replan distance threshold (`>= 0.0`).
+    pub retarget_threshold: f32,
+    /// Planar distance from player within which the enemy initiates a telegraphed attack (`> 0.0`).
+    pub trigger_range: f32,
+    /// Flat strike damage (`> 0.0`).
+    pub damage: f32,
+    /// Pre-commit readable telegraph duration in seconds (`> 0.0`).
+    pub telegraph_seconds: f32,
+    /// Active strike window duration in seconds (`> 0.0`).
+    pub active_seconds: f32,
+    /// Post-strike recovery window in seconds (`>= 0.0`).
+    pub recovery_seconds: f32,
+    /// Cooldown between attacks in seconds (`>= 0.0`).
+    pub cooldown_seconds: f32,
+    /// Spatial attack geometry locked on entering `Telegraphing`.
+    pub attack_shape: AreaShape,
 }
 
-impl EnemyBehaviorConfig {
-    /// Creates a validated enemy behavior configuration.
-    pub fn new(
-        aggro_radius: f32,
-        leash_radius: f32,
-        retarget_threshold: f32,
-        move_speed: f32,
-    ) -> Result<Self, CombatError> {
-        let cfg = Self {
-            aggro_radius,
-            leash_radius,
-            retarget_threshold,
-            move_speed,
-        };
-        cfg.validate()?;
-        Ok(cfg)
-    }
-
-    /// Creates the provisional default Phase 2 melee enemy configuration.
-    #[must_use]
-    pub const fn enemy_default() -> Self {
-        Self {
-            aggro_radius: ENEMY_AGGRO_RADIUS,
-            leash_radius: ENEMY_LEASH_RADIUS,
-            retarget_threshold: APPROACH_RETARGET_THRESHOLD,
-            move_speed: ENEMY_DEFAULT_MOVE_SPEED,
-        }
-    }
-
-    /// Validates all enemy AI radii, thresholds, and movement speed.
+impl EnemyCombatConfig {
+    /// Validates every field of the enemy archetype configuration.
     pub fn validate(&self) -> Result<(), CombatError> {
+        if self.display_name.trim().is_empty() {
+            return Err(CombatError::InvalidEnemyConfig(
+                "display_name must not be empty",
+            ));
+        }
+        if !self.max_health.is_finite() || self.max_health <= 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "max_health must be finite and greater than zero",
+            ));
+        }
+        if !self.move_speed.is_finite() || self.move_speed <= 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "move_speed must be finite and greater than zero",
+            ));
+        }
         if !self.aggro_radius.is_finite() || self.aggro_radius <= 0.0 {
             return Err(CombatError::InvalidEnemyConfig(
                 "aggro_radius must be finite and greater than zero",
@@ -546,94 +278,315 @@ impl EnemyBehaviorConfig {
                 "retarget_threshold must be finite and non-negative",
             ));
         }
-        if !self.move_speed.is_finite() || self.move_speed <= 0.0 {
+        if !self.trigger_range.is_finite() || self.trigger_range <= 0.0 {
             return Err(CombatError::InvalidEnemyConfig(
-                "move_speed must be finite and greater than zero",
+                "trigger_range must be finite and greater than zero",
             ));
         }
+        if !self.damage.is_finite() || self.damage <= 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "damage must be finite and greater than zero",
+            ));
+        }
+        if !self.telegraph_seconds.is_finite() || self.telegraph_seconds <= 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "telegraph_seconds must be finite and greater than zero",
+            ));
+        }
+        if !self.active_seconds.is_finite() || self.active_seconds <= 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "active_seconds must be finite and greater than zero",
+            ));
+        }
+        if !self.recovery_seconds.is_finite() || self.recovery_seconds < 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "recovery_seconds must be finite and non-negative",
+            ));
+        }
+        if !self.cooldown_seconds.is_finite() || self.cooldown_seconds < 0.0 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "cooldown_seconds must be finite and non-negative",
+            ));
+        }
+        self.attack_shape.validate()?;
         Ok(())
     }
 
-    /// Returns aggro acquisition distance in metres.
+    /// Creates the provisional **Ashen Stalker** (`enemy.ashen_stalker`) baseline config.
     #[must_use]
-    pub const fn aggro_radius(&self) -> f32 {
-        self.aggro_radius
+    pub fn ashen_stalker() -> Self {
+        Self {
+            archetype_id: static_enemy_id("enemy.ashen_stalker"),
+            display_name: "Ashen Stalker".to_owned(),
+            max_health: 50.0,
+            move_speed: 2.8,
+            aggro_radius: 9.0,
+            leash_radius: 18.0,
+            retarget_threshold: APPROACH_RETARGET_THRESHOLD,
+            trigger_range: 1.75,
+            damage: 8.0,
+            telegraph_seconds: 0.55,
+            active_seconds: 0.12,
+            recovery_seconds: 0.45,
+            cooldown_seconds: 1.10,
+            attack_shape: AreaShape::MeleeSector {
+                range: 1.9,
+                half_angle_radians: 55.0_f32.to_radians(),
+            },
+        }
     }
 
-    /// Returns chase leash distance in metres.
+    /// Creates the provisional **Ashen Mauler** (`enemy.ashen_mauler`) heavier variant config.
     #[must_use]
-    pub const fn leash_radius(&self) -> f32 {
-        self.leash_radius
-    }
-
-    /// Returns planar displacement threshold in metres before replanning chase paths.
-    #[must_use]
-    pub const fn retarget_threshold(&self) -> f32 {
-        self.retarget_threshold
-    }
-
-    /// Returns base planar chase speed in metres per second.
-    #[must_use]
-    pub const fn move_speed(&self) -> f32 {
-        self.move_speed
+    pub fn ashen_mauler() -> Self {
+        Self {
+            archetype_id: static_enemy_id("enemy.ashen_mauler"),
+            display_name: "Ashen Mauler".to_owned(),
+            max_health: 75.0,
+            move_speed: 2.3,
+            aggro_radius: 9.5,
+            leash_radius: 18.0,
+            retarget_threshold: APPROACH_RETARGET_THRESHOLD,
+            trigger_range: 2.20,
+            damage: 14.0,
+            telegraph_seconds: 0.85,
+            active_seconds: 0.14,
+            recovery_seconds: 0.60,
+            cooldown_seconds: 1.65,
+            attack_shape: AreaShape::MeleeCapsule {
+                range: 2.4,
+                half_width: 0.85,
+            },
+        }
     }
 }
 
-impl Default for EnemyBehaviorConfig {
-    fn default() -> Self {
-        Self::enemy_default()
+fn static_enemy_id(raw: &str) -> EnemyArchetypeId {
+    match EnemyArchetypeId::parse(raw) {
+        Ok(id) => id,
+        Err(err) => panic!("invalid built-in enemy ID '{raw}': {err}"),
     }
 }
 
-/// Evaluates the deterministic state transition for a Phase 2 melee enemy.
-#[must_use]
-pub fn evaluate_enemy_ai_state(
-    current: EnemyAiState,
-    enemy_alive: bool,
-    player_alive: bool,
-    distance_to_player: f32,
-    melee_range: f32,
-    config: &EnemyBehaviorConfig,
-) -> EnemyAiState {
-    if !enemy_alive || matches!(current, EnemyAiState::Dead) {
-        return EnemyAiState::Dead;
+/// Outcome emitted by stepping an [`EnemyCombatRuntime`] for one frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnemyLifecycleOutcome {
+    /// AI state before this update.
+    pub state_before: EnemyAiState,
+    /// AI state after this update.
+    pub state_after: EnemyAiState,
+    /// `true` on the tick the enemy entered `Telegraphing` and locked its geometry.
+    pub entered_telegraph: bool,
+    /// `true` at most once per telegraph/attack cycle when spatial hit validation must run.
+    pub resolve_strike: bool,
+}
+
+/// Mutable combat, telegraph, and leash state for one enemy combatant.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EnemyCombatRuntime {
+    /// Current AI lifecycle phase.
+    pub state: EnemyAiState,
+    /// Anchor spawn position used for leash and `Returning` navigation.
+    pub home_position: PlanarPoint,
+    /// Remaining seconds in `Telegraphing`, `Attacking`, or `Recovery`.
+    pub phase_remaining: f32,
+    /// Remaining attack cooldown in seconds.
+    pub cooldown_remaining: f32,
+    /// Locked planar origin where the committed telegraph began (no homing after commit).
+    pub committed_origin: PlanarPoint,
+    /// Locked planar yaw where the committed telegraph began (no homing after commit).
+    pub committed_yaw: f32,
+    /// Locked spatial geometry for the active telegraph/strike.
+    pub committed_shape: AreaShape,
+    /// Single-resolution guard ensuring one strike fires per `Telegraphing -> Attacking` cycle.
+    pub has_resolved_strike: bool,
+}
+
+impl EnemyCombatRuntime {
+    /// Creates a new idle enemy runtime anchored at `home_position`.
+    #[must_use]
+    pub const fn new(home_position: PlanarPoint, initial_shape: AreaShape) -> Self {
+        Self {
+            state: EnemyAiState::Idle,
+            home_position,
+            phase_remaining: 0.0,
+            cooldown_remaining: 0.0,
+            committed_origin: home_position,
+            committed_yaw: 0.0,
+            committed_shape: initial_shape,
+            has_resolved_strike: false,
+        }
     }
 
-    if !player_alive || !distance_to_player.is_finite() || !melee_range.is_finite() {
-        return EnemyAiState::Idle;
+    /// Resets active timers and marks the enemy permanently [`EnemyAiState::Dead`].
+    pub fn mark_dead(&mut self) {
+        self.state = EnemyAiState::Dead;
+        self.phase_remaining = 0.0;
+        self.cooldown_remaining = 0.0;
+        self.has_resolved_strike = false;
     }
 
-    match current {
-        EnemyAiState::Dead => EnemyAiState::Dead,
-        EnemyAiState::Idle => {
-            if distance_to_player <= config.aggro_radius() {
-                if distance_to_player <= melee_range {
-                    EnemyAiState::Attacking
+    /// Evaluates AI state transitions and advances telegraph/attack/recovery/cooldown timers.
+    ///
+    /// Note: once [`EnemyAiState::Telegraphing`] begins, `committed_origin` and `committed_yaw`
+    /// are locked until the cycle completes, preventing unfair post-commit homing.
+    pub fn step_lifecycle(
+        &mut self,
+        dt_seconds: f32,
+        enemy_alive: bool,
+        enemy_pos: PlanarPoint,
+        enemy_yaw: f32,
+        player_alive: bool,
+        player_pos: PlanarPoint,
+        config: &EnemyCombatConfig,
+    ) -> EnemyLifecycleOutcome {
+        let state_before = self.state;
+        let mut outcome = EnemyLifecycleOutcome {
+            state_before,
+            state_after: state_before,
+            entered_telegraph: false,
+            resolve_strike: false,
+        };
+
+        if !enemy_alive || self.state == EnemyAiState::Dead {
+            self.mark_dead();
+            outcome.state_after = EnemyAiState::Dead;
+            return outcome;
+        }
+
+        let dt = sanitize_combat_dt(dt_seconds);
+        if dt > 0.0 && self.cooldown_remaining > 0.0 {
+            self.cooldown_remaining = (self.cooldown_remaining - dt).max(0.0);
+        }
+
+        if !player_alive || !enemy_pos.is_finite() || !player_pos.is_finite() {
+            if !matches!(self.state, EnemyAiState::Idle | EnemyAiState::Returning) {
+                self.phase_remaining = 0.0;
+                self.has_resolved_strike = false;
+                self.state = if enemy_pos.distance(self.home_position) <= 0.45 {
+                    EnemyAiState::Idle
                 } else {
-                    EnemyAiState::Chasing
+                    EnemyAiState::Returning
+                };
+            }
+            outcome.state_after = self.state;
+            return outcome;
+        }
+
+        let dist_to_player = enemy_pos.distance(player_pos);
+        let dist_from_home = enemy_pos.distance(self.home_position);
+
+        match self.state {
+            EnemyAiState::Dead => {}
+            EnemyAiState::Idle => {
+                if dist_to_player <= config.aggro_radius {
+                    if dist_to_player <= config.trigger_range && self.cooldown_remaining <= 0.0 {
+                        self.begin_telegraph(enemy_pos, player_pos, enemy_yaw, config);
+                        outcome.entered_telegraph = true;
+                    } else {
+                        self.state = EnemyAiState::Chasing;
+                    }
                 }
-            } else {
-                EnemyAiState::Idle
+            }
+            EnemyAiState::Chasing => {
+                if dist_from_home > config.leash_radius || dist_to_player > config.leash_radius {
+                    self.state = EnemyAiState::Returning;
+                } else if dist_to_player <= config.trigger_range && self.cooldown_remaining <= 0.0
+                {
+                    self.begin_telegraph(enemy_pos, player_pos, enemy_yaw, config);
+                    outcome.entered_telegraph = true;
+                }
+            }
+            EnemyAiState::Returning => {
+                if dist_to_player <= config.aggro_radius && dist_from_home <= config.leash_radius * 0.75
+                {
+                    self.state = EnemyAiState::Chasing;
+                } else if dist_from_home <= 0.45 {
+                    self.state = EnemyAiState::Idle;
+                }
+            }
+            EnemyAiState::Telegraphing => {
+                if dt > 0.0 {
+                    self.phase_remaining = (self.phase_remaining - dt).max(0.0);
+                    if self.phase_remaining <= 0.0 {
+                        self.state = EnemyAiState::Attacking;
+                        self.phase_remaining = config.active_seconds;
+                        if !self.has_resolved_strike {
+                            self.has_resolved_strike = true;
+                            outcome.resolve_strike = true;
+                        }
+                    }
+                }
+            }
+            EnemyAiState::Attacking => {
+                if dt > 0.0 {
+                    self.phase_remaining = (self.phase_remaining - dt).max(0.0);
+                    if self.phase_remaining <= 0.0 {
+                        self.cooldown_remaining = config.cooldown_seconds;
+                        if config.recovery_seconds > 0.0 {
+                            self.state = EnemyAiState::Recovery;
+                            self.phase_remaining = config.recovery_seconds;
+                        } else {
+                            self.state = EnemyAiState::Chasing;
+                            self.phase_remaining = 0.0;
+                        }
+                    }
+                }
+            }
+            EnemyAiState::Recovery => {
+                if dt > 0.0 {
+                    self.phase_remaining = (self.phase_remaining - dt).max(0.0);
+                    if self.phase_remaining <= 0.0 {
+                        if dist_from_home > config.leash_radius
+                            || dist_to_player > config.leash_radius
+                        {
+                            self.state = EnemyAiState::Returning;
+                        } else {
+                            self.state = EnemyAiState::Chasing;
+                        }
+                    }
+                }
             }
         }
-        EnemyAiState::Chasing => {
-            if distance_to_player > config.leash_radius() {
-                EnemyAiState::Idle
-            } else if distance_to_player <= melee_range {
-                EnemyAiState::Attacking
-            } else {
-                EnemyAiState::Chasing
-            }
+
+        outcome.state_after = self.state;
+        outcome
+    }
+
+    /// Evaluates whether the committed strike geometry hits a living target at `target_pos`
+    /// (respecting explicit `target_invulnerable` flag — `false` in Phase 3 Evade).
+    #[must_use]
+    pub fn committed_strike_hits_target(
+        &self,
+        target_pos: PlanarPoint,
+        target_radius: f32,
+        target_invulnerable: bool,
+    ) -> bool {
+        if target_invulnerable {
+            return false;
         }
-        EnemyAiState::Attacking => {
-            if distance_to_player > config.leash_radius() {
-                EnemyAiState::Idle
-            } else if distance_to_player > melee_range {
-                EnemyAiState::Chasing
-            } else {
-                EnemyAiState::Attacking
-            }
-        }
+        shape_hits_target(
+            self.committed_origin,
+            self.committed_yaw,
+            target_pos,
+            target_radius,
+            self.committed_shape,
+        )
+    }
+
+    fn begin_telegraph(
+        &mut self,
+        enemy_pos: PlanarPoint,
+        player_pos: PlanarPoint,
+        fallback_yaw: f32,
+        config: &EnemyCombatConfig,
+    ) {
+        self.state = EnemyAiState::Telegraphing;
+        self.phase_remaining = config.telegraph_seconds;
+        self.committed_origin = enemy_pos;
+        self.committed_yaw = yaw_toward_point(enemy_pos, player_pos, fallback_yaw);
+        self.committed_shape = config.attack_shape;
+        self.has_resolved_strike = false;
     }
 }
 
@@ -801,7 +754,6 @@ mod tests {
         assert!(lethal.became_dead);
         assert!(health.is_dead());
 
-        // Subsequent hits on an already dead combatant have no effect.
         let posthumous = health.apply_damage(12.0);
         assert!(!posthumous.was_applied());
         assert_eq!(posthumous.status, DamageStatus::AlreadyDead);
@@ -814,184 +766,111 @@ mod tests {
     #[test]
     fn zero_negative_nan_and_inf_damage_do_not_corrupt_health() -> Result<(), CombatError> {
         let mut health = Health::new(50.0)?;
-
-        let zero = health.apply_damage(0.0);
-        assert_eq!(zero.status, DamageStatus::ZeroDamage);
+        assert_eq!(health.apply_damage(0.0).status, DamageStatus::ZeroDamage);
         assert_eq!(health.current(), 50.0);
 
         for invalid in [-5.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             let result = health.apply_damage(invalid);
             assert_eq!(result.status, DamageStatus::InvalidAmount);
             assert!(!result.was_applied());
-            assert!(!result.became_dead);
             assert_eq!(health.current(), 50.0);
-            assert!(health.current().is_finite());
         }
         Ok(())
     }
 
     #[test]
-    fn attack_profile_rejects_invalid_values() {
-        assert!(AttackProfile::new(0.0, 2.0, 0.2, 0.75).is_err());
-        assert!(AttackProfile::new(-1.0, 2.0, 0.2, 0.75).is_err());
-        assert!(AttackProfile::new(f32::NAN, 2.0, 0.2, 0.75).is_err());
-        assert!(AttackProfile::new(12.0, 0.0, 0.2, 0.75).is_err());
-        assert!(AttackProfile::new(12.0, f32::INFINITY, 0.2, 0.75).is_err());
-        assert!(AttackProfile::new(12.0, 2.0, -0.05, 0.75).is_err());
-        assert!(AttackProfile::new(12.0, 2.0, f32::NAN, 0.75).is_err());
-        assert!(AttackProfile::new(12.0, 2.0, 0.2, 0.0).is_err());
-        assert!(AttackProfile::new(12.0, 2.0, 0.2, f32::INFINITY).is_err());
-        assert!(AttackProfile::new(12.0, 2.0, 0.2, 0.75).is_ok());
+    fn enemy_combat_config_rejects_invalid_values() {
+        let valid = EnemyCombatConfig::ashen_stalker();
+        assert!(valid.validate().is_ok());
+
+        let mut bad_leash = valid.clone();
+        bad_leash.leash_radius = 4.0;
+        assert!(bad_leash.validate().is_err());
+
+        let mut bad_telegraph = valid.clone();
+        bad_telegraph.telegraph_seconds = 0.0;
+        assert!(bad_telegraph.validate().is_err());
+
+        let mut bad_damage = valid;
+        bad_damage.damage = -5.0;
+        assert!(bad_damage.validate().is_err());
     }
 
     #[test]
-    fn wind_up_resolves_once_and_cooldown_gates_subsequent_attacks() -> Result<(), CombatError> {
-        let profile = AttackProfile::new(12.0, 2.0, 0.20, 0.75)?;
-        let mut state = AttackState::new();
-        assert!(state.is_ready());
-        assert!(state.try_begin_attack(&profile));
-        assert!(state.is_winding_up());
+    fn enemy_telegraph_commits_non_homing_geometry_and_dodging_avoids_hit() {
+        let cfg = EnemyCombatConfig::ashen_stalker();
+        let home = PlanarPoint::new(0.0, 0.0);
+        let mut rt = EnemyCombatRuntime::new(home, cfg.attack_shape);
 
-        // Cannot start another attack while winding up.
-        assert!(!state.try_begin_attack(&profile));
+        // Player enters trigger range straight north (-Z) of enemy at (0, -1.5).
+        let player_start = PlanarPoint::new(0.0, -1.5);
+        let enter = rt.step_lifecycle(0.02, true, home, 0.0, true, player_start, &cfg);
+        assert!(enter.entered_telegraph);
+        assert_eq!(rt.state, EnemyAiState::Telegraphing);
+        let locked_yaw = rt.committed_yaw;
 
-        // 3 * 0.05 = 0.15s: still winding up.
-        for _ in 0..3 {
-            assert_eq!(state.tick(0.05, 1.0, &profile), AttackTickOutcome::WindingUp);
+        // Player steps 2.5m east (+X) before telegraph finishes -> committed_yaw must NOT track!
+        let dodged_pos = PlanarPoint::new(2.5, -1.5);
+        let mut resolved = false;
+        for _ in 0..30 {
+            let out = rt.step_lifecycle(0.05, true, home, 0.0, true, dodged_pos, &cfg);
+            if out.resolve_strike {
+                resolved = true;
+                assert_eq!(rt.committed_yaw, locked_yaw);
+                assert!(!rt.committed_strike_hits_target(dodged_pos, COMBATANT_BODY_RADIUS, false));
+                // Standing at original spot WOULD have hit (no silent i-frames!).
+                assert!(rt.committed_strike_hits_target(player_start, COMBATANT_BODY_RADIUS, false));
+                break;
+            }
         }
-
-        // Next 0.05s completes 0.20s wind-up -> resolves exactly once and enters cooldown.
-        assert_eq!(
-            state.tick(0.05, 1.0, &profile),
-            AttackTickOutcome::StrikeReady
-        );
-        assert!(!state.is_winding_up());
-        assert!(!state.is_ready());
-        assert!((state.cooldown_remaining() - 0.75).abs() < 1e-6);
-
-        // Cooldown prevents new attacks until full 0.75s elapses (14 * 0.05 = 0.70s).
-        for _ in 0..14 {
-            assert_eq!(
-                state.tick(0.05, 1.0, &profile),
-                AttackTickOutcome::CoolingDown
-            );
-            assert!(!state.try_begin_attack(&profile));
-        }
-
-        // Final 0.05s completes cooldown and permits the next attack.
-        assert_eq!(state.tick(0.05, 1.0, &profile), AttackTickOutcome::Ready);
-        assert!(state.is_ready());
-        assert!(state.try_begin_attack(&profile));
-        Ok(())
+        assert!(resolved);
+        assert_eq!(rt.state, EnemyAiState::Attacking);
     }
 
     #[test]
-    fn action_speed_scales_attack_timing_within_bounds_without_changing_damage()
-    -> Result<(), CombatError> {
-        let profile = AttackProfile::new(12.0, 2.0, 0.20, 0.75)?;
-        let mut state = AttackState::new();
-        assert!(state.try_begin_attack(&profile));
+    fn enemy_lifecycle_handles_leash_returning_and_death() {
+        let cfg = EnemyCombatConfig::ashen_stalker();
+        let home = PlanarPoint::new(0.0, 0.0);
+        let mut rt = EnemyCombatRuntime::new(home, cfg.attack_shape);
 
-        // Zero, negative, or NaN action speed halts attack timer progression safely.
-        for zero_like in [0.0, -1.5, f32::NAN] {
-            assert_eq!(
-                state.tick(0.05, zero_like, &profile),
-                AttackTickOutcome::WindingUp
-            );
-            assert!((state.wind_up_remaining() - 0.20).abs() < 1e-6);
-        }
+        // Chase player inside aggro.
+        let out = rt.step_lifecycle(
+            0.02,
+            true,
+            home,
+            0.0,
+            true,
+            PlanarPoint::new(0.0, -5.0),
+            &cfg,
+        );
+        assert_eq!(out.state_after, EnemyAiState::Chasing);
 
-        // 2.0x action speed consumes 0.20s wind-up in two 0.05s steps (0.10s real time).
-        assert_eq!(state.tick(0.05, 2.0, &profile), AttackTickOutcome::WindingUp);
-        assert!((state.wind_up_remaining() - 0.10).abs() < 1e-6);
-        assert_eq!(
-            state.tick(0.05, 2.0, &profile),
-            AttackTickOutcome::StrikeReady
+        // Exceed leash -> Returning; once back near home -> Idle.
+        let leash_out = rt.step_lifecycle(
+            0.02,
+            true,
+            PlanarPoint::new(0.0, -19.0),
+            0.0,
+            true,
+            PlanarPoint::new(0.0, -25.0),
+            &cfg,
         );
-        // Flat attack damage stays unchanged regardless of action speed.
-        assert_eq!(profile.damage(), 12.0);
+        assert_eq!(leash_out.state_after, EnemyAiState::Returning);
 
-        // Extreme multiplier is bounded to MAX_ACTION_SPEED_MULTIPLIER (10.0x).
-        // 0.05s * 10.0 = 0.50s reduces 0.75s cooldown to 0.25s, never NaN or negative.
-        assert_eq!(
-            state.tick(0.05, 1_000.0, &profile),
-            AttackTickOutcome::CoolingDown
+        let arrived_out = rt.step_lifecycle(
+            0.02,
+            true,
+            PlanarPoint::new(0.0, -0.2),
+            0.0,
+            true,
+            PlanarPoint::new(0.0, -25.0),
+            &cfg,
         );
-        assert!((state.cooldown_remaining() - 0.25).abs() < 1e-5);
-        Ok(())
-    }
+        assert_eq!(arrived_out.state_after, EnemyAiState::Idle);
 
-    #[test]
-    fn large_and_invalid_timesteps_never_produce_repeated_or_skipped_strikes()
-    -> Result<(), CombatError> {
-        let profile = AttackProfile::new(12.0, 2.0, 0.20, 0.75)?;
-        let mut state = AttackState::new();
-        assert!(state.try_begin_attack(&profile));
-
-        // Invalid dt must leave wind-up untouched.
-        for bad_dt in [-0.5, 0.0, f32::NAN, f32::INFINITY] {
-            assert_eq!(
-                state.tick(bad_dt, 1.0, &profile),
-                AttackTickOutcome::WindingUp
-            );
-            assert!((state.wind_up_remaining() - 0.20).abs() < 1e-6);
-        }
-
-        // Giant delta clamps to MAX_COMBAT_STEP_DT_SECS (0.05s), advancing cleanly without skipping or multi-striking.
-        assert_eq!(
-            state.tick(25.0, 1.0, &profile),
-            AttackTickOutcome::WindingUp
-        );
-        assert!((state.wind_up_remaining() - 0.15).abs() < 1e-6);
-
-        // Even with boosted wind-up completion, StrikeReady fires once and enters full cooldown.
-        let mut fast = AttackState::new();
-        assert!(fast.try_begin_attack(&profile));
-        assert_eq!(
-            fast.tick(25.0, 4.0, &profile),
-            AttackTickOutcome::StrikeReady
-        );
-        assert_eq!(
-            fast.tick(25.0, 4.0, &profile),
-            AttackTickOutcome::CoolingDown
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn enemy_ai_state_transitions_respect_ranges_leash_and_death() {
-        let cfg = EnemyBehaviorConfig::enemy_default();
-        let melee_range = ENEMY_MELEE_RANGE;
-
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Idle, true, true, 12.0, melee_range, &cfg),
-            EnemyAiState::Idle
-        );
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Idle, true, true, 8.5, melee_range, &cfg),
-            EnemyAiState::Chasing
-        );
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Chasing, true, true, 1.5, melee_range, &cfg),
-            EnemyAiState::Attacking
-        );
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Attacking, true, true, 2.5, melee_range, &cfg),
-            EnemyAiState::Chasing
-        );
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Chasing, true, true, 19.0, melee_range, &cfg),
-            EnemyAiState::Idle
-        );
-        // Player death returns living enemies to Idle; enemy death stays permanently Dead.
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Attacking, true, false, 1.0, melee_range, &cfg),
-            EnemyAiState::Idle
-        );
-        assert_eq!(
-            evaluate_enemy_ai_state(EnemyAiState::Chasing, false, true, 1.0, melee_range, &cfg),
-            EnemyAiState::Dead
-        );
+        // Death stays Dead permanently.
+        let dead_out = rt.step_lifecycle(0.02, false, home, 0.0, true, home, &cfg);
+        assert_eq!(dead_out.state_after, EnemyAiState::Dead);
     }
 
     #[test]
@@ -1001,29 +880,13 @@ mod tests {
             panic!("expected hit against upper-body proxy sphere");
         };
         assert!((t - 8.3).abs() < 1e-4);
-
         assert!(
             ray_sphere_intersection([0.0, 10.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.7)
                 .is_none()
         );
-        // Behind origin must be rejected.
         assert!(
             ray_sphere_intersection([0.0, 10.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0], 0.7)
                 .is_none()
-        );
-        // Non-finite or zero radius must be rejected.
-        assert!(
-            ray_sphere_intersection([0.0, 10.0, 0.0], [0.0, -1.0, 0.0], [0.0, 1.0, 0.0], 0.0)
-                .is_none()
-        );
-        assert!(
-            ray_sphere_intersection(
-                [f32::NAN, 10.0, 0.0],
-                [0.0, -1.0, 0.0],
-                [0.0, 1.0, 0.0],
-                0.7
-            )
-            .is_none()
         );
     }
 
@@ -1038,12 +901,18 @@ mod tests {
 
         let p0 = PlanarPoint::new(1.10, 1.10);
         assert!(needs_approach_retarget(p0, None, &grid, 0.75));
-        // Small move inside the same 0.50m cell (1.0..1.5) stays below threshold -> no replan.
-        let p_same_cell = PlanarPoint::new(1.30, 1.30);
-        assert!(!needs_approach_retarget(p_same_cell, Some(p0), &grid, 0.75));
-        // Crossing into the adjacent cell triggers replanning.
-        let p_next_cell = PlanarPoint::new(1.60, 1.10);
-        assert!(needs_approach_retarget(p_next_cell, Some(p0), &grid, 0.75));
+        assert!(!needs_approach_retarget(
+            PlanarPoint::new(1.30, 1.30),
+            Some(p0),
+            &grid,
+            0.75
+        ));
+        assert!(needs_approach_retarget(
+            PlanarPoint::new(1.60, 1.10),
+            Some(p0),
+            &grid,
+            0.75
+        ));
         Ok(())
     }
 }

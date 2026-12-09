@@ -28,7 +28,10 @@ game/
 │   ├── arpg_content/       # RON schemas, loader, and bundle validation
 │   └── arpg_content_check/ # CLI RON validation binary
 ├── assets/
-│   └── data/zones/         # Phase 0 RON zone metadata files
+│   └── data/
+│       ├── zones/          # RON zone metadata definitions
+│       ├── skills/         # Phase 3 RON skill definitions
+│       └── enemies/        # Phase 3 RON enemy archetype definitions
 └── tests/
     └── fixtures/           # Valid and invalid RON regression fixtures
 ```
@@ -39,9 +42,9 @@ Crate responsibilities:
 
 | Crate | Responsibility | Dependency constraints |
 |---|---|---|
-| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, runtime orchestration | Depends on `bevy =0.20.1`, `arpg_domain`, and `arpg_content` |
-| `arpg_domain` | Pure domain types (`ContentId`, `ZoneId`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
-| `arpg_content` | Content schemas (`ZoneMetadata`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
+| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, action/combat/AI orchestration | Depends on `bevy =0.20.1`, `arpg_domain`, and `arpg_content` |
+| `arpg_domain` | Pure domain types (`ids`, `navigation`, `movement`, `combat`, `targeting`, `action`, `skills`, `evade`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
+| `arpg_content` | Content schemas (`ZoneMetadata`, `SkillDefinition`, `EnemyArchetypeDefinition`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
 | `arpg_content_check` | CLI content validation entry point | Depends on `arpg_content`; no Bevy runtime required |
 
 This is the initial boundary, not a mandate to create empty abstractions. Add crates only when they provide a clear ownership or testing benefit.

@@ -44,6 +44,8 @@ Specification: [Phase 2](phase-2/PHASE_2_SPEC.md).
 
 Expected outcomes include explicit player-issued attack/skill actions (selection alone never auto-attacks), spatial/directional/area targeting, per-action wind-up/active/recovery and interruption rules, movement/action coexistence, a responsive evade/dodge action with explicit collision/damage semantics, readable enemy attack telegraphs, and a small set of abilities with meaningfully different behaviours. Keep click-to-move as the approved movement baseline; do not silently add WASD. Support-gem or skill-modifier depth should be incremental, not a complete replica. Phase 2's auto-repeat selected-target melee is a temporary test harness and must not become the default Phase 3 execution model.
 
+Specification: [Phase 3](phase-3/PHASE_3_SPEC.md).
+
 ## Phase 4 — Equipment, inventory, and loot
 
 **Goal:** Establish the item lifecycle from drop to evaluation, pickup, inventory, and equipment.

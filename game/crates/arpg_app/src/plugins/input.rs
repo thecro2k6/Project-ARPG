@@ -1,6 +1,8 @@
-//! Mouse cursor raycasting for enemy targeting and ground movement, plus click marker sync.
+//! Mouse cursor raycasting for enemy selection, ground movement, cursor world aim, and action bindings.
 
 use arpg_domain::combat::ray_sphere_intersection;
+use arpg_domain::ids::SkillId;
+use arpg_domain::navigation::PlanarPoint;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -8,7 +10,8 @@ use bevy::window::PrimaryWindow;
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
 use crate::plugins::combat::{
-    CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy,
+    CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy, area_burst_id,
+    basic_strike_id, evade_id, heavy_strike_id,
 };
 use crate::plugins::player::Player;
 use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
@@ -17,6 +20,61 @@ use crate::states::AppState;
 /// Minimum absolute dot product between ray direction and plane normal to avoid
 /// parallel or extreme near-horizon intersections.
 const MIN_RAY_PLANE_DOT: f32 = 1e-4;
+
+/// Configurable mouse and keyboard bindings for Phase 3 combat skills and Evade.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActionBindings {
+    /// Mouse button binding for Basic Strike (default: `MouseButton::Right`).
+    pub basic_strike_mouse: MouseButton,
+    /// Keyboard fallback binding for Basic Strike (default: `KeyCode::Digit1`).
+    pub basic_strike_key: KeyCode,
+    /// Keyboard binding for Heavy Strike (default: `KeyCode::KeyQ`).
+    pub heavy_strike_key: KeyCode,
+    /// Keyboard binding for Area Burst (default: `KeyCode::KeyW`).
+    pub area_burst_key: KeyCode,
+    /// Keyboard binding for Defensive Evade (default: `KeyCode::Space`).
+    pub evade_key: KeyCode,
+}
+
+impl Default for ActionBindings {
+    fn default() -> Self {
+        Self {
+            basic_strike_mouse: MouseButton::Right,
+            basic_strike_key: KeyCode::Digit1,
+            heavy_strike_key: KeyCode::KeyQ,
+            area_burst_key: KeyCode::KeyW,
+            evade_key: KeyCode::Space,
+        }
+    }
+}
+
+/// Continuously sampled bounded cursor ground coordinate (`Y = 0`) for skill aiming.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct CursorWorldAim {
+    /// Latest valid ground intersection beneath the primary window cursor, if any.
+    pub world_position: Option<Vec3>,
+}
+
+impl CursorWorldAim {
+    /// Returns the planar `(x, z)` aim coordinate when finite and available.
+    #[must_use]
+    pub fn planar(&self) -> Option<PlanarPoint> {
+        let pos = self.world_position?;
+        if !pos.is_finite() {
+            return None;
+        }
+        Some(PlanarPoint::new(pos.x, pos.z))
+    }
+}
+
+/// Explicit player skill or Evade request emitted when an action binding is pressed.
+#[derive(Message, Debug, Clone)]
+pub struct PlayerActionRequest {
+    /// Requested skill identifier (`skill.basic_strike`, `skill.heavy_strike`, `skill.area_burst`, `skill.evade`).
+    pub skill_id: SkillId,
+    /// Optional explicit planar ground aim point sampled at trigger time.
+    pub cursor_world_aim: Option<PlanarPoint>,
+}
 
 /// Message emitted on an initial left mouse press intersecting the ground plane.
 #[derive(Message, Debug, Clone, Copy)]
@@ -64,7 +122,7 @@ pub struct PointerActionState {
     pub mode: LmbCaptureMode,
 }
 
-/// Registers cursor raycasting, enemy/ground picking, and destination marker visuals.
+/// Registers cursor raycasting, enemy/ground picking, action bindings, and destination marker visuals.
 #[derive(Debug, Clone, Copy)]
 pub struct InputPlugin {
     /// Enables debug circle gizmo rendering (disable in headless tests without `GizmoPlugin`).
@@ -93,8 +151,11 @@ impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<GroundClickMessage>()
             .add_message::<GroundMoveRequest>()
+            .add_message::<PlayerActionRequest>()
             .init_resource::<GroundSelection>()
             .init_resource::<PointerActionState>()
+            .init_resource::<ActionBindings>()
+            .init_resource::<CursorWorldAim>()
             .add_systems(OnEnter(AppState::InWorld), spawn_click_marker)
             .add_systems(Update, handle_ground_click.in_set(GameplaySet::Input))
             .add_systems(Update, update_click_marker.in_set(GameplaySet::VisualSync));
@@ -238,6 +299,14 @@ struct InputPickQueries<'w, 's> {
     >,
 }
 
+#[derive(SystemParam)]
+struct InputWriters<'w> {
+    enemy_requests: MessageWriter<'w, EnemySelectRequest>,
+    move_requests: MessageWriter<'w, GroundMoveRequest>,
+    click_messages: MessageWriter<'w, GroundClickMessage>,
+    action_requests: MessageWriter<'w, PlayerActionRequest>,
+}
+
 fn spawn_click_marker(
     mut commands: Commands,
     meshes: Option<ResMut<Assets<Mesh>>>,
@@ -330,81 +399,113 @@ where
 
 fn handle_ground_click(
     buttons: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    bindings: Res<ActionBindings>,
+    mut cursor_aim: ResMut<CursorWorldAim>,
     mut pointer_state: ResMut<PointerActionState>,
     queries: InputPickQueries,
-    mut enemy_requests: MessageWriter<EnemySelectRequest>,
-    mut move_requests: MessageWriter<GroundMoveRequest>,
-    mut click_messages: MessageWriter<GroundClickMessage>,
+    mut writers: InputWriters,
 ) {
     if let Ok(player_health) = queries.player_query.single()
         && player_health.health.is_dead()
     {
         pointer_state.mode = LmbCaptureMode::Idle;
+        cursor_aim.world_position = None;
         return;
     }
 
-    let Some(is_held) = classify_move_button(&buttons) else {
-        pointer_state.mode = LmbCaptureMode::Idle;
-        return;
-    };
-
-    if is_held && pointer_state.mode == LmbCaptureMode::EnemyClick {
-        return;
-    }
-
-    let Ok(window) = queries.window_query.single() else {
-        return;
-    };
-    let Ok((camera, camera_transform)) = queries.camera_query.single() else {
-        return;
-    };
-    let Ok(ground_transform) = queries.ground_query.single() else {
-        return;
-    };
-
-    let Some(cursor_pos) = window.cursor_position() else {
-        return;
-    };
-
-    let Ok(ray) = camera.viewport_to_world(camera_transform, cursor_pos) else {
-        return;
-    };
-
-    let candidates = queries
-        .enemy_query
-        .iter()
-        .filter(|(_, _, _, health)| health.health.is_alive())
-        .map(|(entity, global_tf, proxy, _)| {
-            (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+    let maybe_ray = if let (Ok(window), Ok((camera, camera_transform)), Ok(ground_transform)) = (
+        queries.window_query.single(),
+        queries.camera_query.single(),
+        queries.ground_query.single(),
+    ) && let Some(cursor_pos) = window.cursor_position()
+        && let Ok(ray) = camera.viewport_to_world(camera_transform, cursor_pos)
+    {
+        let ground_origin = ground_transform.translation();
+        let ground_normal = ground_transform.up().as_vec3();
+        let bounded_hit = ray_ground_intersection(ray, ground_origin, ground_normal).filter(|hit| {
+            let local_pos = ground_transform.affine().inverse().transform_point3(*hit);
+            is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT)
         });
+        cursor_aim.world_position = bounded_hit;
+        Some((ray, ground_transform))
+    } else {
+        None
+    };
 
-    match evaluate_pointer_ray(
-        ray,
-        is_held,
-        &mut pointer_state,
-        ground_transform,
-        candidates,
-    ) {
-        PointerRayOutcome::SelectedEnemy(enemy) => {
-            enemy_requests.write(EnemySelectRequest { enemy });
-        }
-        PointerRayOutcome::MoveGround {
-            world_position,
-            is_held,
-        } => {
-            if !is_held {
-                info!(
-                    "Ground clicked at ({:.2}, {:.2}, {:.2})",
-                    world_position.x, world_position.y, world_position.z
-                );
-                click_messages.write(GroundClickMessage { world_position });
-            }
-            move_requests.write(GroundMoveRequest {
-                world_position,
+    if let Some(is_held) = classify_move_button(&buttons) {
+        if !(is_held && pointer_state.mode == LmbCaptureMode::EnemyClick)
+            && let Some((ray, ground_transform)) = maybe_ray
+        {
+            let candidates = queries
+                .enemy_query
+                .iter()
+                .filter(|(_, _, _, health)| health.health.is_alive())
+                .map(|(entity, global_tf, proxy, _)| {
+                    (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+                });
+
+            match evaluate_pointer_ray(
+                ray,
                 is_held,
-            });
+                &mut pointer_state,
+                ground_transform,
+                candidates,
+            ) {
+                PointerRayOutcome::SelectedEnemy(enemy) => {
+                    writers.enemy_requests.write(EnemySelectRequest { enemy });
+                }
+                PointerRayOutcome::MoveGround {
+                    world_position,
+                    is_held,
+                } => {
+                    if !is_held {
+                        info!(
+                            "Ground clicked at ({:.2}, {:.2}, {:.2})",
+                            world_position.x, world_position.y, world_position.z
+                        );
+                        writers
+                            .click_messages
+                            .write(GroundClickMessage { world_position });
+                    }
+                    writers.move_requests.write(GroundMoveRequest {
+                        world_position,
+                        is_held,
+                    });
+                }
+                PointerRayOutcome::Ignored => {}
+            }
         }
-        PointerRayOutcome::Ignored => {}
+    } else {
+        pointer_state.mode = LmbCaptureMode::Idle;
+    }
+
+    let aim_planar = cursor_aim.planar();
+    if buttons.just_pressed(bindings.basic_strike_mouse)
+        || keys.just_pressed(bindings.basic_strike_key)
+    {
+        writers.action_requests.write(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: aim_planar,
+        });
+    }
+    if keys.just_pressed(bindings.heavy_strike_key) {
+        writers.action_requests.write(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: aim_planar,
+        });
+    }
+    if keys.just_pressed(bindings.area_burst_key) {
+        writers.action_requests.write(PlayerActionRequest {
+            skill_id: area_burst_id(),
+            cursor_world_aim: aim_planar,
+        });
+    }
+    if keys.just_pressed(bindings.evade_key) {
+        writers.action_requests.write(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: aim_planar,
+        });
     }
 }
 
@@ -445,6 +546,29 @@ fn draw_click_gizmo(selection: Res<GroundSelection>, mut gizmos: Gizmos) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn action_bindings_and_cursor_aim_preserve_expected_defaults() {
+        let bindings = ActionBindings::default();
+        assert_eq!(bindings.basic_strike_mouse, MouseButton::Right);
+        assert_eq!(bindings.basic_strike_key, KeyCode::Digit1);
+        assert_eq!(bindings.heavy_strike_key, KeyCode::KeyQ);
+        assert_eq!(bindings.area_burst_key, KeyCode::KeyW);
+        assert_eq!(bindings.evade_key, KeyCode::Space);
+
+        let empty_aim = CursorWorldAim::default();
+        assert!(empty_aim.planar().is_none());
+
+        let nan_aim = CursorWorldAim {
+            world_position: Some(Vec3::NAN),
+        };
+        assert!(nan_aim.planar().is_none());
+
+        let valid_aim = CursorWorldAim {
+            world_position: Some(Vec3::new(2.5, 0.0, -4.0)),
+        };
+        assert_eq!(valid_aim.planar(), Some(PlanarPoint::new(2.5, -4.0)));
+    }
 
     #[test]
     fn move_button_classification_tracks_press_hold_and_release() {

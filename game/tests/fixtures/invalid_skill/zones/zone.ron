@@ -1,0 +1,5 @@
+(
+    content_version: 1,
+    id: "zone.invalid_skill_host",
+    display_name: "Invalid Skill Host",
+)

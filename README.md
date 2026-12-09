@@ -18,13 +18,15 @@ The repository is licensed under the custom [Project ARPG Non-Commercial Attribu
 - Private, personal, educational, research, and other strictly non-commercial use is permitted subject to the licence.
 - Non-commercial forks and implementations are permitted, but must clearly credit Project ARPG, link to this original repository, and explicitly disclose that the fork or implementation has been modified.
 - Commercial use is not permitted without prior, express written approval from the copyright holder. Any commercial fee and terms must be agreed separately in writing.
-- Third-party dependencies and materials remain under their own licences.\n\n**Historical licence notice:** an earlier revision of the Rust workspace included an MIT/Apache-2.0 dual-licence notice. This update cannot retroactively revoke rights already granted for copies or versions distributed under those earlier terms. See section 11 of [LICENSE](LICENSE).
+- Third-party dependencies and materials remain under their own licences.
+
+**Historical licence notice:** an earlier revision of the Rust workspace included an MIT/Apache-2.0 dual-licence notice. This update cannot retroactively revoke rights already granted for copies or versions distributed under those earlier terms. See section 11 of [LICENSE](LICENSE).
 
 The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](game/LICENSE). The custom licence does not replace third-party dependency licences.
 
 ## Current project status
 
-The current milestone is **Phase 2 — Combat and Enemy Foundation**. Phase 0, Phase 1, and Phase 2 Rust/Bevy source implementations are in place under `/game` (pure domain navigation, movement, and combat in `arpg_domain`, plus player, melee enemies, input picking, combat loop, visual feedback, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 3 — PoE2-Inspired Action Combat and Skill Foundation**. Phase 0, Phase 1, Phase 2, and Phase 3 Rust/Bevy source implementations are in place under `/game` (pure domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, and enemy telegraph combat in `arpg_domain`; RON skill/enemy/zone validation in `arpg_content`; plus explicit player skills, non-auto-attack selection, Evade, enemy telegraphs, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -37,7 +39,8 @@ The current milestone is **Phase 2 — Combat and Enemy Foundation**. Phase 0, P
 7. [AI Workflow](docs/AI_WORKFLOW.md) — reusable instructions for Google AI Studio and other coding assistants.
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
 9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — implementation-ready scope, technical design, sequence, and acceptance criteria.
-10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — combat loop, enemy AI, targeting, feedback, and acceptance criteria.
+10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
+11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and acceptance criteria.
 
 ## Repository layout
 
@@ -48,6 +51,9 @@ The current milestone is **Phase 2 — Combat and Enemy Foundation**. Phase 0, P
 ├── package.json            # Workbench dependencies and scripts
 ├── docs/                   # Authoritative project documentation
 │   ├── phase-0/
+│   ├── phase-1/
+│   ├── phase-2/
+│   ├── phase-3/
 │   └── ...
 └── game/                   # Rust/Bevy game workspace
     ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
@@ -59,13 +65,16 @@ The current milestone is **Phase 2 — Combat and Enemy Foundation**. Phase 0, P
     │   ├── arpg_domain/
     │   ├── arpg_content/
     │   └── arpg_content_check/
-    ├── assets/data/zones/
+    ├── assets/data/
+    │   ├── zones/
+    │   ├── skills/
+    │   └── enemies/
     └── tests/fixtures/
 ```
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Phase 0, Phase 1, and Phase 2 currently have detailed implementation specifications. Phases 3 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+Phase 0 through Phase 3 currently have detailed implementation specifications. Phases 4 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
 
 ## Source-of-truth rules
 

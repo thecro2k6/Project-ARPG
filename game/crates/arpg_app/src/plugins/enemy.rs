@@ -1,10 +1,10 @@
-//! Phase 2 melee enemy archetype spawning, AI state transitions, navigation, and combat.
+//! Phase 3 enemy archetype spawning, readable non-homing telegraph lifecycle, navigation, and combat.
 
 use arpg_domain::combat::{
-    AttackProfile, AttackState, AttackTickOutcome, ENEMY_MAX_HEALTH, EnemyAiState,
-    EnemyBehaviorConfig, Health, evaluate_enemy_ai_state, is_within_melee_range,
+    COMBATANT_BODY_RADIUS, EnemyAiState, EnemyCombatConfig, EnemyCombatRuntime, Health,
     needs_approach_retarget,
 };
+use arpg_domain::ids::EnemyArchetypeId;
 use arpg_domain::movement::{
     MovementConfig, MovementModifiers, MovementPhase, PlanarMovementState, RetargetOutcome,
     StepOutcome, direction_to_yaw,
@@ -15,30 +15,46 @@ use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
-    ApproachTracker, AttackCueMessage, AttackCueState, CombatAttack, CombatDamageMessage,
-    CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
-    CombatantVisualSpec, DeathPresentationState, Enemy, HitFlashState, TargetableProxy,
-    spawn_combatant_visuals,
+    ApproachTracker, AttackCueMessage, AttackCueState, CombatDamageMessage, CombatDeathMessage,
+    CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
+    DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog, HitFlashState,
+    TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
-use crate::plugins::player::{Player, PlayerMovementState, resolve_player_combat};
+use crate::plugins::player::{
+    Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
+};
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
 
-/// Default walkable courtyard spawn coordinates for the two Phase 2 melee enemies.
-pub const DEFAULT_ENEMY_SPAWN_POSITIONS: [Vec3; 2] =
-    [Vec3::new(-4.0, 0.0, -5.5), Vec3::new(2.5, 0.0, -6.0)];
+/// Default walkable courtyard spawn coordinates paired with distinct Phase 3 enemy variants.
+#[derive(Debug, Clone)]
+pub struct EnemyEncounterSlot {
+    /// Archetype identifier looked up in [`GameCombatCatalog`].
+    pub archetype_id: EnemyArchetypeId,
+    /// World-space spawn position validated against `NavWorld` before spawning.
+    pub spawn_position: Vec3,
+}
 
-/// Configurable spawn locations for the initial two-enemy encounter.
+/// Configurable encounter slots for the courtyard enemy variants.
 #[derive(Resource, Debug, Clone)]
 pub struct EnemyEncounterConfig {
-    /// World-space spawn positions validated against `NavWorld` before spawning.
-    pub spawn_positions: Vec<Vec3>,
+    /// Ordered list of enemy variants and spawn positions.
+    pub slots: Vec<EnemyEncounterSlot>,
 }
 
 impl Default for EnemyEncounterConfig {
     fn default() -> Self {
         Self {
-            spawn_positions: DEFAULT_ENEMY_SPAWN_POSITIONS.to_vec(),
+            slots: vec![
+                EnemyEncounterSlot {
+                    archetype_id: ashen_stalker_id(),
+                    spawn_position: Vec3::new(-4.0, 0.0, -5.5),
+                },
+                EnemyEncounterSlot {
+                    archetype_id: ashen_mauler_id(),
+                    spawn_position: Vec3::new(2.5, 0.0, -6.0),
+                },
+            ],
         }
     }
 }
@@ -54,28 +70,35 @@ impl Default for EnemyMovementConfig {
     fn default() -> Self {
         Self {
             config: MovementConfig {
-                base_move_speed: EnemyBehaviorConfig::enemy_default().move_speed(),
+                base_move_speed: EnemyCombatConfig::ashen_stalker().move_speed,
                 ..MovementConfig::default()
             },
         }
     }
 }
 
-/// Runtime wrapper around pure-domain [`PlanarMovementState`] for enemy chase locomotion.
+/// Runtime wrapper around pure-domain [`PlanarMovementState`] for enemy chase/return locomotion.
 #[derive(Component, Debug, Clone)]
 pub struct EnemyMovementState {
     /// Underlying pure-domain movement state.
     pub state: PlanarMovementState,
 }
 
-/// Validated AI behavior parameters owned by an enemy entity.
-#[derive(Component, Debug, Clone, Copy, Default)]
-pub struct EnemyBehavior {
-    /// Pure-domain AI range and threshold settings.
-    pub config: EnemyBehaviorConfig,
+/// Validated Phase 3 archetype combat and telegraph configuration owned by an enemy entity.
+#[derive(Component, Debug, Clone)]
+pub struct EnemyCombatConfigComponent {
+    /// Pure-domain enemy combat, range, telegraph, and leash settings.
+    pub config: EnemyCombatConfig,
 }
 
-/// Spawns the Phase 2 melee enemy encounter and drives enemy AI, movement, and combat.
+/// Mutable Phase 3 combat, telegraph commitment, and leash state for an enemy entity.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EnemyCombatState {
+    /// Pure-domain enemy combat and telegraph runtime.
+    pub runtime: EnemyCombatRuntime,
+}
+
+/// Spawns Phase 3 courtyard enemy variants and runs AI telegraph, navigation, movement, and combat systems.
 pub struct EnemyPlugin;
 
 impl Plugin for EnemyPlugin {
@@ -100,24 +123,36 @@ fn spawn_enemies(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
     encounter: Res<EnemyEncounterConfig>,
+    combat_catalog: Res<GameCombatCatalog>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
-    let behavior = EnemyBehaviorConfig::enemy_default();
-    let attack_profile = AttackProfile::enemy_basic();
+    let mauler_id = ashen_mauler_id();
 
-    for &spawn in &encounter.spawn_positions {
+    for slot in &encounter.slots {
+        let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
+            error!(
+                "Skipping enemy spawn: missing archetype '{}' in GameCombatCatalog",
+                slot.archetype_id
+            );
+            continue;
+        };
+
+        let spawn = slot.spawn_position;
         let planar_spawn = PlanarPoint::new(spawn.x, spawn.z);
         if !nav_world.grid().is_world_point_clear(planar_spawn) {
             error!(
-                "Refusing to spawn Enemy at invalid or blocked navigation position ({:.2}, {:.2})",
-                spawn.x, spawn.z
+                "Refusing to spawn '{}' at invalid or blocked navigation position ({:.2}, {:.2})",
+                cfg.archetype_id, spawn.x, spawn.z
             );
             continue;
         }
 
-        let Ok(health) = Health::new(ENEMY_MAX_HEALTH) else {
-            error!("Refusing to spawn Enemy with invalid maximum health");
+        let Ok(health) = Health::new(cfg.max_health) else {
+            error!(
+                "Refusing to spawn '{}' with invalid maximum health",
+                cfg.archetype_id
+            );
             continue;
         };
 
@@ -134,36 +169,49 @@ fn spawn_enemies(
         let transform = Transform::from_translation(Vec3::new(spawn.x, 0.0, spawn.z))
             .with_rotation(Quat::from_rotation_y(initial_yaw));
 
+        let is_mauler = cfg.archetype_id == mauler_id;
+        let runtime = EnemyCombatRuntime::new(planar_spawn, cfg.attack_shape);
+        let move_cfg = EnemyMovementConfig {
+            config: MovementConfig {
+                base_move_speed: cfg.move_speed,
+                ..MovementConfig::default()
+            },
+        };
+
         let enemy_entity = commands
             .spawn((
                 Enemy,
                 EnemyAiState::Idle,
-                EnemyBehavior { config: behavior },
+                EnemyCombatConfigComponent {
+                    config: cfg.clone(),
+                },
+                EnemyCombatState { runtime },
                 transform,
                 GlobalTransform::from(transform),
                 Visibility::Visible,
-                EnemyMovementConfig::default(),
+                move_cfg,
                 EnemyMovementState {
                     state: PlanarMovementState::new(planar_spawn, initial_yaw),
                 },
                 CombatantHealth { health },
-                CombatAttack {
-                    profile: attack_profile,
-                    state: AttackState::new(),
-                    pending_target: None,
-                },
                 TargetableProxy {
-                    local_offset: Vec3::new(0.0, 0.90, 0.0),
-                    radius: 0.72,
+                    local_offset: Vec3::new(0.0, if is_mauler { 1.0 } else { 0.90 }, 0.0),
+                    radius: if is_mauler { 0.80 } else { 0.72 },
                 },
                 ApproachTracker::default(),
                 HitFlashState::default(),
                 AttackCueState::default(),
+                EnemyTelegraphState {
+                    total: cfg.telegraph_seconds,
+                    shape: cfg.attack_shape,
+                    ..EnemyTelegraphState::default()
+                },
                 DeathPresentationState::default(),
             ))
             .id();
 
-        if let (Some(meshes_res), Some(materials_res)) = (meshes.as_deref_mut(), materials.as_deref_mut())
+        if let (Some(meshes_res), Some(materials_res)) =
+            (meshes.as_deref_mut(), materials.as_deref_mut())
         {
             let visuals = spawn_combatant_visuals(
                 &mut commands,
@@ -171,14 +219,23 @@ fn spawn_enemies(
                 materials_res,
                 enemy_entity,
                 CombatantVisualSpec {
-                    body_radius: 0.38,
-                    body_height: 0.90,
-                    body_color: Color::srgb(0.42, 0.17, 0.19),
-                    visor_color: Color::srgb(0.96, 0.32, 0.16),
+                    body_radius: if is_mauler { 0.44 } else { 0.36 },
+                    body_height: if is_mauler { 1.05 } else { 0.88 },
+                    body_color: if is_mauler {
+                        Color::srgb(0.32, 0.18, 0.14)
+                    } else {
+                        Color::srgb(0.42, 0.17, 0.19)
+                    },
+                    visor_color: if is_mauler {
+                        Color::srgb(0.98, 0.50, 0.12)
+                    } else {
+                        Color::srgb(0.96, 0.32, 0.16)
+                    },
                     health_bar_color: Color::srgb(0.88, 0.18, 0.22),
                     attack_cue_color: Color::srgb(0.96, 0.28, 0.20),
-                    health_bar_y: 2.05,
+                    health_bar_y: if is_mauler { 2.25 } else { 2.05 },
                     include_target_ring: true,
+                    include_telegraph_visual: true,
                 },
             );
             commands.entity(enemy_entity).insert(visuals);
@@ -191,16 +248,16 @@ fn update_enemy_ai_and_navigation(
     player_query: Query<(&Transform, &CombatantHealth), (With<Player>, Without<Enemy>)>,
     mut enemy_query: Query<
         (
-            &Transform,
             &CombatantHealth,
-            &EnemyBehavior,
-            &CombatAttack,
-            &mut EnemyAiState,
+            &EnemyCombatConfigComponent,
+            &EnemyCombatState,
+            &EnemyAiState,
             &mut EnemyMovementState,
             &EnemyMovementConfig,
             &mut ApproachTracker,
+            &mut Transform,
         ),
-        (With<Enemy>, Without<Player>),
+        (With<Enemy>, Without<CombatantDead>, Without<Player>),
     >,
 ) {
     let Ok((player_tf, player_health)) = player_query.single() else {
@@ -211,42 +268,46 @@ fn update_enemy_ai_and_navigation(
     let player_pos = PlanarPoint::new(player_tf.translation.x, player_tf.translation.z);
 
     for (
-        enemy_tf,
         enemy_health,
-        behavior,
-        attack,
-        mut ai_state,
+        enemy_cfg,
+        enemy_combat,
+        ai_state,
         mut movement,
         move_cfg,
         mut approach,
+        mut enemy_tf,
     ) in &mut enemy_query
     {
-        let enemy_alive = enemy_health.health.is_alive();
-        let enemy_pos = PlanarPoint::new(enemy_tf.translation.x, enemy_tf.translation.z);
-        let distance = enemy_pos.distance(player_pos);
+        if enemy_health.health.is_dead() {
+            movement.state.stop();
+            approach.last_goal = None;
+            continue;
+        }
 
-        let next_state = evaluate_enemy_ai_state(
-            *ai_state,
-            enemy_alive,
-            player_alive,
-            distance,
-            attack.profile.range(),
-            &behavior.config,
-        );
-        *ai_state = next_state;
-
-        match next_state {
-            EnemyAiState::Idle | EnemyAiState::Attacking | EnemyAiState::Dead => {
+        match *ai_state {
+            EnemyAiState::Idle | EnemyAiState::Recovery | EnemyAiState::Dead => {
                 movement.state.stop();
                 approach.last_goal = None;
             }
+            EnemyAiState::Telegraphing | EnemyAiState::Attacking => {
+                movement.state.stop();
+                approach.last_goal = None;
+                // Lock visual orientation to the committed telegraph yaw (no post-commit homing).
+                movement.state.facing_yaw = enemy_combat.runtime.committed_yaw;
+                enemy_tf.rotation = Quat::from_rotation_y(enemy_combat.runtime.committed_yaw);
+            }
             EnemyAiState::Chasing => {
+                if !player_alive {
+                    movement.state.stop();
+                    approach.last_goal = None;
+                    continue;
+                }
                 if movement.state.phase == MovementPhase::Idle
                     || needs_approach_retarget(
                         player_pos,
                         approach.last_goal,
                         nav_world.grid(),
-                        behavior.config.retarget_threshold(),
+                        enemy_cfg.config.retarget_threshold,
                     )
                 {
                     let outcome = movement.state.retarget_with_grid(
@@ -257,6 +318,27 @@ fn update_enemy_ai_and_navigation(
                     );
                     if outcome != RetargetOutcome::IgnoredInvalidOrUnreachable {
                         approach.last_goal = Some(player_pos);
+                    }
+                }
+            }
+            EnemyAiState::Returning => {
+                let home = enemy_combat.runtime.home_position;
+                if movement.state.phase == MovementPhase::Idle
+                    || needs_approach_retarget(
+                        home,
+                        approach.last_goal,
+                        nav_world.grid(),
+                        enemy_cfg.config.retarget_threshold,
+                    )
+                {
+                    let outcome = movement.state.retarget_with_grid(
+                        nav_world.grid(),
+                        home,
+                        &move_cfg.config,
+                        false,
+                    );
+                    if outcome != RetargetOutcome::IgnoredInvalidOrUnreachable {
+                        approach.last_goal = Some(home);
                     }
                 }
             }
@@ -282,7 +364,12 @@ fn step_enemy_movement(
     let dt = time.delta_secs();
 
     for (health, ai_state, move_cfg, mut movement, mut transform) in &mut enemy_query {
-        if health.health.is_dead() || *ai_state != EnemyAiState::Chasing {
+        if health.health.is_dead()
+            || !matches!(
+                *ai_state,
+                EnemyAiState::Chasing | EnemyAiState::Returning
+            )
+        {
             movement.state.stop();
             continue;
         }
@@ -299,7 +386,8 @@ fn step_enemy_movement(
                 .retarget_with_grid(nav_world.grid(), dest, &move_cfg.config, false);
         }
 
-        transform.translation = Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
+        transform.translation =
+            Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
         transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
     }
 }
@@ -322,7 +410,7 @@ fn resolve_enemy_combat(
             &Transform,
             &mut PlayerMovementState,
             &mut CombatantHealth,
-            &mut CombatAttack,
+            &mut PlayerActionState,
         ),
         (With<Player>, Without<Enemy>),
     >,
@@ -330,74 +418,82 @@ fn resolve_enemy_combat(
         (
             Entity,
             &CombatantHealth,
-            &EnemyAiState,
+            &EnemyCombatConfigComponent,
+            &mut EnemyCombatState,
+            &mut EnemyAiState,
             &mut EnemyMovementState,
-            &mut CombatAttack,
+            &mut EnemyTelegraphState,
             &mut Transform,
         ),
         (With<Enemy>, Without<CombatantDead>, Without<Player>),
     >,
 ) {
-    let Ok((player_entity, player_tf, mut player_movement, mut player_health, mut player_attack)) =
-        player_query.single_mut()
+    let Ok((
+        player_entity,
+        player_tf,
+        mut player_movement,
+        mut player_health,
+        mut player_action,
+    )) = player_query.single_mut()
     else {
         return;
     };
 
     let dt = time.delta_secs();
     let player_pos = PlanarPoint::new(player_tf.translation.x, player_tf.translation.z);
+    let player_invulnerable = player_action
+        .active_evade
+        .as_ref()
+        .is_some_and(|evade| evade.grants_invulnerability);
 
     for (
         enemy_entity,
         enemy_health,
-        ai_state,
+        enemy_cfg,
+        mut enemy_combat,
+        mut ai_state,
         mut enemy_movement,
-        mut enemy_attack,
+        mut telegraph,
         mut enemy_tf,
     ) in &mut enemy_query
     {
-        if enemy_health.health.is_dead() || *ai_state == EnemyAiState::Dead {
-            enemy_attack.state.reset_all();
-            enemy_attack.pending_target = None;
-            continue;
-        }
-
-        if player_health.health.is_dead() {
-            enemy_attack.state.cancel_wind_up();
-            enemy_attack.pending_target = None;
-            if !enemy_attack.state.is_ready() {
-                enemy_attack.state.tick(dt, 1.0, &enemy_attack.profile);
-            }
-            continue;
-        }
-
         let enemy_pos = PlanarPoint::new(enemy_tf.translation.x, enemy_tf.translation.z);
-        let in_range = is_within_melee_range(enemy_pos, player_pos, enemy_attack.profile.range());
+        let outcome = enemy_combat.runtime.step_lifecycle(
+            dt,
+            enemy_health.health.is_alive(),
+            enemy_pos,
+            enemy_movement.state.facing_yaw,
+            player_health.health.is_alive(),
+            player_pos,
+            &enemy_cfg.config,
+        );
+        *ai_state = outcome.state_after;
 
-        if *ai_state != EnemyAiState::Attacking || !in_range {
-            enemy_attack.state.cancel_wind_up();
-            if !enemy_attack.state.is_ready() {
-                enemy_attack.state.tick(dt, 1.0, &enemy_attack.profile);
-            }
-            continue;
+        if outcome.state_after == EnemyAiState::Telegraphing {
+            telegraph.active = true;
+            telegraph.remaining = enemy_combat.runtime.phase_remaining;
+            telegraph.total = enemy_cfg.config.telegraph_seconds;
+            telegraph.origin = enemy_combat.runtime.committed_origin;
+            telegraph.yaw = enemy_combat.runtime.committed_yaw;
+            telegraph.shape = enemy_combat.runtime.committed_shape;
+            enemy_movement.state.facing_yaw = enemy_combat.runtime.committed_yaw;
+            enemy_tf.rotation = Quat::from_rotation_y(enemy_combat.runtime.committed_yaw);
+        } else {
+            telegraph.active = false;
+            telegraph.remaining = 0.0;
         }
 
-        let delta = PlanarPoint::new(player_pos.x - enemy_pos.x, player_pos.z - enemy_pos.z);
-        if delta.x * delta.x + delta.z * delta.z > 1e-6 {
-            let yaw = direction_to_yaw(delta);
-            enemy_movement.state.facing_yaw = yaw;
-            enemy_tf.rotation = Quat::from_rotation_y(yaw);
-        }
+        if outcome.resolve_strike && player_health.health.is_alive() {
+            writers.attack_cues.write(AttackCueMessage {
+                attacker: enemy_entity,
+            });
 
-        let outcome = enemy_attack.state.tick(dt, 1.0, &enemy_attack.profile);
-        match outcome {
-            AttackTickOutcome::StrikeReady => {
-                let result = player_health
-                    .health
-                    .apply_damage(enemy_attack.profile.damage());
-                writers.attack_cues.write(AttackCueMessage {
-                    attacker: enemy_entity,
-                });
+            if enemy_combat.runtime.committed_strike_hits_target(
+                player_pos,
+                COMBATANT_BODY_RADIUS,
+                player_invulnerable,
+            ) {
+                let result = player_health.health.apply_damage(enemy_cfg.config.damage);
                 if result.was_applied() {
                     writers.damage_events.write(CombatDamageMessage {
                         target: player_entity,
@@ -408,8 +504,8 @@ fn resolve_enemy_combat(
                 }
                 if result.became_dead {
                     player_movement.state.stop();
-                    player_attack.state.reset_all();
-                    player_attack.pending_target = None;
+                    player_action.runtime.reset_all();
+                    player_action.active_evade = None;
                     combat_selection.selected_enemy = None;
                     writers.commands.entity(player_entity).insert(CombatantDead);
                     writers.death_events.write(CombatDeathMessage {
@@ -418,10 +514,6 @@ fn resolve_enemy_combat(
                     });
                 }
             }
-            AttackTickOutcome::Ready => {
-                enemy_attack.state.try_begin_attack(&enemy_attack.profile);
-            }
-            AttackTickOutcome::CoolingDown | AttackTickOutcome::WindingUp => {}
         }
     }
 }

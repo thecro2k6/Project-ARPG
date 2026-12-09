@@ -102,56 +102,78 @@ impl From<ContentId> for String {
     }
 }
 
-/// Strongly typed identifier for a handcrafted world zone.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct ZoneId(ContentId);
+macro_rules! define_namespaced_id {
+    ($name:ident, $namespace:literal, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(ContentId);
 
-impl ZoneId {
-    /// Parses a [`ZoneId`], enforcing the `zone.` namespace prefix.
-    pub fn parse(raw: impl Into<String>) -> Result<Self, IdError> {
-        let id = ContentId::parse(raw)?;
-        if id.namespace() != "zone" {
-            return Err(IdError::UnexpectedNamespace {
-                expected: "zone",
-                found: id.namespace().to_owned(),
-            });
+        impl $name {
+            #[doc = concat!("Parses this identifier, enforcing the `", $namespace, ".` namespace prefix.")]
+            pub fn parse(raw: impl Into<String>) -> Result<Self, IdError> {
+                let id = ContentId::parse(raw)?;
+                if id.namespace() != $namespace {
+                    return Err(IdError::UnexpectedNamespace {
+                        expected: $namespace,
+                        found: id.namespace().to_owned(),
+                    });
+                }
+                Ok(Self(id))
+            }
+
+            /// Returns the underlying [`ContentId`].
+            #[must_use]
+            pub fn as_content_id(&self) -> &ContentId {
+                &self.0
+            }
+
+            /// Returns the raw identifier string.
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                self.0.as_str()
+            }
         }
-        Ok(Self(id))
-    }
 
-    /// Returns the underlying [`ContentId`].
-    #[must_use]
-    pub fn as_content_id(&self) -> &ContentId {
-        &self.0
-    }
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
 
-    /// Returns the raw identifier string.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
-    }
+        impl TryFrom<String> for $name {
+            type Error = IdError;
+
+            fn try_from(value: String) -> Result<Self, Self::Error> {
+                Self::parse(value)
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                value.0.into()
+            }
+        }
+    };
 }
 
-impl fmt::Display for ZoneId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
-    }
-}
+define_namespaced_id!(
+    ZoneId,
+    "zone",
+    "Strongly typed identifier for a handcrafted world zone."
+);
 
-impl TryFrom<String> for ZoneId {
-    type Error = IdError;
+define_namespaced_id!(
+    SkillId,
+    "skill",
+    "Strongly typed identifier for a player combat skill or active action."
+);
 
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(value)
-    }
-}
-
-impl From<ZoneId> for String {
-    fn from(value: ZoneId) -> Self {
-        value.0.into()
-    }
-}
+define_namespaced_id!(
+    EnemyArchetypeId,
+    "enemy",
+    "Strongly typed identifier for a data-driven enemy archetype."
+);
 
 fn validate_raw_id(raw: &str) -> Result<(), IdError> {
     if raw.is_empty() {
@@ -212,9 +234,9 @@ mod tests {
     }
 
     #[test]
-    fn parses_zone_id_with_zone_namespace() -> Result<(), IdError> {
-        let id = ZoneId::parse("zone.phase0_test_ground")?;
-        assert_eq!(id.as_str(), "zone.phase0_test_ground");
+    fn parses_typed_namespaced_ids() -> Result<(), IdError> {
+        let zone = ZoneId::parse("zone.phase0_test_ground")?;
+        assert_eq!(zone.as_str(), "zone.phase0_test_ground");
         assert_eq!(
             ZoneId::parse("skill.fireball"),
             Err(IdError::UnexpectedNamespace {
@@ -222,6 +244,14 @@ mod tests {
                 found: "skill".to_owned()
             })
         );
+
+        let skill = SkillId::parse("skill.basic_strike")?;
+        assert_eq!(skill.as_str(), "skill.basic_strike");
+        assert!(SkillId::parse("zone.basic_strike").is_err());
+
+        let enemy = EnemyArchetypeId::parse("enemy.ashen_stalker")?;
+        assert_eq!(enemy.as_str(), "enemy.ashen_stalker");
+        assert!(EnemyArchetypeId::parse("skill.ashen_stalker").is_err());
         Ok(())
     }
 }

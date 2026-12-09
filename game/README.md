@@ -28,13 +28,14 @@ Ensure a Vulkan-capable GPU driver is active (`vulkaninfo --summary`).
 # Generate Cargo.lock on first checkout with a Rust toolchain
 cargo generate-lockfile
 
-# Launch the Bevy 3D window (Phase 2 courtyard + movement + combat)
+# Launch the Bevy 3D window (Phase 3 courtyard + movement + action combat)
 cargo run -p arpg_app
 
-# Validate RON zone content
+# Validate RON zone, skill, and enemy archetype content
 cargo run -p arpg_content_check -- assets/data
 
-# The validator requires assets/data/zones/ to exist and contain at least one .ron file.
+# The validator requires assets/data/zones/ to exist and validate cleanly,
+# and also validates assets/data/skills/ and assets/data/enemies/ when present.
 
 # Workspace verification commands
 cargo fmt --all --check
@@ -45,7 +46,7 @@ cargo clippy --workspace --all-targets
 
 ## Crate Layout
 
-- `crates/arpg_app` — Bevy executable client, 3D courtyard & static obstacle registration, placeholder player and melee enemy combatants, enemy/ground ray picking, melee combat loop, visual feedback, and smoothed fixed-angle camera follow.
-- `crates/arpg_domain` — Pure Rust domain identifiers, 2D uniform-grid A* navigation, planar click-to-move kinematics, and combat health/attack/AI rules (no Bevy dependency).
-- `crates/arpg_content` — RON content schemas, filesystem loader, and validation rules.
+- `crates/arpg_app` — Bevy executable client, 3D courtyard & static obstacle registration, placeholder player and enemy variants (`Ashen Stalker` / `Ashen Mauler`), LMB enemy selection & click-to-move, explicit skills & grid-validated Evade, readable enemy telegraphs, visual feedback, and smoothed fixed-angle camera follow.
+- `crates/arpg_domain` — Pure Rust domain identifiers, 2D uniform-grid A* navigation, planar click-to-move kinematics, action lifecycles/cancellation policies, spatial targeting geometry, Evade planning, skill catalog, and enemy telegraph combat rules (no Bevy dependency).
+- `crates/arpg_content` — RON content schemas (`zones`, `skills`, `enemies`), filesystem loader, and cross-bundle validation rules.
 - `crates/arpg_content_check` — CLI validator for RON content directories.

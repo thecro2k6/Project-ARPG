@@ -45,7 +45,7 @@ Approved high-level principles:
 
 The current control baseline remains click-to-move. Combat actions must use separate, unambiguous input intents; this decision does not silently introduce WASD movement or controller bindings. Input remapping and alternate movement schemes remain future design decisions.
 
-The exact resource model, skill catalogue, weapon combos, targeting rules per skill, dodge implementation, animation timings, damage/defence model, status effects, and support/modifier interactions remain to be specified in the relevant phases. Reference mechanics must be expressed in Project ARPG terms and independently balanced. Do not copy proprietary values, assets, names, or implementation details.
+The initial Phase 3 action-combat slice (explicit input intents, four differentiated skills including active Evade without i-frames, per-phase movement/cancellation policies, and readable non-homing enemy telegraphs) is specified in [Phase 3 Specification](phase-3/PHASE_3_SPEC.md). Broader weapon combos, full resource/flask loops, damage/defence matrices, status ailments, and support/modifier interactions remain to be specified in their relevant future phases. Reference mechanics must be expressed in Project ARPG terms and independently balanced. Do not copy proprietary values, assets, names, or implementation details.
 
 ## 5. Visual and audio direction
 

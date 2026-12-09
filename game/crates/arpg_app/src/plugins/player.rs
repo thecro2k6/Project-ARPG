@@ -1,25 +1,33 @@
-//! Controllable player entity, placeholder visuals, target-aware navigation, movement, and basic melee attack.
+//! Controllable player entity, explicit skill/Evade action lifecycle, movement coexistence, and spatial strike resolution.
 
+use arpg_domain::action::{ActionInterruptReason, ActionPhase, ActionRuntime, CommittedActionTarget, MovementPolicy};
 use arpg_domain::combat::{
-    APPROACH_RETARGET_THRESHOLD, AttackProfile, AttackState, AttackTickOutcome, Health,
-    PLAYER_MAX_HEALTH, is_within_melee_range, needs_approach_retarget,
+    COMBATANT_BODY_RADIUS, EnemyAiState, Health, MAX_COMBAT_STEP_DT_SECS, PLAYER_MAX_HEALTH,
 };
+use arpg_domain::evade::{EvadeRuntime, compute_evade_plan, step_evade_runtime};
 use arpg_domain::movement::{
-    MovementConfig, MovementModifiers, MovementPhase, PlanarMovementState, RetargetOutcome,
-    StepOutcome, direction_to_yaw,
+    MovementConfig, MovementModifiers, PlanarMovementState, RetargetOutcome, StepOutcome,
+    direction_to_yaw,
 };
 use arpg_domain::navigation::PlanarPoint;
+use arpg_domain::targeting::{
+    TargetingMode, normalize_planar, resolve_aim_direction, resolve_ground_target,
+    shape_hits_target, yaw_to_direction,
+};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
-    ApproachTracker, AttackCueMessage, AttackCueState, CombatAttack, CombatDamageMessage,
-    CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
-    CombatantVisualSpec, DeathPresentationState, Enemy, EnemyAiState, EnemySelectRequest,
-    HitFlashState, spawn_combatant_visuals,
+    AttackCueMessage, AttackCueState, CombatDamageMessage, CombatDeathMessage,
+    CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
+    DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog, HitFlashState,
+    SkillEffectMessage, TargetableProxy, spawn_combatant_visuals,
 };
-use crate::plugins::input::{GroundMoveRequest, GroundSelection};
+use crate::plugins::enemy::EnemyCombatState;
+use crate::plugins::input::{
+    CursorWorldAim, GroundMoveRequest, GroundSelection, PlayerActionRequest,
+};
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
 
@@ -48,7 +56,16 @@ pub struct PlayerMovementState {
     pub state: PlanarMovementState,
 }
 
-/// Spawns the placeholder player character and runs navigation, movement, and basic attack systems.
+/// Player Phase 3 action lifecycle, per-skill cooldowns, and active Evade displacement state.
+#[derive(Component, Debug, Clone, Default)]
+pub struct PlayerActionState {
+    /// Pure-domain action phase machine and independent skill cooldowns.
+    pub runtime: ActionRuntime,
+    /// Active grid-validated Evade trajectory while Evade occupies `MovementProducing`.
+    pub active_evade: Option<EvadeRuntime>,
+}
+
+/// Spawns the placeholder player character and runs Phase 3 action-combat navigation, movement, and combat systems.
 pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
@@ -104,12 +121,7 @@ fn spawn_player(
                 state: PlanarMovementState::new(planar_spawn, 0.0),
             },
             CombatantHealth { health },
-            CombatAttack {
-                profile: AttackProfile::player_basic(),
-                state: AttackState::new(),
-                pending_target: None,
-            },
-            ApproachTracker::default(),
+            PlayerActionState::default(),
             HitFlashState::default(),
             AttackCueState::default(),
             DeathPresentationState::default(),
@@ -131,6 +143,7 @@ fn spawn_player(
                 attack_cue_color: Color::srgb(0.96, 0.72, 0.28),
                 health_bar_y: 2.05,
                 include_target_ring: false,
+                include_telegraph_visual: false,
             },
         );
         commands.entity(player_entity).insert(visuals);
@@ -141,20 +154,25 @@ fn spawn_player(
 struct PlayerNavParams<'w, 's> {
     move_requests: MessageReader<'w, 's, GroundMoveRequest>,
     enemy_requests: MessageReader<'w, 's, EnemySelectRequest>,
+    action_requests: MessageReader<'w, 's, PlayerActionRequest>,
     nav_world: Res<'w, NavWorld>,
+    combat_catalog: Res<'w, GameCombatCatalog>,
+    cursor_aim: Res<'w, CursorWorldAim>,
     ground_selection: ResMut<'w, GroundSelection>,
     combat_selection: ResMut<'w, CombatTargetSelection>,
 }
 
 fn handle_player_navigation(
     mut params: PlayerNavParams,
+    mut skill_effects: MessageWriter<SkillEffectMessage>,
     mut player_query: Query<
         (
+            Entity,
             &mut PlayerMovementState,
             &PlayerMovementConfig,
             &CombatantHealth,
-            &CombatAttack,
-            &mut ApproachTracker,
+            &mut PlayerActionState,
+            &mut Transform,
         ),
         (With<Player>, Without<Enemy>),
     >,
@@ -163,36 +181,80 @@ fn handle_player_navigation(
         (With<Enemy>, Without<CombatantDead>, Without<Player>),
     >,
 ) {
-    let Ok((mut movement, movement_cfg, player_health, player_attack, mut approach)) =
-        player_query.single_mut()
+    let Ok((
+        player_entity,
+        mut movement,
+        movement_cfg,
+        player_health,
+        mut action_state,
+        mut player_tf,
+    )) = player_query.single_mut()
     else {
         params.move_requests.clear();
         params.enemy_requests.clear();
+        params.action_requests.clear();
         return;
     };
 
     if player_health.health.is_dead() {
         params.move_requests.clear();
         params.enemy_requests.clear();
+        params.action_requests.clear();
         params.combat_selection.selected_enemy = None;
         params.ground_selection.last_world_position = None;
-        approach.last_goal = None;
+        action_state.runtime.reset_all();
+        action_state.active_evade = None;
         movement.state.stop();
         return;
     }
 
+    // 1. Enemy click selects/inspects target ONLY: never emits movement or auto-attacks.
     for request in params.enemy_requests.read() {
         if let Ok((_, enemy_health)) = enemy_query.get(request.enemy)
             && enemy_health.health.is_alive()
         {
             params.combat_selection.selected_enemy = Some(request.enemy);
-            params.ground_selection.last_world_position = None;
-            approach.last_goal = None;
         }
     }
 
-    let mut received_valid_ground_move = false;
+    // Clear stale selection if the selected enemy died or despawned.
+    if let Some(selected) = params.combat_selection.selected_enemy {
+        let is_valid = enemy_query
+            .get(selected)
+            .is_ok_and(|(_, hp)| hp.health.is_alive());
+        if !is_valid {
+            params.combat_selection.selected_enemy = None;
+        }
+    }
+
+    // 2. Process explicit ground click/hold movement subject to active action policy.
     for request in params.move_requests.read() {
+        let active_spec = action_state
+            .runtime
+            .active_skill()
+            .and_then(|id| params.combat_catalog.skills.get(id))
+            .map(|def| &def.lifecycle);
+        let active_policy = active_spec
+            .map(|spec| spec.movement_for_phase(action_state.runtime.phase()))
+            .unwrap_or(MovementPolicy::FullyMobile);
+
+        if action_state.runtime.is_busy() {
+            if action_state
+                .runtime
+                .can_interrupt(active_spec, ActionInterruptReason::PlayerMove)
+            {
+                let _ = action_state
+                    .runtime
+                    .try_interrupt(active_spec, ActionInterruptReason::PlayerMove);
+                action_state.active_evade = None;
+            } else if matches!(
+                active_policy,
+                MovementPolicy::StationaryCommitted | MovementPolicy::MovementProducing
+            ) {
+                continue;
+            }
+        }
+
         let requested = PlanarPoint::new(request.world_position.x, request.world_position.z);
         let outcome = movement.state.retarget_with_grid(
             params.nav_world.grid(),
@@ -201,137 +263,259 @@ fn handle_player_navigation(
             request.is_held,
         );
         if outcome != RetargetOutcome::IgnoredInvalidOrUnreachable {
-            received_valid_ground_move = true;
             params.combat_selection.selected_enemy = None;
-            approach.last_goal = None;
         }
     }
 
-    if received_valid_ground_move {
-        let next_marker = movement
-            .state
-            .final_destination
-            .map(|dest| Vec3::new(dest.x, 0.0, dest.z));
-        if params.ground_selection.last_world_position != next_marker {
-            params.ground_selection.last_world_position = next_marker;
-        }
-        return;
-    }
-
-    if let Some(target_entity) = params.combat_selection.selected_enemy {
-        params.ground_selection.last_world_position = None;
-
-        let Ok((enemy_tf, enemy_health)) = enemy_query.get(target_entity) else {
-            params.combat_selection.selected_enemy = None;
-            approach.last_goal = None;
-            movement.state.stop();
-            return;
+    // 3. Process explicit Phase 3 skill / Evade requests (RMB/1, Q, W, Space).
+    for request in params.action_requests.read() {
+        let Some(skill_def) = params.combat_catalog.skills.get(&request.skill_id) else {
+            warn!("Ignored request for unknown skill '{}'", request.skill_id);
+            continue;
         };
 
-        if enemy_health.health.is_dead() {
-            params.combat_selection.selected_enemy = None;
-            approach.last_goal = None;
-            movement.state.stop();
-            return;
+        let is_evade = matches!(
+            skill_def.lifecycle.active_movement,
+            MovementPolicy::MovementProducing
+        );
+        let interrupt_reason = if is_evade {
+            ActionInterruptReason::Evade
+        } else {
+            ActionInterruptReason::SkillReplace
+        };
+
+        let active_spec = action_state
+            .runtime
+            .active_skill()
+            .and_then(|id| params.combat_catalog.skills.get(id))
+            .map(|def| &def.lifecycle);
+
+        if !action_state.runtime.is_off_cooldown(&skill_def.id) {
+            continue;
+        }
+        if action_state.runtime.is_busy()
+            && !action_state
+                .runtime
+                .can_interrupt(active_spec, interrupt_reason)
+        {
+            continue;
         }
 
         let player_pos = movement.state.position;
-        let enemy_pos = PlanarPoint::new(enemy_tf.translation.x, enemy_tf.translation.z);
-        let stop_range = if movement.state.phase == MovementPhase::Moving {
-            (player_attack.profile.range() - 0.05).max(0.25)
-        } else {
-            player_attack.profile.range()
+        let aim_cursor = request
+            .cursor_world_aim
+            .or_else(|| params.cursor_aim.planar());
+        let selected_pos = params
+            .combat_selection
+            .selected_enemy
+            .and_then(|entity| enemy_query.get(entity).ok())
+            .map(|(tf, _)| PlanarPoint::new(tf.translation.x, tf.translation.z));
+
+        let (facing_yaw, target_point, aim_dir) =
+            if skill_def.targeting == TargetingMode::GroundTargeted {
+                let target_pt = resolve_ground_target(
+                    player_pos,
+                    aim_cursor,
+                    skill_def.max_cast_range,
+                    movement.state.facing_yaw,
+                );
+                let dir = normalize_planar(target_pt.x - player_pos.x, target_pt.z - player_pos.z)
+                    .unwrap_or_else(|| yaw_to_direction(movement.state.facing_yaw));
+                (direction_to_yaw(dir), target_pt, dir)
+            } else {
+                let dir = resolve_aim_direction(
+                    player_pos,
+                    aim_cursor,
+                    selected_pos,
+                    movement.state.facing_yaw,
+                );
+                let target_pt = PlanarPoint::new(
+                    player_pos.x + dir.x * skill_def.max_cast_range,
+                    player_pos.z + dir.z * skill_def.max_cast_range,
+                );
+                (direction_to_yaw(dir), target_pt, dir)
+            };
+
+        let committed = CommittedActionTarget {
+            facing_yaw,
+            target_point,
+            optional_entity_bits: params
+                .combat_selection
+                .selected_enemy
+                .map(Entity::to_bits),
         };
 
-        if is_within_melee_range(player_pos, enemy_pos, stop_range) {
-            movement.state.stop();
-            approach.last_goal = None;
-        } else if movement.state.phase == MovementPhase::Idle
-            || needs_approach_retarget(
-                enemy_pos,
-                approach.last_goal,
-                params.nav_world.grid(),
-                APPROACH_RETARGET_THRESHOLD,
-            )
-        {
-            let outcome = movement.state.retarget_with_grid(
-                params.nav_world.grid(),
-                enemy_pos,
-                &movement_cfg.config,
-                false,
-            );
-            if outcome != RetargetOutcome::IgnoredInvalidOrUnreachable {
-                approach.last_goal = Some(enemy_pos);
+        if let Ok(start_outcome) = action_state.runtime.try_begin_action(
+            &skill_def.lifecycle,
+            active_spec,
+            interrupt_reason,
+            committed,
+        ) {
+            action_state.active_evade = None;
+            movement.state.facing_yaw = facing_yaw;
+            player_tf.rotation = Quat::from_rotation_y(facing_yaw);
+
+            let phase_policy = skill_def
+                .lifecycle
+                .movement_for_phase(action_state.runtime.phase());
+            if matches!(
+                phase_policy,
+                MovementPolicy::StationaryCommitted | MovementPolicy::MovementProducing
+            ) {
+                movement.state.stop();
+                params.ground_selection.last_world_position = None;
+            }
+
+            if start_outcome.entered_active
+                && is_evade
+                && let Some(evade_spec) = skill_def.evade
+            {
+                let plan = compute_evade_plan(
+                    params.nav_world.grid(),
+                    player_pos,
+                    aim_dir,
+                    evade_spec.distance,
+                );
+                action_state.active_evade = Some(EvadeRuntime::from_plan(
+                    plan,
+                    skill_def.lifecycle.active_seconds,
+                    evade_spec.grants_invulnerability,
+                ));
+                skill_effects.write(SkillEffectMessage {
+                    actor: player_entity,
+                    skill_id: skill_def.id.clone(),
+                    origin: player_pos,
+                    target_point: plan.end,
+                    facing_yaw,
+                    shape: skill_def.shape,
+                    is_evade: true,
+                });
             }
         }
-    } else {
-        let next_marker = movement
-            .state
-            .final_destination
-            .map(|dest| Vec3::new(dest.x, 0.0, dest.z));
-        if params.ground_selection.last_world_position != next_marker {
-            params.ground_selection.last_world_position = next_marker;
-        }
+    }
+
+    let next_marker = movement
+        .state
+        .final_destination
+        .map(|dest| Vec3::new(dest.x, 0.0, dest.z));
+    if params.ground_selection.last_world_position != next_marker {
+        params.ground_selection.last_world_position = next_marker;
     }
 }
 
 fn step_player_movement(
     time: Res<Time>,
     nav_world: Res<NavWorld>,
+    combat_catalog: Res<GameCombatCatalog>,
     mut ground_selection: ResMut<GroundSelection>,
-    combat_selection: Res<CombatTargetSelection>,
     mut player_query: Query<
         (
             &mut PlayerMovementState,
             &PlayerMovementConfig,
             &PlayerMovementModifiers,
             &CombatantHealth,
+            &mut PlayerActionState,
             &mut Transform,
         ),
         (With<Player>, Without<Enemy>),
     >,
 ) {
-    let Ok((mut movement, movement_cfg, movement_mods, health, mut transform)) =
-        player_query.single_mut()
+    let Ok((
+        mut movement,
+        movement_cfg,
+        movement_mods,
+        health,
+        mut action_state,
+        mut transform,
+    )) = player_query.single_mut()
     else {
         return;
     };
 
     if health.health.is_dead() {
         movement.state.stop();
+        action_state.active_evade = None;
         ground_selection.last_world_position = None;
         return;
     }
 
-    let outcome = movement.state.step(
-        time.delta_secs(),
-        &movement_cfg.config,
-        &movement_mods.modifiers,
-        Some(nav_world.grid()),
-    );
+    let active_policy = action_state
+        .runtime
+        .active_skill()
+        .and_then(|id| combat_catalog.skills.get(id))
+        .map(|def| def.lifecycle.movement_for_phase(action_state.runtime.phase()))
+        .unwrap_or(MovementPolicy::FullyMobile);
 
-    if outcome == StepOutcome::BlockedNeedsReplan
-        && let Some(dest) = movement.state.final_destination
-    {
-        movement.state.retarget_with_grid(
-            nav_world.grid(),
-            dest,
-            &movement_cfg.config,
-            false,
-        );
+    match active_policy {
+        MovementPolicy::MovementProducing => {
+            if let Some(evade_rt) = &mut action_state.active_evade {
+                let next_pos = step_evade_runtime(
+                    evade_rt,
+                    movement.state.position,
+                    time.delta_secs(),
+                    nav_world.grid(),
+                );
+                movement.state.position = next_pos;
+                transform.translation = Vec3::new(next_pos.x, 0.0, next_pos.z);
+                transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
+            }
+        }
+        MovementPolicy::StationaryCommitted => {
+            movement.state.stop();
+            transform.translation =
+                Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
+            transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
+        }
+        MovementPolicy::MovementReduced { speed_multiplier } => {
+            let mut effective_mods = movement_mods.modifiers;
+            effective_mods.movement_speed_multiplier *= speed_multiplier;
+            let outcome = movement.state.step(
+                time.delta_secs(),
+                &movement_cfg.config,
+                &effective_mods,
+                Some(nav_world.grid()),
+            );
+            if outcome == StepOutcome::BlockedNeedsReplan
+                && let Some(dest) = movement.state.final_destination
+            {
+                movement.state.retarget_with_grid(
+                    nav_world.grid(),
+                    dest,
+                    &movement_cfg.config,
+                    false,
+                );
+            }
+            transform.translation =
+                Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
+            transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
+        }
+        MovementPolicy::FullyMobile => {
+            let outcome = movement.state.step(
+                time.delta_secs(),
+                &movement_cfg.config,
+                &movement_mods.modifiers,
+                Some(nav_world.grid()),
+            );
+            if outcome == StepOutcome::BlockedNeedsReplan
+                && let Some(dest) = movement.state.final_destination
+            {
+                movement.state.retarget_with_grid(
+                    nav_world.grid(),
+                    dest,
+                    &movement_cfg.config,
+                    false,
+                );
+            }
+            transform.translation =
+                Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
+            transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
+        }
     }
 
-    transform.translation = Vec3::new(movement.state.position.x, 0.0, movement.state.position.z);
-    transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
-
-    let next_marker = if combat_selection.selected_enemy.is_some() {
-        None
-    } else {
-        movement
-            .state
-            .final_destination
-            .map(|dest| Vec3::new(dest.x, 0.0, dest.z))
-    };
+    let next_marker = movement
+        .state
+        .final_destination
+        .map(|dest| Vec3::new(dest.x, 0.0, dest.z));
     if ground_selection.last_world_position != next_marker {
         ground_selection.last_world_position = next_marker;
     }
@@ -342,12 +526,15 @@ struct PlayerCombatWriters<'w> {
     commands: Commands<'w, 'static>,
     damage_events: MessageWriter<'w, CombatDamageMessage>,
     attack_cues: MessageWriter<'w, AttackCueMessage>,
+    skill_effects: MessageWriter<'w, SkillEffectMessage>,
     death_events: MessageWriter<'w, CombatDeathMessage>,
 }
 
-/// Resolves player melee attack wind-ups, cooldowns, range checks, and discrete enemy damage.
+/// Advances player action lifecycle, spawns Evade displacement plans, and resolves spatial skill strikes.
 pub fn resolve_player_combat(
     time: Res<Time>,
+    nav_world: Res<NavWorld>,
+    combat_catalog: Res<GameCombatCatalog>,
     mut combat_selection: ResMut<CombatTargetSelection>,
     mut writers: PlayerCombatWriters,
     mut player_query: Query<
@@ -356,16 +543,17 @@ pub fn resolve_player_combat(
             &CombatantHealth,
             &PlayerMovementModifiers,
             &mut PlayerMovementState,
-            &mut CombatAttack,
+            &mut PlayerActionState,
             &mut Transform,
         ),
         (With<Player>, Without<Enemy>),
     >,
     mut enemy_query: Query<
         (
+            Entity,
             &Transform,
             &mut CombatantHealth,
-            &mut CombatAttack,
+            &mut EnemyCombatState,
             &mut EnemyAiState,
         ),
         (With<Enemy>, Without<CombatantDead>, Without<Player>),
@@ -376,7 +564,7 @@ pub fn resolve_player_combat(
         player_health,
         mods,
         mut player_movement,
-        mut player_attack,
+        mut action_state,
         mut player_tf,
     )) = player_query.single_mut()
     else {
@@ -384,117 +572,152 @@ pub fn resolve_player_combat(
     };
 
     if player_health.health.is_dead() {
-        player_attack.state.reset_all();
-        player_attack.pending_target = None;
+        action_state.runtime.reset_all();
+        action_state.active_evade = None;
         combat_selection.selected_enemy = None;
         return;
     }
 
-    let dt = time.delta_secs();
-    let action_speed = mods.modifiers.action_speed_multiplier;
+    let active_skill = action_state
+        .runtime
+        .active_skill()
+        .and_then(|id| combat_catalog.skills.get(id))
+        .cloned();
+    let active_lifecycle = active_skill.as_ref().map(|def| &def.lifecycle);
+    let committed_before = action_state.runtime.committed_target();
 
-    let Some(target_entity) = combat_selection.selected_enemy else {
-        player_attack.state.cancel_wind_up();
-        player_attack.pending_target = None;
-        if !player_attack.state.is_ready() {
-            player_attack
-                .state
-                .tick(dt, action_speed, &player_attack.profile);
+    let outcome = action_state.runtime.tick(
+        time.delta_secs(),
+        mods.modifiers.action_speed_multiplier,
+        active_lifecycle,
+    );
+
+    if (outcome.entered_recovery
+        || outcome.completed
+        || outcome.phase_after == ActionPhase::Idle
+        || outcome.phase_after == ActionPhase::Interrupted)
+        && let Some(mut evade_rt) = action_state.active_evade.take()
+    {
+        let remaining_evade_dt = (evade_rt.active_duration - evade_rt.elapsed)
+            .clamp(0.0, MAX_COMBAT_STEP_DT_SECS);
+        if remaining_evade_dt > 0.0 && outcome.phase_after != ActionPhase::Interrupted {
+            let final_pos = step_evade_runtime(
+                &mut evade_rt,
+                player_movement.state.position,
+                remaining_evade_dt,
+                nav_world.grid(),
+            );
+            player_movement.state.position = final_pos;
+            player_tf.translation = Vec3::new(final_pos.x, 0.0, final_pos.z);
         }
+    }
+
+    let Some(skill) = active_skill else {
         return;
     };
 
-    let Ok((enemy_tf, mut enemy_health, mut enemy_attack, mut enemy_ai)) =
-        enemy_query.get_mut(target_entity)
-    else {
-        combat_selection.selected_enemy = None;
-        player_attack.state.cancel_wind_up();
-        player_attack.pending_target = None;
-        if !player_attack.state.is_ready() {
-            player_attack
-                .state
-                .tick(dt, action_speed, &player_attack.profile);
-        }
-        return;
-    };
-
-    if enemy_health.health.is_dead() {
-        combat_selection.selected_enemy = None;
-        player_attack.state.cancel_wind_up();
-        player_attack.pending_target = None;
-        if !player_attack.state.is_ready() {
-            player_attack
-                .state
-                .tick(dt, action_speed, &player_attack.profile);
-        }
-        return;
-    }
-
-    if player_attack.pending_target != Some(target_entity) {
-        player_attack.state.cancel_wind_up();
-        player_attack.pending_target = Some(target_entity);
-    }
-
-    let player_pos = PlanarPoint::new(player_tf.translation.x, player_tf.translation.z);
-    let enemy_pos = PlanarPoint::new(enemy_tf.translation.x, enemy_tf.translation.z);
-
-    if !is_within_melee_range(player_pos, enemy_pos, player_attack.profile.range()) {
-        player_attack.state.cancel_wind_up();
-        if !player_attack.state.is_ready() {
-            player_attack
-                .state
-                .tick(dt, action_speed, &player_attack.profile);
-        }
+    if outcome.entered_active
+        && matches!(
+            skill.lifecycle.active_movement,
+            MovementPolicy::MovementProducing
+        )
+        && let Some(evade_spec) = skill.evade
+    {
+        let origin = player_movement.state.position;
+        let yaw = committed_before.map_or(player_movement.state.facing_yaw, |c| c.facing_yaw);
+        let dir = yaw_to_direction(yaw);
+        let plan = compute_evade_plan(nav_world.grid(), origin, dir, evade_spec.distance);
+        action_state.active_evade = Some(EvadeRuntime::from_plan(
+            plan,
+            skill.lifecycle.active_seconds,
+            evade_spec.grants_invulnerability,
+        ));
+        writers.skill_effects.write(SkillEffectMessage {
+            actor: player_entity,
+            skill_id: skill.id.clone(),
+            origin,
+            target_point: plan.end,
+            facing_yaw: yaw,
+            shape: skill.shape,
+            is_evade: true,
+        });
         return;
     }
 
-    let delta = PlanarPoint::new(enemy_pos.x - player_pos.x, enemy_pos.z - player_pos.z);
-    if delta.x * delta.x + delta.z * delta.z > 1e-6 {
-        let yaw = direction_to_yaw(delta);
-        player_movement.state.facing_yaw = yaw;
-        player_tf.rotation = Quat::from_rotation_y(yaw);
-    }
+    if outcome.resolve_strike_window
+        && !matches!(
+            skill.lifecycle.active_movement,
+            MovementPolicy::MovementProducing
+        )
+    {
+        let facing_yaw =
+            committed_before.map_or(player_movement.state.facing_yaw, |c| c.facing_yaw);
+        let strike_origin = if skill.targeting == TargetingMode::GroundTargeted {
+            committed_before.map_or(player_movement.state.position, |c| c.target_point)
+        } else {
+            player_movement.state.position
+        };
 
-    let outcome = player_attack
-        .state
-        .tick(dt, action_speed, &player_attack.profile);
+        writers.skill_effects.write(SkillEffectMessage {
+            actor: player_entity,
+            skill_id: skill.id.clone(),
+            origin: strike_origin,
+            target_point: strike_origin,
+            facing_yaw,
+            shape: skill.shape,
+            is_evade: false,
+        });
+        writers.attack_cues.write(AttackCueMessage {
+            attacker: player_entity,
+        });
 
-    match outcome {
-        AttackTickOutcome::StrikeReady => {
-            let result = enemy_health
-                .health
-                .apply_damage(player_attack.profile.damage());
-            writers.attack_cues.write(AttackCueMessage {
-                attacker: player_entity,
-            });
+        for (
+            enemy_entity,
+            enemy_tf,
+            mut enemy_health,
+            mut enemy_combat,
+            mut enemy_ai,
+        ) in &mut enemy_query
+        {
+            if enemy_health.health.is_dead() {
+                continue;
+            }
+            let enemy_pos = PlanarPoint::new(enemy_tf.translation.x, enemy_tf.translation.z);
+            if !shape_hits_target(
+                strike_origin,
+                facing_yaw,
+                enemy_pos,
+                COMBATANT_BODY_RADIUS,
+                skill.shape,
+            ) {
+                continue;
+            }
+
+            let result = enemy_health.health.apply_damage(skill.damage);
             if result.was_applied() {
                 writers.damage_events.write(CombatDamageMessage {
-                    target: target_entity,
+                    target: enemy_entity,
                     attacker: player_entity,
                     amount: result.applied_amount,
                     became_dead: result.became_dead,
                 });
             }
             if result.became_dead {
+                enemy_combat.runtime.mark_dead();
                 *enemy_ai = EnemyAiState::Dead;
-                enemy_attack.state.reset_all();
-                enemy_attack.pending_target = None;
                 writers
                     .commands
-                    .entity(target_entity)
+                    .entity(enemy_entity)
                     .insert(CombatantDead)
-                    .remove::<crate::plugins::combat::TargetableProxy>();
+                    .remove::<TargetableProxy>();
                 writers.death_events.write(CombatDeathMessage {
-                    entity: target_entity,
+                    entity: enemy_entity,
                     despawn_on_finish: true,
                 });
-                combat_selection.selected_enemy = None;
-                player_attack.pending_target = None;
+                if combat_selection.selected_enemy == Some(enemy_entity) {
+                    combat_selection.selected_enemy = None;
+                }
             }
         }
-        AttackTickOutcome::Ready => {
-            player_attack.state.try_begin_attack(&player_attack.profile);
-        }
-        AttackTickOutcome::CoolingDown | AttackTickOutcome::WindingUp => {}
     }
 }

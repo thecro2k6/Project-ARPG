@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "enemy.ashen_mauler",
+    display_name: "Ashen Mauler",
+    max_health: 75.0,
+    move_speed: 2.3,
+    aggro_radius: 9.5,
+    leash_radius: 18.0,
+    retarget_threshold: 0.75,
+    trigger_range: 2.20,
+    damage: 14.0,
+    telegraph_seconds: 0.85,
+    active_seconds: 0.14,
+    recovery_seconds: 0.60,
+    cooldown_seconds: 1.65,
+    attack_shape: MeleeCapsule(
+        range: 2.4,
+        half_width: 0.85,
+    ),
+)

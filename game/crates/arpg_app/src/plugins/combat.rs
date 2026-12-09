@@ -1,21 +1,181 @@
-//! Combat components, targeting selection, event-driven feedback state, and visual sync.
+//! Shared combat catalog, targeting selection, telegraph/skill visuals, and event-driven feedback sync.
 
+use std::collections::BTreeMap;
 use std::f32::consts::FRAC_PI_2;
+use std::path::Path;
 
+use arpg_content::{load_content_directory, validate_bundle};
 use arpg_domain::combat::{
-    ATTACK_CUE_DURATION_SECS, AttackProfile, AttackState, DEATH_PRESENTATION_DURATION_SECS,
+    ATTACK_CUE_DURATION_SECS, DEATH_PRESENTATION_DURATION_SECS, EnemyCombatConfig,
     HIT_FLASH_DURATION_SECS, Health, sanitize_combat_dt,
 };
+use arpg_domain::ids::{EnemyArchetypeId, SkillId};
 use arpg_domain::navigation::PlanarPoint;
+use arpg_domain::skills::SkillCatalog;
+use arpg_domain::targeting::AreaShape;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
+use crate::states::AppState;
 
 /// Fixed isometric camera yaw in radians used to orient floating world-space health bars.
 const HEALTH_BAR_CAMERA_YAW_RAD: f32 = 45.0 * std::f32::consts::PI / 180.0;
 
 /// Maximum width in metres of a full world-space combatant health bar fill.
 const HEALTH_BAR_WIDTH: f32 = 0.96;
+
+/// Provisional duration in seconds for the ground-targeted Area Burst ring cue.
+const AREA_BURST_CUE_DURATION_SECS: f32 = 0.24;
+
+/// Parses a compile-time static [`SkillId`] literal cleanly without `unwrap()`/`expect()`.
+#[must_use]
+pub fn static_skill_id(raw: &str) -> SkillId {
+    match SkillId::parse(raw) {
+        Ok(id) => id,
+        Err(err) => panic!("invalid built-in skill ID '{raw}': {err}"),
+    }
+}
+
+/// Parses a compile-time static [`EnemyArchetypeId`] literal cleanly without `unwrap()`/`expect()`.
+#[must_use]
+pub fn static_enemy_id(raw: &str) -> EnemyArchetypeId {
+    match EnemyArchetypeId::parse(raw) {
+        Ok(id) => id,
+        Err(err) => panic!("invalid built-in enemy ID '{raw}': {err}"),
+    }
+}
+
+/// Stable skill ID for **Basic Strike** (`skill.basic_strike`).
+#[must_use]
+pub fn basic_strike_id() -> SkillId {
+    static_skill_id("skill.basic_strike")
+}
+
+/// Stable skill ID for **Heavy Strike** (`skill.heavy_strike`).
+#[must_use]
+pub fn heavy_strike_id() -> SkillId {
+    static_skill_id("skill.heavy_strike")
+}
+
+/// Stable skill ID for **Area Burst** (`skill.area_burst`).
+#[must_use]
+pub fn area_burst_id() -> SkillId {
+    static_skill_id("skill.area_burst")
+}
+
+/// Stable skill ID for **Defensive Evade** (`skill.evade`).
+#[must_use]
+pub fn evade_id() -> SkillId {
+    static_skill_id("skill.evade")
+}
+
+/// Stable archetype ID for **Ashen Stalker** (`enemy.ashen_stalker`).
+#[must_use]
+pub fn ashen_stalker_id() -> EnemyArchetypeId {
+    static_enemy_id("enemy.ashen_stalker")
+}
+
+/// Stable archetype ID for **Ashen Mauler** (`enemy.ashen_mauler`).
+#[must_use]
+pub fn ashen_mauler_id() -> EnemyArchetypeId {
+    static_enemy_id("enemy.ashen_mauler")
+}
+
+/// Authoritative runtime catalog of validated Phase 3 skills and enemy archetypes.
+///
+/// Loads and validates `assets/data` RON definitions when available, falling back
+/// cleanly to validated domain defaults if launched from another working directory.
+#[derive(Resource, Debug, Clone)]
+pub struct GameCombatCatalog {
+    /// Validated player skill and Evade definitions.
+    pub skills: SkillCatalog,
+    /// Validated enemy combat and telegraph archetype configurations.
+    pub enemies: BTreeMap<EnemyArchetypeId, EnemyCombatConfig>,
+}
+
+impl Default for GameCombatCatalog {
+    fn default() -> Self {
+        Self::load_or_default()
+    }
+}
+
+impl GameCombatCatalog {
+    /// Constructs the validated pure-domain baseline catalog for Phase 3.
+    #[must_use]
+    pub fn phase3_default() -> Self {
+        let mut enemies = BTreeMap::new();
+        let stalker = EnemyCombatConfig::ashen_stalker();
+        let mauler = EnemyCombatConfig::ashen_mauler();
+        enemies.insert(stalker.archetype_id.clone(), stalker);
+        enemies.insert(mauler.archetype_id.clone(), mauler);
+        Self {
+            skills: SkillCatalog::phase3_default(),
+            enemies,
+        }
+    }
+
+    /// Attempts to load and validate skill and enemy RON definitions from `root`.
+    pub fn load_from_directory(root: &Path) -> Result<Self, String> {
+        let bundle = load_content_directory(root).map_err(|err| err.to_string())?;
+        let issues = validate_bundle(&bundle);
+        if !issues.is_empty() {
+            let summary = issues
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(format!("content validation issues: {summary}"));
+        }
+
+        let skill_defs: Vec<_> = bundle.skills.iter().map(|r| r.data.to_domain()).collect();
+        let skills = if skill_defs.is_empty() {
+            SkillCatalog::phase3_default()
+        } else {
+            SkillCatalog::from_definitions(skill_defs).map_err(|err| err.to_string())?
+        };
+
+        let mut enemies = BTreeMap::new();
+        for record in &bundle.enemies {
+            let cfg = record.data.to_domain();
+            cfg.validate().map_err(|err| err.to_string())?;
+            enemies.insert(cfg.archetype_id.clone(), cfg);
+        }
+        if enemies.is_empty() {
+            let stalker = EnemyCombatConfig::ashen_stalker();
+            let mauler = EnemyCombatConfig::ashen_mauler();
+            enemies.insert(stalker.archetype_id.clone(), stalker);
+            enemies.insert(mauler.archetype_id.clone(), mauler);
+        }
+
+        Ok(Self { skills, enemies })
+    }
+
+    /// Loads validated RON definitions from `assets/data` (or manifest fallback), logging
+    /// diagnostics and falling back to [`Self::phase3_default`] only if unavailable.
+    #[must_use]
+    pub fn load_or_default() -> Self {
+        let candidates = [
+            Path::new("assets/data"),
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data")),
+        ];
+        for candidate in candidates {
+            if candidate.is_dir() {
+                match Self::load_from_directory(candidate) {
+                    Ok(catalog) => return catalog,
+                    Err(err) => {
+                        error!(
+                            "Failed loading combat catalog from '{}': {err}; falling back to built-in Phase 3 defaults",
+                            candidate.display()
+                        );
+                        return Self::phase3_default();
+                    }
+                }
+            }
+        }
+        Self::phase3_default()
+    }
+}
 
 /// Marker component identifying hostile combatant entities.
 #[derive(Component, Debug)]
@@ -30,17 +190,6 @@ pub struct CombatantDead;
 pub struct CombatantHealth {
     /// Pure-domain bounded health state.
     pub health: Health,
-}
-
-/// Basic melee attack configuration and mutable wind-up/cooldown state for a combatant.
-#[derive(Component, Debug, Clone, Copy)]
-pub struct CombatAttack {
-    /// Immutable validated damage/range/timing configuration.
-    pub profile: AttackProfile,
-    /// Mutable runtime attack phase, wind-up, and cooldown timers.
-    pub state: AttackState,
-    /// Entity currently locked for an in-flight wind-up, if any.
-    pub pending_target: Option<Entity>,
 }
 
 /// Spherical world-space click proxy centered relative to a targetable enemy's root transform.
@@ -60,6 +209,9 @@ pub struct ApproachTracker {
 }
 
 /// Resource storing the player's currently selected enemy target, if any.
+///
+/// In Phase 3, selecting an enemy only displays inspection/selection state;
+/// it never triggers automatic movement or auto-attacks.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct CombatTargetSelection {
     /// Active selected living enemy entity, or `None`.
@@ -73,7 +225,7 @@ pub struct EnemySelectRequest {
     pub enemy: Entity,
 }
 
-/// One-shot message emitted when discrete melee damage is applied to a combatant.
+/// One-shot message emitted when discrete skill or enemy damage is applied to a combatant.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct CombatDamageMessage {
     /// Defending combatant that received damage.
@@ -86,11 +238,30 @@ pub struct CombatDamageMessage {
     pub became_dead: bool,
 }
 
-/// One-shot message emitted at the moment an attack wind-up completes a strike.
+/// One-shot message emitted at the moment a melee strike window resolves.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct AttackCueMessage {
     /// Combatant performing the melee strike cue.
     pub attacker: Entity,
+}
+
+/// One-shot message emitted when a Phase 3 skill or Evade enters its active window.
+#[derive(Message, Debug, Clone)]
+pub struct SkillEffectMessage {
+    /// Entity executing the skill or Evade.
+    pub actor: Entity,
+    /// Skill identifier that activated.
+    pub skill_id: SkillId,
+    /// World-space planar origin of the effect.
+    pub origin: PlanarPoint,
+    /// World-space planar target/end point of the effect.
+    pub target_point: PlanarPoint,
+    /// Committed facing yaw in radians.
+    pub facing_yaw: f32,
+    /// Spatial shape associated with the skill.
+    pub shape: AreaShape,
+    /// `true` for movement-producing Evade activations.
+    pub is_evade: bool,
 }
 
 /// One-shot message emitted when a combatant dies and enters death presentation.
@@ -112,13 +283,72 @@ pub struct HitFlashState {
 }
 
 /// Event-driven melee strike-cue timer state (usable in both headless and graphical apps).
-#[derive(Component, Debug, Default, Clone, Copy)]
+#[derive(Component, Debug, Clone, Copy)]
 pub struct AttackCueState {
     /// `true` while the melee strike arc cue is visible.
     pub active: bool,
     /// Remaining cue duration in seconds.
     pub remaining: f32,
+    /// Visual scale multiplier applied to the strike cue mesh (`Heavy Strike` scales larger).
+    pub cue_scale: Vec3,
 }
+
+impl Default for AttackCueState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            remaining: 0.0,
+            cue_scale: Vec3::ONE,
+        }
+    }
+}
+
+/// Event-driven enemy telegraph display state synchronized from `EnemyCombatRuntime`.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct EnemyTelegraphState {
+    /// `true` exclusively while the enemy is in `EnemyAiState::Telegraphing`.
+    pub active: bool,
+    /// Remaining telegraph duration in seconds.
+    pub remaining: f32,
+    /// Total telegraph wind-up duration in seconds.
+    pub total: f32,
+    /// Locked non-homing origin where the telegraph was committed.
+    pub origin: PlanarPoint,
+    /// Locked non-homing yaw where the telegraph was committed.
+    pub yaw: f32,
+    /// Locked spatial geometry for the committed attack.
+    pub shape: AreaShape,
+}
+
+impl Default for EnemyTelegraphState {
+    fn default() -> Self {
+        Self {
+            active: false,
+            remaining: 0.0,
+            total: 0.55,
+            origin: PlanarPoint::new(0.0, 0.0),
+            yaw: 0.0,
+            shape: AreaShape::Circle { radius: 1.0 },
+        }
+    }
+}
+
+/// Resource tracking the active world-space visual ring for `skill.area_burst`.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct AreaBurstCueState {
+    /// `true` while the Area Burst ground circle visual is visible.
+    pub active: bool,
+    /// Remaining visual duration in seconds.
+    pub remaining: f32,
+    /// Ground-plane center coordinate of the resolved Area Burst.
+    pub center: Vec3,
+    /// Radius of the resolved AoE burst in metres.
+    pub radius: f32,
+}
+
+/// Marker component for the world-space Area Burst visual cylinder entity.
+#[derive(Component, Debug)]
+pub struct AreaBurstCueMarker;
 
 /// Event-driven death presentation timer state (usable in both headless and graphical apps).
 #[derive(Component, Debug, Default, Clone, Copy)]
@@ -146,6 +376,8 @@ pub struct CombatantVisualLinks {
     pub attack_cue_entity: Entity,
     /// Optional ground selection ring shown under the currently targeted enemy.
     pub target_ring_entity: Option<Entity>,
+    /// Optional ground telegraph footprint shown while an enemy is `Telegraphing`.
+    pub telegraph_entity: Option<Entity>,
     /// Resting material handle for the combatant body.
     pub base_material: Handle<StandardMaterial>,
     /// Bright hit-flash material handle shown briefly after taking damage.
@@ -176,6 +408,10 @@ pub struct CombatantAttackCueVisual;
 #[derive(Component, Debug)]
 pub struct EnemyTargetRingVisual;
 
+/// Marker on an enemy's child committed-telegraph footprint entity.
+#[derive(Component, Debug)]
+pub struct EnemyTelegraphVisual;
+
 /// Configuration for building a lightweight placeholder visual rig on a combatant.
 #[derive(Debug, Clone, Copy)]
 pub struct CombatantVisualSpec {
@@ -195,10 +431,12 @@ pub struct CombatantVisualSpec {
     pub health_bar_y: f32,
     /// Whether to spawn a target-selection ring at ground level (for enemies).
     pub include_target_ring: bool,
+    /// Whether to spawn a ground telegraph indicator child mesh (for enemies).
+    pub include_telegraph_visual: bool,
 }
 
-/// Spawns lightweight child meshes, floating health bar, attack cue, and optional selection ring
-/// attached to `owner` via `ChildOf`.
+/// Spawns lightweight child meshes, floating health bar, attack cue, selection ring,
+/// and enemy telegraph footprint attached to `owner` via `ChildOf`.
 #[must_use]
 pub fn spawn_combatant_visuals(
     commands: &mut Commands,
@@ -261,7 +499,11 @@ pub fn spawn_combatant_visuals(
     commands.spawn((
         Mesh3d(meshes.add(Cuboid::new(0.24, 0.16, 0.30))),
         MeshMaterial3d(visor_material),
-        Transform::from_xyz(0.0, body_rest_y + spec.body_height * 0.48, -spec.body_radius + 0.03),
+        Transform::from_xyz(
+            0.0,
+            body_rest_y + spec.body_height * 0.48,
+            -spec.body_radius + 0.03,
+        ),
         ChildOf(body_entity),
     ));
 
@@ -327,12 +569,37 @@ pub fn spawn_combatant_visuals(
         None
     };
 
+    let telegraph_entity = if spec.include_telegraph_visual {
+        let telegraph_material = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.98, 0.28, 0.08, 0.72),
+            emissive: LinearRgba::rgb(1.8, 0.35, 0.08),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        });
+        Some(
+            commands
+                .spawn((
+                    EnemyTelegraphVisual,
+                    Mesh3d(meshes.add(Cuboid::new(1.0, 0.03, 1.0))),
+                    MeshMaterial3d(telegraph_material),
+                    Transform::from_xyz(0.0, 0.03, -1.0),
+                    Visibility::Hidden,
+                    ChildOf(owner),
+                ))
+                .id(),
+        )
+    } else {
+        None
+    };
+
     CombatantVisualLinks {
         body_entity,
         bar_anchor_entity,
         bar_fill_entity,
         attack_cue_entity,
         target_ring_entity,
+        telegraph_entity,
         base_material,
         flash_material,
         dead_material,
@@ -340,16 +607,20 @@ pub fn spawn_combatant_visuals(
     }
 }
 
-/// Registers shared combat resources, messages, and event-driven feedback sync systems.
+/// Registers shared combat catalog, selection state, messages, and VisualSync systems.
 pub struct CombatPlugin;
 
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<CombatTargetSelection>()
+        app.init_resource::<GameCombatCatalog>()
+            .init_resource::<CombatTargetSelection>()
+            .init_resource::<AreaBurstCueState>()
             .add_message::<EnemySelectRequest>()
             .add_message::<CombatDamageMessage>()
             .add_message::<AttackCueMessage>()
+            .add_message::<SkillEffectMessage>()
             .add_message::<CombatDeathMessage>()
+            .add_systems(OnEnter(AppState::InWorld), spawn_area_burst_cue_marker)
             .add_systems(
                 Update,
                 (
@@ -357,6 +628,7 @@ impl Plugin for CombatPlugin {
                     tick_combat_feedback_timers,
                     sync_combatant_body_visuals,
                     sync_health_bars_and_cues,
+                    sync_enemy_telegraphs_and_area_burst,
                 )
                     .chain()
                     .in_set(GameplaySet::VisualSync),
@@ -364,29 +636,87 @@ impl Plugin for CombatPlugin {
     }
 }
 
+fn spawn_area_burst_cue_marker(
+    mut commands: Commands,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+) {
+    if let (Some(mut meshes), Some(mut materials)) = (meshes, materials) {
+        let mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.98, 0.56, 0.14, 0.72),
+            emissive: LinearRgba::rgb(2.0, 0.85, 0.18),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        });
+        commands.spawn((
+            AreaBurstCueMarker,
+            Mesh3d(meshes.add(Cylinder::new(1.0, 0.06))),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(0.0, 0.04, 0.0),
+            Visibility::Hidden,
+        ));
+    } else {
+        commands.spawn((
+            AreaBurstCueMarker,
+            Transform::from_xyz(0.0, 0.04, 0.0),
+            GlobalTransform::default(),
+            Visibility::Hidden,
+        ));
+    }
+}
+
+#[derive(SystemParam)]
+struct CombatFeedbackEvents<'w, 's> {
+    damage_events: MessageReader<'w, 's, CombatDamageMessage>,
+    attack_cues: MessageReader<'w, 's, AttackCueMessage>,
+    skill_effects: MessageReader<'w, 's, SkillEffectMessage>,
+    death_events: MessageReader<'w, 's, CombatDeathMessage>,
+}
+
 fn process_combat_feedback_events(
-    mut damage_events: MessageReader<CombatDamageMessage>,
-    mut attack_cues: MessageReader<AttackCueMessage>,
-    mut death_events: MessageReader<CombatDeathMessage>,
+    mut events: CombatFeedbackEvents,
+    mut area_burst_cue: ResMut<AreaBurstCueState>,
     mut flash_query: Query<&mut HitFlashState>,
     mut cue_query: Query<&mut AttackCueState>,
     mut death_query: Query<&mut DeathPresentationState>,
 ) {
-    for event in damage_events.read() {
+    for event in events.damage_events.read() {
         if let Ok(mut flash) = flash_query.get_mut(event.target) {
             flash.active = true;
             flash.remaining = HIT_FLASH_DURATION_SECS;
         }
     }
 
-    for event in attack_cues.read() {
+    let heavy_id = heavy_strike_id();
+    let burst_id = area_burst_id();
+    for event in events.skill_effects.read() {
+        if event.skill_id == burst_id
+            && let AreaShape::Circle { radius } = event.shape
+        {
+            area_burst_cue.active = true;
+            area_burst_cue.remaining = AREA_BURST_CUE_DURATION_SECS;
+            area_burst_cue.center = Vec3::new(event.origin.x, 0.0, event.origin.z);
+            area_burst_cue.radius = radius;
+        } else if !event.is_evade
+            && let Ok(mut cue) = cue_query.get_mut(event.actor)
+        {
+            cue.cue_scale = if event.skill_id == heavy_id {
+                Vec3::new(1.45, 1.35, 1.55)
+            } else {
+                Vec3::ONE
+            };
+        }
+    }
+
+    for event in events.attack_cues.read() {
         if let Ok(mut cue) = cue_query.get_mut(event.attacker) {
             cue.active = true;
             cue.remaining = ATTACK_CUE_DURATION_SECS;
         }
     }
 
-    for event in death_events.read() {
+    for event in events.death_events.read() {
         if let Ok(mut death) = death_query.get_mut(event.entity)
             && !death.active
             && !death.completed
@@ -402,6 +732,7 @@ fn tick_combat_feedback_timers(
     mut commands: Commands,
     time: Res<Time>,
     mut selection: ResMut<CombatTargetSelection>,
+    mut area_burst_cue: ResMut<AreaBurstCueState>,
     mut combatant_query: Query<(
         Entity,
         &mut HitFlashState,
@@ -412,6 +743,13 @@ fn tick_combat_feedback_timers(
     let dt = sanitize_combat_dt(time.delta_secs());
     if dt <= 0.0 {
         return;
+    }
+
+    if area_burst_cue.active {
+        area_burst_cue.remaining = (area_burst_cue.remaining - dt).max(0.0);
+        if area_burst_cue.remaining <= 0.0 {
+            area_burst_cue.active = false;
+        }
     }
 
     for (entity, mut flash, mut cue, mut death) in &mut combatant_query {
@@ -426,6 +764,7 @@ fn tick_combat_feedback_timers(
             cue.remaining = (cue.remaining - dt).max(0.0);
             if cue.remaining <= 0.0 {
                 cue.active = false;
+                cue.cue_scale = Vec3::ONE;
             }
         }
 
@@ -501,6 +840,7 @@ fn sync_health_bars_and_cues(
             Without<CombatantHealthBarFill>,
             Without<CombatantAttackCueVisual>,
             Without<EnemyTargetRingVisual>,
+            Without<EnemyTelegraphVisual>,
         ),
     >,
     mut bar_fills: Query<
@@ -511,16 +851,18 @@ fn sync_health_bars_and_cues(
             Without<CombatantHealthBarAnchor>,
             Without<CombatantAttackCueVisual>,
             Without<EnemyTargetRingVisual>,
+            Without<EnemyTelegraphVisual>,
         ),
     >,
     mut attack_cues: Query<
-        &mut Visibility,
+        (&mut Transform, &mut Visibility),
         (
             With<CombatantAttackCueVisual>,
             Without<CombatantHealth>,
             Without<CombatantHealthBarAnchor>,
             Without<CombatantHealthBarFill>,
             Without<EnemyTargetRingVisual>,
+            Without<EnemyTelegraphVisual>,
         ),
     >,
     mut target_rings: Query<
@@ -531,6 +873,7 @@ fn sync_health_bars_and_cues(
             Without<CombatantHealthBarAnchor>,
             Without<CombatantHealthBarFill>,
             Without<CombatantAttackCueVisual>,
+            Without<EnemyTelegraphVisual>,
         ),
     >,
 ) {
@@ -559,7 +902,8 @@ fn sync_health_bars_and_cues(
             }
         }
 
-        if let Ok(mut cue_vis) = attack_cues.get_mut(visuals.attack_cue_entity) {
+        if let Ok((mut cue_tf, mut cue_vis)) = attack_cues.get_mut(visuals.attack_cue_entity) {
+            cue_tf.scale = cue.cue_scale;
             *cue_vis = if alive && cue.active {
                 Visibility::Visible
             } else {
@@ -576,5 +920,91 @@ fn sync_health_bars_and_cues(
                 Visibility::Hidden
             };
         }
+    }
+}
+
+fn sync_enemy_telegraphs_and_area_burst(
+    area_burst_cue: Res<AreaBurstCueState>,
+    mut burst_marker_query: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<AreaBurstCueMarker>,
+            Without<EnemyTelegraphVisual>,
+            Without<CombatantHealth>,
+        ),
+    >,
+    enemies: Query<(
+        &CombatantHealth,
+        &DeathPresentationState,
+        &EnemyTelegraphState,
+        &CombatantVisualLinks,
+    )>,
+    mut telegraph_visuals: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<EnemyTelegraphVisual>,
+            Without<AreaBurstCueMarker>,
+            Without<CombatantHealth>,
+        ),
+    >,
+) {
+    if let Ok((mut burst_tf, mut burst_vis)) = burst_marker_query.single_mut() {
+        if area_burst_cue.active && area_burst_cue.radius.is_finite() && area_burst_cue.radius > 0.0
+        {
+            burst_tf.translation =
+                Vec3::new(area_burst_cue.center.x, 0.04, area_burst_cue.center.z);
+            burst_tf.scale = Vec3::new(area_burst_cue.radius, 1.0, area_burst_cue.radius);
+            *burst_vis = Visibility::Visible;
+        } else {
+            *burst_vis = Visibility::Hidden;
+        }
+    }
+
+    for (health, death, telegraph, visuals) in &enemies {
+        let Some(telegraph_entity) = visuals.telegraph_entity else {
+            continue;
+        };
+        let Ok((mut tf, mut vis)) = telegraph_visuals.get_mut(telegraph_entity) else {
+            continue;
+        };
+
+        let alive = health.health.is_alive() && !death.active && !death.completed;
+        if alive && telegraph.active {
+            let (width, length, z_offset) = match telegraph.shape {
+                AreaShape::MeleeSector {
+                    range,
+                    half_angle_radians,
+                } => (
+                    (2.0 * range * half_angle_radians.sin()).max(0.75),
+                    range,
+                    -range * 0.5,
+                ),
+                AreaShape::MeleeCapsule { range, half_width } => {
+                    (half_width * 2.0, range + half_width, -range * 0.5)
+                }
+                AreaShape::Circle { radius } => (radius * 2.0, radius * 2.0, 0.0),
+            };
+            tf.translation = Vec3::new(0.0, 0.03, z_offset);
+            tf.scale = Vec3::new(width, 1.0, length);
+            *vis = Visibility::Visible;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_combat_catalog_loads_assets_data_and_exposes_phase3_ids() {
+        let catalog = GameCombatCatalog::load_or_default();
+        assert!(catalog.skills.get(&basic_strike_id()).is_some());
+        assert!(catalog.skills.get(&heavy_strike_id()).is_some());
+        assert!(catalog.skills.get(&area_burst_id()).is_some());
+        assert!(catalog.skills.get(&evade_id()).is_some());
+        assert!(catalog.enemies.contains_key(&ashen_stalker_id()));
+        assert!(catalog.enemies.contains_key(&ashen_mauler_id()));
     }
 }
