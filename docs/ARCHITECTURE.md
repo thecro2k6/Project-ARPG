@@ -12,43 +12,47 @@ This repository contains two related but distinct applications:
 
 The workbench must not become a runtime dependency of the game. Three.js prototype behavior is reference material only; gameplay behavior is implemented and validated in Bevy.
 
-## 2. Intended Rust workspace
+## 2. Rust workspace under `/game`
 
-The initial workspace is planned as:
+The implemented Phase 0 workspace layout is:
 
 ```text
 game/
-├── Cargo.toml
-├── Cargo.lock
-├── rust-toolchain.toml
+├── Cargo.toml              # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
+├── rust-toolchain.toml     # Pinned Rust 1.97.1 toolchain (rustfmt, clippy)
+├── README.md               # Game build, run, and platform prerequisites
+├── LICENSE
 ├── crates/
-│   ├── arpg_app/
-│   ├── arpg_domain/
-│   ├── arpg_content/
-│   └── arpg_content_check/
+│   ├── arpg_app/           # Bevy application, Core/Camera/World/Input plugins
+│   ├── arpg_domain/        # Pure Rust IDs & rules (no Bevy dependency)
+│   ├── arpg_content/       # RON schemas, loader, and bundle validation
+│   └── arpg_content_check/ # CLI RON validation binary
 ├── assets/
-├── docs/
+│   └── data/zones/         # Phase 0 RON zone metadata files
 └── tests/
+    └── fixtures/           # Valid and invalid RON regression fixtures
 ```
+
+(`game/Cargo.lock` is not yet generated because the current container lacks `cargo`; generate and commit it on first local Rust build.)
 
 Crate responsibilities:
 
 | Crate | Responsibility | Dependency constraints |
 |---|---|---|
-| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, runtime orchestration | May depend on the other game crates and Bevy |
-| `arpg_domain` | Pure domain types and deterministic game rules | Must not depend on Bevy or rendering/runtime crates |
-| `arpg_content` | Content schemas, parsing, loading, ID handling, validation interfaces | Keep runtime coupling low; do not place gameplay ECS systems here |
-| `arpg_content_check` | CLI or test-facing content validation entry point | May depend on content/domain crates; no Bevy runtime required |
+| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, runtime orchestration | Depends on `bevy =0.20.1`, `arpg_domain`, and `arpg_content` |
+| `arpg_domain` | Pure domain types (`ContentId`, `ZoneId`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
+| `arpg_content` | Content schemas (`ZoneMetadata`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
+| `arpg_content_check` | CLI content validation entry point | Depends on `arpg_content`; no Bevy runtime required |
 
 This is the initial boundary, not a mandate to create empty abstractions. Add crates only when they provide a clear ownership or testing benefit.
 
 ## 3. Dependency and version policy
 
-- Use a stable Rust toolchain and Rust edition 2024 unless a documented compatibility issue requires otherwise.
-- Select and pin a Bevy release when the Rust workspace is created. Record the exact version in the workspace manifest/lockfile and update this document when intentionally upgrading.
-- Do not copy API examples from a different Bevy release without checking them against the pinned version.
+- **Pinned Rust toolchain:** `1.97.1` in `game/rust-toolchain.toml`, matching Bevy `0.20.1`'s documented MSRV, with `edition = "2024"` and `rust-version = "1.97.1"` in `game/Cargo.toml`.
+- **Pinned Bevy version:** `bevy = "=0.20.1"` in `game/Cargo.toml` (with `ron = "0.12"` and `serde = "1.0"`).
+- Do not copy API examples from a different Bevy release without checking them against `0.20.1`.
 - Keep dependencies minimal. Add a dependency only when it solves a concrete requirement.
-- Commit `Cargo.lock` for the game application/workspace.
+- Generate and commit `game/Cargo.lock` on the first Rust-enabled build for reproducibility.
 - The root Node dependency graph remains independent of the Rust dependency graph.
 
 ## 4. Domain and ECS separation

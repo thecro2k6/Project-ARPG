@@ -1,35 +1,29 @@
 # Project Status
 
 **As of:** 2026-12-09  
-**Current milestone:** Pre-Phase 0 / foundation preparation
+**Current milestone:** Phase 0 — In progress (source implemented; awaiting Rust build and native smoke test)
 
 ## Confirmed
 
-- The Google AI Studio workbench export now targets `project-arpg/game/`; it excludes embedded documentation and CI files so it cannot overwrite the root source of truth.
-- The root `.gitignore` now excludes `/game/target/` while retaining the existing Node/workbench rules.
-- The embedded scaffold's Bevy `=0.20.1` pin is a real published release; its documented minimum Rust version is `1.97.1`. The combination is not yet build-verified in this repository.
+- Root workbench checks passed after reconciling `/game` templates (`npm run lint` and `npm run build` exited with code `0`).
+- Rust workspace created under `/game` with four crates (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`), RON zone assets, and test fixtures, synchronized with the workbench explorer and ZIP exporter.
+- Toolchain and engine pins recorded: `rust-toolchain.toml` pins `1.97.1` (Bevy `0.20.1` documented MSRV, Rust edition `2024`), and `game/Cargo.toml` pins `bevy = "=0.20.1"`, `ron = "0.12"`, `serde = "1.0"`.
+- Bevy `0.20.1` APIs used (`WindowResolution::new(u32, u32)`, `GlobalAmbientLight`, `DirectionalLight::shadow_maps_enabled`, `MessageWriter`/`add_message`, `Camera::viewport_to_world`, `ScalingMode::FixedVertical`, `TransformSystems::Propagate`, `StatesPlugin`, `Single::into_inner`) were cross-checked against `docs.rs/bevy/0.20.1`.
+- Google AI Studio workbench export targets `project-arpg/game/`, excludes docs and CI files, and root `.gitignore` ignores `/game/target/`.
 
-- Product direction is recorded in the project charter and design baseline.
-- Repository is a monorepo: root is the existing Google AI Studio workbench; game runtime target is `/game`.
-- Bevy/Rust is the authoritative game runtime; Three.js is a prototyping/workbench tool.
-- Phase 0 scope and acceptance criteria are documented.
+## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
-## Not yet verified or implemented
-
-- The embedded Phase 0 Rust templates have not been extracted into `/game` or validated as a coherent build. They must be treated as draft source, not as accepted implementation.
-- The workbench's existing TypeScript build/lint has not been run after the exporter change.
-
-- Rust workspace under `/game`.
-- Selected/pinned Rust toolchain and Bevy release.
-- Buildable Bevy application.
-- 3D scene, camera, ground, and lighting.
-- Mouse raycast, ground-plane intersection, and click marker.
-- Automated Rust test suite and passing Rust quality checks.
-- Native application smoke test.
+- `game/Cargo.lock` has **not** been generated yet (`cargo generate-lockfile` not run).
+- `cargo fmt --all --check` — **NOT RUN**
+- `cargo check --workspace` — **NOT RUN**
+- `cargo test --workspace` — **NOT RUN**
+- `cargo clippy --workspace --all-targets` — **NOT RUN**
+- `cargo run -p arpg_content_check -- assets/data` — **NOT RUN**
+- Native Bevy application launch and manual ground-click smoke test (`cargo run -p arpg_app`) — **NOT VERIFIED**
 
 ## Current next milestone
 
-Implement [Phase 0](phase-0/PHASE_0_SPEC.md), beginning with toolchain/version selection and creation of the Rust workspace under `/game`.
+Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed before marking [Phase 0](phase-0/PHASE_0_SPEC.md) **Accepted**.
 
 ## Status update rule
 

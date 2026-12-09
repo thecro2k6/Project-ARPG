@@ -33,10 +33,11 @@ This is the authoritative record of decisions that materially constrain product 
 | ADR-P003 | JSON for save DTO serialization/debugging. | Confirm format and migration requirements before first persistent release. |
 | ADR-P004 | glTF/GLB as the initial 3D asset interchange format. | Validate Bevy asset pipeline and import requirements. |
 | ADR-P005 | Initial GPU reference is GTX 970-class 4 GB VRAM; aim toward 1080p/60 FPS. | Profile representative scenes; establish measurable budgets. |
+| ADR-P006 | Target Bevy `=0.20.1` and Rust toolchain `1.97.1` (`game/Cargo.toml`, `game/rust-toolchain.toml`). | Pending local `cargo generate-lockfile`, `cargo check`/`test`/`clippy`, and native Vulkan smoke test on a Rust host before promoting to Accepted. |
 
 ## Open decisions
 
-- Exact Bevy version and Rust toolchain pin.
+- Final confirmation of exact Bevy version (`=0.20.1` provisional) and Rust toolchain pin (`1.97.1` provisional) via local Cargo verification and `Cargo.lock` generation.
 - Physics/navigation implementation and collision strategy.
 - Camera projection, follow behavior, zoom, and occlusion rules.
 - Character archetypes, attributes, and resource model.

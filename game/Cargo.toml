@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/arpg_app",
+    "crates/arpg_domain",
+    "crates/arpg_content",
+    "crates/arpg_content_check",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+bevy = "=0.20.1"
+ron = "0.12"
+serde = { version = "1.0", features = ["derive"] }
+
+arpg_domain = { path = "crates/arpg_domain" }
+arpg_content = { path = "crates/arpg_content" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

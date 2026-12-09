@@ -1,14 +1,14 @@
 import type { RepoFile } from '../types/arpg';
 
 export const RUST_CRATE_FILES: RepoFile[] = [
-  // ── Root Workspace Files ─────────────────────────────────────────────────
+  // ── Root /game Workspace Files ───────────────────────────────────────────
   {
     path: 'rust-toolchain.toml',
     category: 'root',
     language: 'toml',
-    summary: 'Pins stable Rust toolchain with rustfmt and clippy components.',
+    summary: 'Pins exact stable Rust 1.97.1 toolchain matching Bevy 0.20.1 MSRV.',
     content: `[toolchain]
-channel = "stable"
+channel = "1.97.1"
 components = ["rustfmt", "clippy"]
 profile = "default"
 `,
@@ -17,7 +17,7 @@ profile = "default"
     path: 'Cargo.toml',
     category: 'root',
     language: 'toml',
-    summary: 'Cargo workspace manifest pinning Bevy =0.20.1, Rust 2024 edition, and workspace lints.',
+    summary: 'Cargo workspace manifest under /game pinning Bevy =0.20.1 and Rust 2024 edition.',
     content: `[workspace]
 resolver = "3"
 members = [
@@ -30,6 +30,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.97.1"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
@@ -57,18 +58,6 @@ opt-level = 3
 `,
   },
   {
-    path: '.gitignore',
-    category: 'root',
-    language: 'text',
-    summary: 'Standard Rust/IDE ignore patterns (Cargo.lock remains tracked).',
-    content: `/target/
-**/*.rs.bk
-*.swp
-*.swo
-.DS_Store
-`,
-  },
-  {
     path: 'LICENSE',
     category: 'root',
     language: 'text',
@@ -85,49 +74,56 @@ at your option.
     path: 'README.md',
     category: 'root',
     language: 'markdown',
-    summary: 'Setup instructions, build/run/test commands, and workspace overview.',
-    content: `# Project ARPG
+    summary: 'Game workspace prerequisites, toolchain pin, and validation commands.',
+    content: `# Project ARPG — Rust/Bevy Game Workspace
 
-Indie-scale, single-player, full-3D dark-fantasy Action RPG built with **Rust (2024 edition)** and **Bevy \`0.20.1\`**.
+Authoritative game runtime workspace for Project ARPG, located under \`/game\`.
+
+## Selected Toolchain & Dependencies
+
+- **Rust toolchain:** \`1.97.1\` (pinned in \`rust-toolchain.toml\`, Rust edition \`2024\`)
+- **Bevy:** \`=0.20.1\` (pinned in \`Cargo.toml\`)
+- **Serialization / Content:** \`serde\` 1.0, \`ron\` 0.12
 
 ## Prerequisites (Linux)
 
-1. Install the Rust toolchain (\`>= 1.97.1\`) via [rustup](https://rustup.rs/). \`rust-toolchain.toml\` selects \`stable\` with \`rustfmt\` and \`clippy\`.
-2. Install Bevy system dependencies (Ubuntu / Debian):
-   \`\`\`bash
-   sudo apt-get update && sudo apt-get install -y \\
-     g++ pkg-config libx11-dev libasound2-dev libudev-dev \\
-     libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev vulkan-tools
-   \`\`\`
-3. Ensure Vulkan GPU drivers are active (\`vulkaninfo --summary\`).
+Install Rust via [rustup](https://rustup.rs/) (\`rust-toolchain.toml\` will automatically select \`1.97.1\` with \`rustfmt\` and \`clippy\`).
 
-## Build, Run & Validate
+Install Bevy Linux system libraries (Ubuntu/Debian example):
 
 \`\`\`bash
-# Generate and commit Cargo.lock on first checkout
+sudo apt-get update && sudo apt-get install -y \\
+  g++ pkg-config libx11-dev libasound2-dev libudev-dev \\
+  libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev vulkan-tools
+\`\`\`
+
+Ensure a Vulkan-capable GPU driver is active (\`vulkaninfo --summary\`).
+
+## Build, Run & Validate (from \`/game\`)
+
+\`\`\`bash
+# Generate Cargo.lock on first checkout with a Rust toolchain
 cargo generate-lockfile
 
-# Launch the Bevy Phase 0 3D client
+# Launch the Phase 0 Bevy 3D window
 cargo run -p arpg_app
 
-# Validate RON content definitions
+# Validate RON zone content
 cargo run -p arpg_content_check -- assets/data
 
-# Run the complete Phase 0 validation suite
+# Phase 0 verification commands
 cargo fmt --all --check
 cargo check --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets
 \`\`\`
 
-## Workspace Crates
+## Crate Layout
 
-- \`crates/arpg_app\` — Bevy executable client, windowing, rendering, camera, input, and ECS plugins.
-- \`crates/arpg_domain\` — Pure Rust game-domain rules and typed IDs (zero Bevy dependency).
-- \`crates/arpg_content\` — Strongly typed RON content schemas, loader, and cross-reference validation.
-- \`crates/arpg_content_check\` — CLI validation utility returning non-zero exit status on content errors.
-
-See \`docs/ARCHITECTURE.md\`, \`docs/DEVELOPMENT_GUIDELINES.md\`, and \`docs/milestones/PHASE-0.md\`.
+- \`crates/arpg_app\` — Bevy executable client, 3D scene, fixed-angle camera, and left-click ground raycasting.
+- \`crates/arpg_domain\` — Pure Rust domain identifiers and rules (no Bevy dependency).
+- \`crates/arpg_content\` — RON content schemas, filesystem loader, and validation rules.
+- \`crates/arpg_content_check\` — CLI validator for RON content directories.
 `,
   },
 
@@ -141,6 +137,7 @@ See \`docs/ARCHITECTURE.md\`, \`docs/DEVELOPMENT_GUIDELINES.md\`, and \`docs/mil
 name = "arpg_domain"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -155,7 +152,7 @@ workspace = true
     category: 'arpg_domain',
     language: 'rust',
     summary: 'Domain crate entry point exposing typed content identifiers.',
-    content: `//! Pure Rust game-domain types and calculations for Project ARPG.
+    content: `//! Pure Rust game-domain types and rules for Project ARPG.
 //!
 //! This crate has **no** dependency on Bevy or rendering systems so all
 //! domain rules can be compiled and tested independently.
@@ -209,10 +206,7 @@ impl fmt::Display for IdError {
                 "content ID segments may only contain lowercase ASCII letters, digits, and '_'"
             ),
             Self::UnexpectedNamespace { expected, found } => {
-                write!(
-                    f,
-                    "expected namespace '{expected}.', but found '{found}.'"
-                )
+                write!(f, "expected namespace '{expected}.', but found '{found}.'")
             }
         }
     }
@@ -400,16 +394,6 @@ mod tests {
 }
 `,
   },
-  {
-    path: 'crates/arpg_domain/src/README.md',
-    category: 'arpg_domain',
-    language: 'markdown',
-    summary: 'Placeholder guide for future domain modules (character, combat, skills, items, inventory, progression, world).',
-    content: `# arpg_domain Future Submodules
-
-Per Phase 0 rules, future gameplay modules (\`character/\`, \`combat/\`, \`skills/\`, \`items/\`, \`inventory/\`, \`progression/\`, \`world/\`) are deferred until their respective milestones so no empty placeholder systems exist prematurely.
-`,
-  },
 
   // ── crates/arpg_content ──────────────────────────────────────────────────
   {
@@ -421,6 +405,7 @@ Per Phase 0 rules, future gameplay modules (\`character/\`, \`combat/\`, \`skill
 name = "arpg_content"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -613,7 +598,7 @@ fn collect_ron_files(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
     path: 'crates/arpg_content/src/validation.rs',
     category: 'arpg_content',
     language: 'rust',
-    summary: 'Complete cross-definition validator checking schema version, duplicate IDs, empty names, and unit tests.',
+    summary: 'Cross-definition validator checking schema version, duplicate IDs, empty names, and unit tests.',
     content: `//! Cross-definition content validation rules.
 
 use std::collections::HashMap;
@@ -831,6 +816,7 @@ mod tests {
 name = "arpg_content_check"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -900,14 +886,15 @@ mod tests {
 
     #[test]
     fn passes_on_valid_fixture_directory() {
-        let path = Path::new("../../tests/fixtures/valid");
-        assert!(run_check(path).is_ok());
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/valid");
+        assert!(run_check(&path).is_ok());
     }
 
     #[test]
     fn fails_on_duplicate_id_fixture_directory() {
-        let path = Path::new("../../tests/fixtures/invalid_duplicate");
-        assert!(run_check(path).is_err());
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/invalid_duplicate");
+        assert!(run_check(&path).is_err());
     }
 }
 `,
@@ -923,6 +910,7 @@ mod tests {
 name = "arpg_app"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
@@ -1124,9 +1112,10 @@ fn log_in_world_ready() {
     path: 'crates/arpg_app/src/plugins/camera.rs',
     category: 'arpg_app',
     language: 'rust',
-    summary: 'Fixed-angle isometric CameraPlugin with configurable pitch/yaw/projection and follow target resource.',
+    summary: 'Fixed-angle isometric CameraPlugin with safe finite guards and unit tests.',
     content: `//! Fixed-angle isometric-style 3D camera foundation.
 
+use bevy::camera::ScalingMode;
 use bevy::prelude::*;
 
 use crate::states::AppState;
@@ -1134,7 +1123,7 @@ use crate::states::AppState;
 /// Selects between narrow-FOV isometric perspective and true orthographic projection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CameraProjectionMode {
-    /// Narrow-FOV perspective projection (PoE1/PoE2 style depth cues).
+    /// Narrow-FOV perspective projection with subtle depth cues.
     #[default]
     Perspective,
     /// Parallel orthographic projection.
@@ -1169,8 +1158,6 @@ impl Default for CameraConfig {
 }
 
 /// World-space focal point followed by the isometric camera.
-///
-/// Phase 1 will update this resource from the player's position.
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct CameraTarget {
     /// Target focal position in world space.
@@ -1201,23 +1188,37 @@ impl Plugin for CameraPlugin {
 /// Computes the camera [\`Transform\`] from a focal target and [\`CameraConfig\`].
 #[must_use]
 pub fn compute_camera_transform(target: Vec3, config: &CameraConfig) -> Transform {
-    let pitch = config.pitch_degrees.clamp(15.0, 85.0).to_radians();
-    let yaw = config.yaw_degrees.to_radians();
-    let horiz = pitch.cos() * config.distance;
+    let safe_target = if target.is_finite() {
+        target
+    } else {
+        Vec3::ZERO
+    };
+    let distance = if config.distance.is_finite() {
+        config.distance.clamp(4.0, 60.0)
+    } else {
+        18.0
+    };
+    let pitch = if config.pitch_degrees.is_finite() {
+        config.pitch_degrees.clamp(15.0, 85.0).to_radians()
+    } else {
+        48.0_f32.to_radians()
+    };
+    let yaw = if config.yaw_degrees.is_finite() {
+        config.yaw_degrees.to_radians()
+    } else {
+        45.0_f32.to_radians()
+    };
 
-    let offset = Vec3::new(
-        yaw.sin() * horiz,
-        pitch.sin() * config.distance,
-        yaw.cos() * horiz,
-    );
+    let horiz = pitch.cos() * distance;
+    let offset = Vec3::new(yaw.sin() * horiz, pitch.sin() * distance, yaw.cos() * horiz);
 
-    Transform::from_translation(target + offset).looking_at(target, Vec3::Y)
+    Transform::from_translation(safe_target + offset).looking_at(safe_target, Vec3::Y)
 }
 
 fn build_projection(config: &CameraConfig) -> Projection {
     match config.projection_mode {
         CameraProjectionMode::Perspective => Projection::Perspective(PerspectiveProjection {
-            fov: config.fov_degrees.to_radians(),
+            fov: config.fov_degrees.clamp(20.0, 85.0).to_radians(),
             near: 0.25,
             far: 200.0,
             ..default()
@@ -1226,8 +1227,8 @@ fn build_projection(config: &CameraConfig) -> Projection {
             Projection::Orthographic(OrthographicProjection {
                 near: -100.0,
                 far: 200.0,
-                scaling_mode: bevy::camera::ScalingMode::FixedVertical {
-                    viewport_height: config.distance * 0.85,
+                scaling_mode: ScalingMode::FixedVertical {
+                    viewport_height: config.distance.clamp(4.0, 60.0) * 0.85,
                 },
                 ..OrthographicProjection::default_3d()
             })
@@ -1235,11 +1236,7 @@ fn build_projection(config: &CameraConfig) -> Projection {
     }
 }
 
-fn spawn_camera(
-    mut commands: Commands,
-    config: Res<CameraConfig>,
-    target: Res<CameraTarget>,
-) {
+fn spawn_camera(mut commands: Commands, config: Res<CameraConfig>, target: Res<CameraTarget>) {
     commands.spawn((
         MainCamera,
         Camera3d::default(),
@@ -1269,10 +1266,24 @@ mod tests {
         let target = Vec3::ZERO;
         let transform = compute_camera_transform(target, &cfg);
 
+        assert!(transform.translation.is_finite());
         assert!(transform.translation.y > 5.0);
         let forward = transform.forward().as_vec3();
         let expected_dir = (target - transform.translation).normalize();
         assert!(forward.dot(expected_dir) > 0.999);
+    }
+
+    #[test]
+    fn non_finite_camera_inputs_fall_back_safely() {
+        let cfg = CameraConfig {
+            pitch_degrees: f32::NAN,
+            yaw_degrees: f32::INFINITY,
+            distance: f32::NEG_INFINITY,
+            ..default()
+        };
+        let transform = compute_camera_transform(Vec3::NAN, &cfg);
+        assert!(transform.translation.is_finite());
+        assert!(transform.rotation.is_finite());
     }
 }
 `,
@@ -1281,7 +1292,7 @@ mod tests {
     path: 'crates/arpg_app/src/plugins/world.rs',
     category: 'arpg_app',
     language: 'rust',
-    summary: 'Minimal 3D Phase 0 test environment with ground plane, directional lighting, origin axes, and reference pillars.',
+    summary: 'Minimal 3D Phase 0 test environment with ground plane, directional lighting, and origin landmarks.',
     content: `//! Minimal 3D Phase 0 test environment and lighting rig.
 
 use bevy::prelude::*;
@@ -1292,7 +1303,7 @@ use crate::states::AppState;
 #[derive(Component, Debug)]
 pub struct GroundPlane;
 
-/// Spawns the Phase 0 ground plane, lighting, scene origin marker, and reference objects.
+/// Spawns the Phase 0 ground plane, lighting, scene origin marker, and reference landmarks.
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
@@ -1303,10 +1314,7 @@ impl Plugin for WorldPlugin {
             ..default()
         })
         .add_systems(OnEnter(AppState::InWorld), setup_test_environment)
-        .add_systems(
-            Update,
-            draw_origin_axes.run_if(in_state(AppState::InWorld)),
-        );
+        .add_systems(Update, draw_origin_axes.run_if(in_state(AppState::InWorld)));
     }
 }
 
@@ -1315,7 +1323,7 @@ fn setup_test_environment(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    // Ground plane (64m x 64m dark-fantasy basalt courtyard)
+    // Ground plane (64m x 64m dark basalt courtyard at Y = 0)
     let ground_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.11, 0.13, 0.16),
         perceptual_roughness: 0.88,
@@ -1328,7 +1336,7 @@ fn setup_test_environment(
         MeshMaterial3d(ground_material),
     ));
 
-    // Directional key light with controlled shadow settings (GTX 970 friendly)
+    // Directional key light with controlled shadow settings (GTX 970 budget conscious)
     commands.spawn((
         DirectionalLight {
             color: Color::srgb(1.0, 0.90, 0.78),
@@ -1339,7 +1347,7 @@ fn setup_test_environment(
         Transform::from_xyz(12.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Origin plinth & amber crystal spire marking (0, 0, 0)
+    // Origin plinth & amber marker spire at (0, 0, 0)
     let plinth_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.22, 0.25, 0.30),
         perceptual_roughness: 0.75,
@@ -1364,20 +1372,7 @@ fn setup_test_environment(
         Transform::from_xyz(0.0, 0.67, 0.0),
     ));
 
-    // Human-scale reference sentinel capsule (~1.8m tall) near origin
-    let sentinel_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.42, 0.45, 0.50),
-        metallic: 0.75,
-        perceptual_roughness: 0.42,
-        ..default()
-    });
-    commands.spawn((
-        Mesh3d(meshes.add(Capsule3d::new(0.35, 1.1))),
-        MeshMaterial3d(sentinel_mat),
-        Transform::from_xyz(-2.8, 0.9, 1.8),
-    ));
-
-    // Courtyard reference pillars
+    // Minimal courtyard reference pillars for spatial framing
     let pillar_mesh = meshes.add(Cuboid::new(1.1, 2.8, 1.1));
     for (x, z) in [(-7.5, -7.5), (7.5, -7.5), (-7.5, 7.5), (7.5, 7.5)] {
         commands.spawn((
@@ -1400,7 +1395,7 @@ fn draw_origin_axes(mut gizmos: Gizmos) {
     path: 'crates/arpg_app/src/plugins/input.rs',
     category: 'arpg_app',
     language: 'rust',
-    summary: 'Mouse click-to-ground raycast system, GroundClickMessage, GroundSelection resource, and debug marker.',
+    summary: 'Mouse click-to-ground raycast system, safe plane math, click marker, and unit tests.',
     content: `//! Mouse cursor ground-plane raycasting and click marker visualization.
 
 use bevy::prelude::*;
@@ -1410,6 +1405,10 @@ use bevy::window::PrimaryWindow;
 use crate::plugins::camera::MainCamera;
 use crate::plugins::world::GroundPlane;
 use crate::states::AppState;
+
+/// Minimum absolute dot product between ray direction and plane normal to avoid
+/// parallel or extreme near-horizon intersections.
+const MIN_RAY_PLANE_DOT: f32 = 1e-4;
 
 /// Message emitted whenever a left-click intersects the ground plane.
 #[derive(Message, Debug, Clone, Copy)]
@@ -1447,14 +1446,39 @@ impl Plugin for InputPlugin {
     }
 }
 
-/// Intersects a world-space ray with an infinite plane defined by origin and normal.
+/// Safely intersects a world-space ray with a plane defined by \`plane_origin\` and
+/// \`plane_normal\`.
+///
+/// Rejects non-finite inputs, zero/non-finite normals, parallel/near-parallel rays,
+/// and intersections behind the ray origin so invalid inputs never yield \`NaN\` or
+/// infinite coordinates.
 #[must_use]
 pub fn ray_ground_intersection(
     ray: Ray3d,
     plane_origin: Vec3,
     plane_normal: Vec3,
 ) -> Option<Vec3> {
-    ray.plane_intersection_point(plane_origin, InfinitePlane3d::new(plane_normal))
+    if !ray.origin.is_finite() || !ray.direction.is_finite() || !plane_origin.is_finite() {
+        return None;
+    }
+
+    let normal_dir = Dir3::new(plane_normal).ok()?;
+    let denom = ray.direction.dot(*normal_dir);
+    if !denom.is_finite() || denom.abs() < MIN_RAY_PLANE_DOT {
+        return None;
+    }
+
+    let t = (plane_origin - ray.origin).dot(*normal_dir) / denom;
+    if !t.is_finite() || t < 0.0 {
+        return None;
+    }
+
+    let point = ray.origin + *ray.direction * t;
+    if !point.is_finite() {
+        return None;
+    }
+
+    Some(point)
 }
 
 fn spawn_click_marker(
@@ -1511,25 +1535,32 @@ fn handle_ground_click(
         click_messages.write(GroundClickMessage {
             world_position: world_pos,
         });
+    } else {
+        debug!("Ignored invalid or off-plane ground click ray");
     }
 }
 
 fn update_click_marker(
     selection: Res<GroundSelection>,
-    mut marker: Single<(&mut Transform, &mut Visibility), With<ClickMarker>>,
+    marker: Single<(&mut Transform, &mut Visibility), With<ClickMarker>>,
 ) {
     if !selection.is_changed() {
         return;
     }
 
-    if let Some(pos) = selection.last_world_position {
-        marker.0.translation = Vec3::new(pos.x, pos.y + 0.22, pos.z);
-        *marker.1 = Visibility::Visible;
+    if let Some(pos) = selection.last_world_position
+        && pos.is_finite()
+    {
+        let (mut transform, mut visibility) = marker.into_inner();
+        transform.translation = Vec3::new(pos.x, pos.y + 0.22, pos.z);
+        *visibility = Visibility::Visible;
     }
 }
 
 fn draw_click_gizmo(selection: Res<GroundSelection>, mut gizmos: Gizmos) {
-    if let Some(pos) = selection.last_world_position {
+    if let Some(pos) = selection.last_world_position
+        && pos.is_finite()
+    {
         let isometry = Isometry3d::new(
             pos + Vec3::Y * 0.04,
             Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
@@ -1544,13 +1575,14 @@ mod tests {
 
     #[test]
     fn ray_intersects_ground_plane_at_expected_coordinate() {
-        let ray = Ray3d::new(
-            Vec3::new(0.0, 10.0, 0.0),
-            Dir3::from_xyz(0.5, -1.0, -0.25).unwrap_or(Dir3::NEG_Y),
-        );
+        let Ok(dir) = Dir3::from_xyz(0.5, -1.0, -0.25) else {
+            panic!("expected valid ray direction");
+        };
+        let ray = Ray3d::new(Vec3::new(0.0, 10.0, 0.0), dir);
         let hit = ray_ground_intersection(ray, Vec3::ZERO, Vec3::Y);
         assert!(hit.is_some());
         if let Some(pt) = hit {
+            assert!(pt.is_finite());
             assert!((pt.x - 5.0).abs() < 1e-4);
             assert!(pt.y.abs() < 1e-4);
             assert!((pt.z + 2.5).abs() < 1e-4);
@@ -1558,9 +1590,31 @@ mod tests {
     }
 
     #[test]
-    fn ray_pointing_away_from_ground_returns_none() {
+    fn parallel_and_near_parallel_rays_return_none() {
+        let parallel = Ray3d::new(Vec3::new(0.0, 5.0, 0.0), Dir3::X);
+        assert!(ray_ground_intersection(parallel, Vec3::ZERO, Vec3::Y).is_none());
+
+        let Ok(grazing_dir) = Dir3::from_xyz(1.0, -1e-6, 0.0) else {
+            panic!("expected valid grazing direction");
+        };
+        let grazing = Ray3d::new(Vec3::new(0.0, 5.0, 0.0), grazing_dir);
+        assert!(ray_ground_intersection(grazing, Vec3::ZERO, Vec3::Y).is_none());
+    }
+
+    #[test]
+    fn intersection_behind_ray_origin_returns_none() {
         let ray = Ray3d::new(Vec3::new(0.0, 10.0, 0.0), Dir3::Y);
         assert!(ray_ground_intersection(ray, Vec3::ZERO, Vec3::Y).is_none());
+    }
+
+    #[test]
+    fn invalid_non_finite_and_zero_normal_inputs_return_none() {
+        let nan_ray = Ray3d::new(Vec3::NAN, Dir3::NEG_Y);
+        assert!(ray_ground_intersection(nan_ray, Vec3::ZERO, Vec3::Y).is_none());
+
+        let valid_ray = Ray3d::new(Vec3::new(0.0, 5.0, 0.0), Dir3::NEG_Y);
+        assert!(ray_ground_intersection(valid_ray, Vec3::ZERO, Vec3::ZERO).is_none());
+        assert!(ray_ground_intersection(valid_ray, Vec3::INFINITY, Vec3::Y).is_none());
     }
 }
 `,

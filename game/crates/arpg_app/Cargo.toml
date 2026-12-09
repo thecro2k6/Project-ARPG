@@ -1,0 +1,14 @@
+[package]
+name = "arpg_app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bevy = { workspace = true }
+arpg_domain = { workspace = true }
+arpg_content = { workspace = true }
+
+[lints]
+workspace = true

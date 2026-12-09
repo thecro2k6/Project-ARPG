@@ -11,7 +11,7 @@ The Three.js arena in the workbench is a prototyping and tooling surface. It is 
 
 ## Current project status
 
-The project is in pre-Phase 0 foundation preparation. The repository currently contains the workbench and the project documentation; the Rust game workspace is planned under `/game`. Do not assume a playable Bevy game or completed Phase 0 exists until its acceptance checks pass. See [Project Status](docs/PROJECT_STATUS.md).
+Phase 0 workspace implementation is **in progress** under `/game`. The four-crate Rust/Bevy `0.20.1` workspace, source files, RON zone assets, and tests are in place, and the root workbench lint/build pass. Local Rust compilation (`Cargo.lock` generation, `cargo check`, `cargo test`, `cargo clippy`) and the native Bevy window smoke test remain **unverified** because no Rust toolchain is installed in the current container environment. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -33,16 +33,20 @@ The project is in pre-Phase 0 foundation preparation. The repository currently c
 ├── docs/                   # Authoritative project documentation
 │   ├── phase-0/
 │   └── ...
-└── game/                   # Rust/Bevy game workspace (to be established)
-    ├── Cargo.toml
-    ├── Cargo.lock
+└── game/                   # Rust/Bevy game workspace
+    ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
+    ├── rust-toolchain.toml # Pins Rust 1.97.1 with rustfmt and clippy
+    ├── README.md           # Game build, run, and Linux prerequisite instructions
     ├── crates/
-    ├── assets/
-    ├── docs/
-    └── tests/
+    │   ├── arpg_app/
+    │   ├── arpg_domain/
+    │   ├── arpg_content/
+    │   └── arpg_content_check/
+    ├── assets/data/zones/
+    └── tests/fixtures/
 ```
 
-The layout above describes the intended structure. A path marked as planned is not necessarily present yet.
+Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
 ## Source-of-truth rules
 
@@ -64,13 +68,16 @@ npm run lint
 npm run build
 ```
 
-Game (once `/game` exists):
+Game (from `/game`, requires Rust `1.97.1` via `rustup` and Linux Vulkan/X11/Wayland dev packages; see `game/README.md`):
 ```bash
 cd game
+cargo generate-lockfile
 cargo fmt --all --check
 cargo check --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets
+cargo run -p arpg_content_check -- assets/data
+cargo run -p arpg_app
 ```
 
 Consult [Architecture](docs/ARCHITECTURE.md) and [Definition of Done](docs/DEFINITION_OF_DONE.md) before adding dependencies or changing project structure.

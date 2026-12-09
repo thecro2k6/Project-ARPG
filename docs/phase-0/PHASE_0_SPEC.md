@@ -1,6 +1,6 @@
 # Phase 0 Specification — Project Foundation
 
-**Status:** Ready for implementation after workspace/toolchain selection  
+**Status:** In progress — workspace implemented under `/game`; Cargo build and native smoke test pending local Rust toolchain  
 **Scope:** Foundation only  
 **Last updated:** 2026-12-09
 
@@ -13,6 +13,8 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 - Preserve the existing Google AI Studio workbench at repository root.
 - Inspect current files before generating or replacing anything.
 - Select a stable Rust toolchain and a specific Bevy release compatible with that toolchain. Verify APIs against that exact release; record the pins in `game/rust-toolchain.toml`, `game/Cargo.toml`, and `game/Cargo.lock`.
+  - **Selected Rust toolchain:** `1.97.1` (`game/rust-toolchain.toml`, Rust edition `2024`, `rust-version = "1.97.1"`).
+  - **Selected Bevy version:** `=0.20.1` (`game/Cargo.toml`, documented MSRV `1.97.1`).
 - Create the Rust workspace under `/game`, never at repository root.
 - The workspace may begin with the crate boundaries in [Architecture](../ARCHITECTURE.md). Do not add empty crates unless they have a real role in this phase.
 
@@ -21,34 +23,31 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 ### 3.1 Workspace
 
 - A valid Cargo workspace at `game/Cargo.toml`.
-- A lockfile committed for reproducibility.
-- A pinned or explicitly documented stable toolchain.
-- Minimal buildable crate structure.
+- A lockfile committed for reproducibility (`game/Cargo.lock` pending generation via `cargo generate-lockfile` on a Rust host).
+- A pinned or explicitly documented stable toolchain (`game/rust-toolchain.toml` pinning `1.97.1`).
+- Minimal buildable crate structure (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`).
 - A root `.gitignore` that retains existing workbench exclusions and also excludes Rust build artifacts such as `/game/target/`.
 
 ### 3.2 Bevy application
 
-- Launches a native 3D application window on the development platform.
-- Renders a ground plane.
-- Has basic scene lighting.
-- Uses a fixed-angle isometric-style camera with a clear view of the test ground.
-- Uses the selected Bevy release's supported APIs; no guessed or stale API calls.
+- Launches a native 3D application window on the development platform (`1920x1080`).
+- Renders a ground plane (`64m x 64m` at `Y = 0`).
+- Has basic scene lighting (`GlobalAmbientLight` + shadow-mapped `DirectionalLight`).
+- Uses a fixed-angle isometric-style camera (`CameraConfig`, `CameraTarget`, `48°` pitch, `45°` yaw) with a clear view of the test ground.
+- Uses Bevy `0.20.1` supported APIs verified against `docs.rs/bevy/0.20.1`.
 
 ### 3.3 Mouse-to-world interaction
 
-- Detects mouse clicks in the game viewport.
-- Casts a camera ray into the scene/world.
-- Intersects the ray with the ground plane using a mathematically defined plane intersection or a suitable supported engine facility.
-- Ignores invalid intersections (for example, parallel rays or intersections behind the ray origin).
-- Makes the resulting world-space position observable for debugging.
-- Displays a simple marker at the selected ground position.
+- Detects left mouse clicks in the game viewport.
+- Casts a camera ray into the scene/world (`Camera::viewport_to_world` ordered `.after(TransformSystems::Propagate)`).
+- Intersects the ray with the ground plane using `ray_ground_intersection` with explicit finite, normal, parallel-ray (`|dot| < 1e-4`), and behind-origin (`t < 0`) guards.
+- Makes the resulting world-space position observable for debugging (`info!` log + `GroundSelection` resource + `GroundClickMessage`).
+- Displays a simple marker at the selected ground position (`ClickMarker` sphere + amber `Gizmos::circle`).
 
-### 3.4 Documentation
+### 3.4 Documentation & Linux Prerequisites
 
-- Document how to build and run the game from `/game`.
-- Document the selected Rust and Bevy versions.
-- Record any platform-specific prerequisites.
-- Keep the root README and architecture docs consistent with the actual created workspace.
+- Build/run commands are documented in `game/README.md` and root `README.md`.
+- Linux development prerequisites: Rust `1.97.1` via `rustup`, system libraries (`g++`, `pkg-config`, `libx11-dev`, `libasound2-dev`, `libudev-dev`, `libxkbcommon-x11-0`, `libwayland-dev`, `libxkbcommon-dev`), and Vulkan drivers.
 
 ## 4. Explicit exclusions
 
@@ -68,35 +67,35 @@ Do not implement:
 
 Phase 0 is accepted only when all of the following are true:
 
-1. The Rust workspace exists under `/game` and does not disrupt the root workbench.
-2. The game compiles with the documented toolchain and pinned dependencies.
-3. Running the application opens a 3D window with a ground plane, lighting, and fixed-angle camera.
-4. Clicking a visible point on the ground computes a valid world-space position.
-5. A marker appears at that position and updates on subsequent valid clicks.
-6. Invalid ray/plane intersections do not produce NaN/infinite transforms or move the marker unpredictably.
-7. The game crates have focused tests for any extracted ray/plane intersection math or other pure logic.
+1. The Rust workspace exists under `/game` and does not disrupt the root workbench. *(Implemented)*
+2. The game compiles with the documented toolchain and pinned dependencies. *(NOT VERIFIED — no Rust toolchain in container)*
+3. Running the application opens a 3D window with a ground plane, lighting, and fixed-angle camera. *(NOT VERIFIED)*
+4. Clicking a visible point on the ground computes a valid world-space position. *(NOT VERIFIED natively; covered by pure unit tests)*
+5. A marker appears at that position and updates on subsequent valid clicks. *(NOT VERIFIED)*
+6. Invalid ray/plane intersections do not produce NaN/infinite transforms or move the marker unpredictably. *(Guarded in `ray_ground_intersection` and covered by unit tests; compile/test run pending)*
+7. The game crates have focused tests for any extracted ray/plane intersection math or other pure logic. *(Implemented; execution pending)*
 8. The following commands pass from `/game`:
 
 ```bash
-cargo fmt --all --check
-cargo check --workspace
-cargo test --workspace
-cargo clippy --workspace --all-targets
+cargo fmt --all --check          # NOT RUN (no cargo in container)
+cargo check --workspace          # NOT RUN (no cargo in container)
+cargo test --workspace           # NOT RUN (no cargo in container)
+cargo clippy --workspace --all-targets  # NOT RUN (no cargo in container)
 ```
 
 9. The workbench checks pass from repository root:
 
 ```bash
-npm run lint
-npm run build
+npm run lint   # PASSED
+npm run build  # PASSED
 ```
 
-If the environment cannot run the native application or one of these checks, record that as an unverified acceptance item. Do not mark Phase 0 complete.
+Because the current container lacks `rustc`/`cargo` and a native Vulkan window environment, Phase 0 remains **In progress** and is **not marked accepted** until items 2–8 are executed and verified locally.
 
 ## 6. Implementation sequence
 
 1. Inspect repository structure and preserve existing files.
-2. Select and pin compatible Rust/Bevy versions.
+2. Select and pin compatible Rust/Bevy versions (`1.97.1` / `=0.20.1`).
 3. Create the smallest valid Cargo workspace and app entry point.
 4. Add the 3D scene, camera, ground, and lighting.
 5. Implement click detection and ray-to-ground intersection.

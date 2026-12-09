@@ -15,6 +15,5 @@ export const REPO_CATEGORIES: Array<{ id: RepoCategory | 'all'; label: string }>
   { id: 'arpg_content_check', label: 'arpg_content_check' },
   { id: 'assets', label: 'Assets & RON' },
   { id: 'fixtures', label: 'Test Fixtures' },
-  { id: 'docs', label: 'Docs & ADRs' },
-  { id: 'root', label: 'Root & CI' },
+  { id: 'root', label: 'Workspace Root' },
 ];
