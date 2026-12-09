@@ -62,10 +62,11 @@ fn spawn_player(
     let spawn = nav_world.spawn_position();
     let planar_spawn = PlanarPoint::new(spawn.x, spawn.z);
     if !nav_world.grid().is_world_point_clear(planar_spawn) {
-        warn!(
-            "Configured player spawn ({:.2}, {:.2}) is not clear on nav grid",
+        error!(
+            "Refusing to spawn Player at invalid or blocked navigation position ({:.2}, {:.2})",
             spawn.x, spawn.z
         );
+        return;
     }
 
     let player_entity = commands
