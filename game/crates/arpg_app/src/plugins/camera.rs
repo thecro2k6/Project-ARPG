@@ -78,11 +78,7 @@ pub fn compute_camera_transform(target: Vec3, config: &CameraConfig) -> Transfor
     } else {
         Vec3::ZERO
     };
-    let distance = if config.distance.is_finite() {
-        config.distance.clamp(4.0, 60.0)
-    } else {
-        18.0
-    };
+    let distance = safe_camera_distance(config.distance);
     let pitch = if config.pitch_degrees.is_finite() {
         config.pitch_degrees.clamp(15.0, 85.0).to_radians()
     } else {
