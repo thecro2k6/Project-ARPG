@@ -41,6 +41,9 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 - Detects left mouse clicks in the game viewport.
 - Casts a camera ray into the scene/world (`Camera::viewport_to_world` ordered `.after(TransformSystems::Propagate)`).
 - Intersects the ray with the ground plane using `ray_ground_intersection` with explicit finite, normal, parallel-ray (`|dot| < 1e-4`), and behind-origin (`t < 0`) guards.
+- Rejects intersections outside the finite 64m x 64m ground mesh by transforming the hit point into ground-local space and checking X/Z bounds (`[-32m, +32m]`).
+- Camera perspective FOV and orthographic distance configuration must use finite fallbacks and bounded values before constructing projection components.
+- Content validation must fail when the required `zones/` directory is missing or contains no `.ron` files; an empty scan must never be reported as successful validation.
 - Makes the resulting world-space position observable for debugging (`info!` log + `GroundSelection` resource + `GroundClickMessage`).
 - Displays a simple marker at the selected ground position (`ClickMarker` sphere + amber `Gizmos::circle`).
 
@@ -72,7 +75,7 @@ Phase 0 is accepted only when all of the following are true:
 3. Running the application opens a 3D window with a ground plane, lighting, and fixed-angle camera. *(NOT VERIFIED)*
 4. Clicking a visible point on the ground computes a valid world-space position. *(NOT VERIFIED natively; covered by pure unit tests)*
 5. A marker appears at that position and updates on subsequent valid clicks. *(NOT VERIFIED)*
-6. Invalid ray/plane intersections do not produce NaN/infinite transforms or move the marker unpredictably. *(Guarded in `ray_ground_intersection` and covered by unit tests; compile/test run pending)*
+6. Invalid ray/plane intersections and clicks outside the finite ground bounds do not produce NaN/infinite transforms or move the marker unpredictably. *(Source guards and unit tests added; compile/test run pending)*
 7. The game crates have focused tests for any extracted ray/plane intersection math or other pure logic. *(Implemented; execution pending)*
 8. The following commands pass from `/game`:
 
