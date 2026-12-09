@@ -10,6 +10,8 @@
 - Toolchain and engine pins recorded: `rust-toolchain.toml` pins `1.97.1` (Bevy `0.20.1` documented MSRV, Rust edition `2024`), and `game/Cargo.toml` pins `bevy = "=0.20.1"`, `ron = "0.12"`, `serde = "1.0"`.
 - Bevy `0.20.1` APIs used (`WindowResolution::new(u32, u32)`, `GlobalAmbientLight`, `DirectionalLight::shadow_maps_enabled`, `MessageWriter`/`add_message`, `Camera::viewport_to_world`, `ScalingMode::FixedVertical`, `TransformSystems::Propagate`, `StatesPlugin`, `Single::into_inner`) were cross-checked against `docs.rs/bevy/0.20.1`.
 - Google AI Studio workbench export targets `project-arpg/game/`, excludes docs and CI files, and root `.gitignore` ignores `/game/target/`.
+- Phase 0 source hardening committed: ground clicks are constrained to the finite 64m x 64m ground mesh in local space; camera projection FOV/distance values have finite fallbacks and bounds; content loading rejects a missing `zones/` directory or a directory with no RON files; unreachable namespace validation was removed because `ZoneId` already enforces the namespace.
+- Added focused unit tests for ground bounds and camera projection sanitization, plus loader tests for missing content roots/directories. These tests are source-level additions only; they have **not** been executed.
 
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
@@ -23,7 +25,7 @@
 
 ## Current next milestone
 
-Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed before marking [Phase 0](phase-0/PHASE_0_SPEC.md) **Accepted**.
+Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed. Review and format the latest source hardening changes before marking [Phase 0](phase-0/PHASE_0_SPEC.md) **Accepted**.
 
 ## Status update rule
 
