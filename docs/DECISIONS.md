@@ -23,6 +23,7 @@ This is the authoritative record of decisions that materially constrain product 
 | ADR-008 | The Bevy runtime is authoritative; Three.js is a workbench/prototyping tool only. | Prevents two competing implementations of gameplay. |
 | ADR-009 | Keep core domain rules independent of Bevy where practical. | Enables fast deterministic tests and limits engine coupling. |
 | ADR-010 | Use explicit versioned save DTOs, not direct ECS-world serialization. | Makes persistence intentional and migration-capable. |
+| ADR-012 | Original Project ARPG material is governed by the custom Project ARPG Non-Commercial Attribution and Modification Notice Licence. Private/personal and other strictly non-commercial use, including compliant non-commercial forks, is permitted. Public forks/implementations must credit and link the original repository and explicitly disclose modifications. Commercial use requires prior express written permission; any fee and terms are separately negotiated. Third-party materials retain their own licences. | Protects commercial rights while allowing non-commercial study, personal use, and attributed community modifications. The licence is source-available and is not an OSI-approved open-source licence. Earlier versions of the Rust workspace carried an MIT/Apache-2.0 dual-licence notice; rights already granted under those earlier terms are not retroactively revoked. |
 
 ## Provisional decisions
 
