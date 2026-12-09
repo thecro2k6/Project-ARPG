@@ -1,6 +1,9 @@
-Dual-licensed under either of:
+The Project ARPG game workspace is governed by the repository-wide
+licence in [../LICENSE](../LICENSE).
 
-- Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-- MIT license (http://opensource.org/licenses/MIT)
+The repository-wide licence applies only to original Project ARPG material.
+Third-party dependencies, assets, and other separately licensed materials remain
+subject to their own licence terms.
 
-at your option.
+Do not treat this project as MIT- or Apache-licensed. Commercial use requires
+prior, express written permission from the copyright holder.
