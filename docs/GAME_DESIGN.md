@@ -31,9 +31,21 @@ The player controls one character in a single-player dark-fantasy world. The cor
 
 ## 4. Combat and progression direction
 
-The intended genre direction includes action combat, character builds, skills, equipment, loot, and progression. Exact rules—including attributes, resource model, damage types, defenses, skill targeting, cooldowns, support interactions, affix pools, rarity tiers, passive progression, and death penalties—are not yet locked.
+The combat direction is **Path of Exile 2-inspired action combat**, interpreted as Project ARPG's own design rather than a literal recreation. The intended combat feel is active, positional, skill-led, readable, and responsive. Combat must reward movement, timing, threat recognition, and deliberate ability use rather than reducing encounters to selecting an enemy and waiting for an automatic attack loop.
 
-Do not infer exact mechanics from Path of Exile or another reference game. Any adopted mechanic must be described in this project's own terms, evaluated for scope, and recorded in the decision log when it materially constrains architecture or gameplay.
+Approved high-level principles:
+- **Player-issued actions:** selecting or hovering an enemy is not itself permission to attack. Attacks and skills require an explicit player action/skill command.
+- **Position and aim matter:** attacks resolve against authored spatial areas, directions, projectiles, or explicitly selected targets according to each skill. Target-lock may exist as an optional convenience for suitable abilities, but must not be the universal combat model.
+- **Movement and combat coexist:** the player must be able to reposition during combat. Whether a specific skill permits movement, roots the player, moves the player, or commits them to an animation is defined by that skill.
+- **Committed actions with clear feedback:** wind-up, active, recovery, interruption, and cancellation rules must be explicit per action. Do not make every attack instantly cancellable, nor impose one global lock on all skills.
+- **Active defence:** a responsive dodge/evade action is a core combat expectation. Its movement, collision, recovery, and any damage-avoidance rules must be explicitly modeled and tested; do not assume invulnerability frames.
+- **Readable threats:** enemy attacks should communicate intent through timing, facing, telegraphs, and impact feedback. Avoid unavoidable damage caused by unclear or off-screen attack presentation.
+- **Skill-led combat identity:** the skill system must support differentiated attack patterns and behaviours, not merely different damage values on the same auto-attack loop.
+- **Combat stats remain composable:** action speed, movement speed, cooldowns, resource costs, damage, and defensive effects must remain distinct concepts with explicit interactions.
+
+The current control baseline remains click-to-move. Combat actions must use separate, unambiguous input intents; this decision does not silently introduce WASD movement or controller bindings. Input remapping and alternate movement schemes remain future design decisions.
+
+The exact resource model, skill catalogue, weapon combos, targeting rules per skill, dodge implementation, animation timings, damage/defence model, status effects, and support/modifier interactions remain to be specified in the relevant phases. Reference mechanics must be expressed in Project ARPG terms and independently balanced. Do not copy proprietary values, assets, names, or implementation details.
 
 ## 5. Visual and audio direction
 
