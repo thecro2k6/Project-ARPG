@@ -34,6 +34,8 @@ cargo run -p arpg_app
 # Validate RON zone content
 cargo run -p arpg_content_check -- assets/data
 
+# The validator requires assets/data/zones/ to exist and contain at least one .ron file.
+
 # Phase 0 verification commands
 cargo fmt --all --check
 cargo check --workspace
