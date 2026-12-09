@@ -1,6 +1,6 @@
 # Phase 2 Specification — Combat and Enemy Foundation
 
-**Status:** Implemented in `/game` source — awaiting Cargo & native PC validation (Phase 0 and Phase 1 validation also remain pending)  
+**Status:** Implemented as a combat foundation prototype — awaiting Cargo & native PC validation. The automatic repeat attack against a selected target is a temporary Phase 2 test harness, not the approved final combat interaction model. Phase 3 must replace/extend it with the explicit action-combat direction in ADR-P012. Phase 0 and Phase 1 validation also remain pending.  
 **Last updated:** 2026-12-09  
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 player, movement, navigation, and camera systems  
@@ -12,7 +12,7 @@
 
 Deliver the smallest complete real-time combat loop in which the player can select and engage enemies, both sides can deal damage, health reaches zero deterministically, and hit/death states are visually readable.
 
-This phase proves the combat architecture. It is not intended to establish the final damage model, skill system, enemy roster, or production presentation.
+This phase proves basic health, damage, enemy AI, approach, attack timing, and feedback plumbing. It is a technical foundation prototype, not the final combat design. In particular, the selected-target automatic repeat melee loop is only a temporary test harness. Do not extend it into the skill system or treat it as the intended player combat experience. ADR-P012 defines the approved combat direction.
 
 ## 2. Scope
 
@@ -48,7 +48,7 @@ Do not implement future-phase systems as speculative prerequisites.
 ### 3.1 Input and target selection
 
 - Preserve the existing left-mouse ground movement behavior, including press/hold retarget and release persistence.
-- A left-click that hits a targetable enemy selects that enemy and issues the basic-attack intent. It must not also emit a ground movement command.
+- **Phase 2 prototype behaviour only:** a left-click that hits a targetable enemy selects that enemy and drives the temporary basic-attack test loop. It must not also emit a ground movement command. This is not the final input contract.
 - A left-click on valid ground clears the current combat target and retains Phase 1 movement semantics.
 - Invalid/out-of-bounds ground input must not corrupt the current valid movement destination.
 - Use the same camera transform/projection that corresponds to the rendered frame. Keep ray construction coherent with the existing ordered input pipeline.
@@ -60,7 +60,7 @@ Do not implement future-phase systems as speculative prerequisites.
 
 ### 3.2 Player basic melee attack
 
-- One basic melee attack is automatically repeated against the selected target when the player is within attack range and the attack cooldown is ready.
+- **Temporary Phase 2 test harness:** one basic melee attack is automatically repeated against the selected target when the player is within attack range and the attack cooldown is ready. This proves attack timing/damage plumbing only. It is explicitly superseded as the final player-facing combat model by ADR-P012; do not reuse automatic target-following attacks as the default Phase 3 skill execution pattern.
 - If the selected target is outside attack range, the player approaches a valid point within range using the existing navigation grid and movement-domain rules. Do not move directly through obstacles.
 - If the target moves, update the approach destination only when the target's navigation cell changes or its position exceeds a configurable retarget threshold. Do not run A* every frame.
 - When an attack begins, resolve a single discrete damage event after a short configurable wind-up. Revalidate target existence, alive state, and range at resolution time; a target that moved out of range or died during wind-up receives no hit.
@@ -215,7 +215,7 @@ On a Rust-enabled PC:
 
 1. Launch the Bevy app and confirm the Phase 1 courtyard/player/camera still work.
 2. Confirm two enemies spawn without overlapping the player, obstacles, or each other.
-3. Left-click an enemy: it becomes selected, the player approaches if necessary, then attacks repeatedly.
+3. **Phase 2 prototype check only:** left-click an enemy; it becomes selected, the player approaches if necessary, then the temporary basic attack repeats. This verifies the foundation prototype, not the intended final combat feel.
 4. Left-click empty ground: target/attack intent clears and the player moves using Phase 1 behavior.
 5. Observe enemy health reduction, hit feedback, and enemy death/removal.
 6. Allow an enemy to approach and attack the player; observe player health reduction.
@@ -268,3 +268,21 @@ Phase 0 and Phase 1 validation debt remains separate. Do not mark either earlier
 8. **Completed in source:** Registered `CombatPlugin` and `EnemyPlugin` in `app.rs` and added 8 headless Bevy integration tests covering every state transition, range/wind-up cancellation, enemy aggro/kill/player-death, stale despawns, and input separation (source-level, unexecuted).
 9. **Completed:** Updated `docs/PROJECT_STATUS.md`, `docs/AUDIT_FINDINGS.md`, `docs/DECISIONS.md`, `docs/phase-2/PHASE_2_SPEC.md`, and `game/README.md`.
 10. **Pending (requires Rust-enabled host):** Generate `game/Cargo.lock`, execute `cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`, and perform the native `cargo run -p arpg_app` manual smoke test.
+
+
+## 11. Combat-direction clarification (ADR-P012)
+
+The approved project direction is now **Path of Exile 2-inspired action combat**, not a universal enemy-target-lock/auto-attack loop. The Phase 2 implementation remains useful as a technical test harness for health, damage, timers, enemy AI, approach navigation, and feedback, but it must not be treated as the final player combat interaction.
+
+Phase 3 must design and implement a coherent first action-combat slice with these requirements:
+
+1. **Explicit action intent:** enemy selection is informational/targeting state only. An attack occurs only after the player issues the relevant attack or skill input.
+2. **Spatial targeting:** support ground/directional/area targeting where appropriate. A single selected entity must not replace skill-specific aim and hit validation. Keep target-lock optional and skill-specific.
+3. **Movement coexistence:** the player can reposition while fighting. Each action defines whether it is mobile, movement-producing, stationary/committed, or interruptible. Ground movement must not silently become an attack command.
+4. **Action lifecycle:** model at least wind-up, active/resolution, and recovery, with explicit interruption/cancel rules. Prevent duplicate resolution and validate hit geometry at the correct action phase.
+5. **Active evade:** add a responsive dodge/evade action with explicit displacement, collision, recovery, and damage interaction. Do not grant invulnerability frames by assumption; define and test the exact rule.
+6. **Enemy threat readability:** enemy attacks have telegraph/commit/resolve/recovery phases or an equivalent explicit lifecycle. Player damage must be attributable to a readable threat, not an invisible timer.
+7. **Skill identity:** at least the initial Phase 3 abilities must differ in spatial pattern or behaviour, not only damage/cooldown numbers.
+8. **Animation-ready architecture:** gameplay action state must expose stable cues for animation/VFX/audio without making the domain depend on Bevy animation or rendering.
+
+Do not prematurely add a complete support-gem system, passive tree, full damage/defence matrix, broad skill catalogue, controller bindings, or WASD movement in this correction. Those remain scoped decisions for their relevant phases.
