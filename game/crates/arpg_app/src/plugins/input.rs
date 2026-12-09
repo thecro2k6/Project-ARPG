@@ -1,10 +1,16 @@
-//! Mouse cursor ground-plane raycasting, move-only button handling, and destination marker sync.
+//! Mouse cursor raycasting for enemy targeting and ground movement, plus click marker sync.
 
+use arpg_domain::combat::ray_sphere_intersection;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
+use crate::plugins::combat::{
+    CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy,
+};
+use crate::plugins::player::Player;
 use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
 use crate::states::AppState;
 
@@ -39,7 +45,26 @@ pub struct GroundSelection {
 #[derive(Component, Debug)]
 pub struct ClickMarker;
 
-/// Registers cursor raycasting, move-only ground input, and destination marker visuals.
+/// Tracks whether the active left mouse button press captured an enemy click or ground movement.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum LmbCaptureMode {
+    /// Left mouse button is idle or did not hit a valid target/ground on press.
+    #[default]
+    Idle,
+    /// Left mouse press selected an enemy; holding must not emit ground movement commands.
+    EnemyClick,
+    /// Left mouse press started ground movement; holding continuously samples ground coordinates.
+    GroundMove,
+}
+
+/// Resource tracking current left-mouse capture mode across press/hold/release frames.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PointerActionState {
+    /// Active LMB interaction mode.
+    pub mode: LmbCaptureMode,
+}
+
+/// Registers cursor raycasting, enemy/ground picking, and destination marker visuals.
 #[derive(Debug, Clone, Copy)]
 pub struct InputPlugin {
     /// Enables debug circle gizmo rendering (disable in headless tests without `GizmoPlugin`).
@@ -69,6 +94,7 @@ impl Plugin for InputPlugin {
         app.add_message::<GroundClickMessage>()
             .add_message::<GroundMoveRequest>()
             .init_resource::<GroundSelection>()
+            .init_resource::<PointerActionState>()
             .add_systems(OnEnter(AppState::InWorld), spawn_click_marker)
             .add_systems(Update, handle_ground_click.in_set(GameplaySet::Input))
             .add_systems(Update, update_click_marker.in_set(GameplaySet::VisualSync));
@@ -141,6 +167,77 @@ pub fn ray_ground_intersection(
     Some(point)
 }
 
+/// Chooses the nearest living enemy spherical hit proxy intersected by `ray`.
+///
+/// Uses a small distance tolerance with deterministic `Entity::to_bits()` tie-breaking
+/// when two proxies intersect at nearly identical depths.
+#[must_use]
+pub fn pick_nearest_enemy_hit<I>(ray: Ray3d, candidates: I) -> Option<Entity>
+where
+    I: IntoIterator<Item = (Entity, Vec3, f32)>,
+{
+    if !ray.origin.is_finite() || !ray.direction.is_finite() {
+        return None;
+    }
+
+    let ray_origin = [ray.origin.x, ray.origin.y, ray.origin.z];
+    let ray_dir = [ray.direction.x, ray.direction.y, ray.direction.z];
+    let mut best: Option<(Entity, f32)> = None;
+
+    for (entity, center, radius) in candidates {
+        let Some(t) = ray_sphere_intersection(
+            ray_origin,
+            ray_dir,
+            [center.x, center.y, center.z],
+            radius,
+        ) else {
+            continue;
+        };
+
+        match best {
+            None => best = Some((entity, t)),
+            Some((best_entity, best_t)) => {
+                if t + 1e-4 < best_t
+                    || ((t - best_t).abs() <= 1e-4 && entity.to_bits() < best_entity.to_bits())
+                {
+                    best = Some((entity, t));
+                }
+            }
+        }
+    }
+
+    best.map(|(entity, _)| entity)
+}
+
+#[derive(SystemParam)]
+struct InputPickQueries<'w, 's> {
+    window_query: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+    camera_query: Query<
+        'w,
+        's,
+        (&'static Camera, &'static GlobalTransform),
+        (With<MainCamera>, Without<GroundPlane>, Without<Enemy>),
+    >,
+    ground_query: Query<
+        'w,
+        's,
+        &'static GlobalTransform,
+        (With<GroundPlane>, Without<MainCamera>, Without<Enemy>),
+    >,
+    player_query: Query<'w, 's, &'static CombatantHealth, (With<Player>, Without<Enemy>)>,
+    enemy_query: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static GlobalTransform,
+            &'static TargetableProxy,
+            &'static CombatantHealth,
+        ),
+        (With<Enemy>, Without<CombatantDead>, Without<Player>),
+    >,
+}
+
 fn spawn_click_marker(
     mut commands: Commands,
     meshes: Option<ResMut<Assets<Mesh>>>,
@@ -171,25 +268,97 @@ fn spawn_click_marker(
     }
 }
 
+/// Resolution produced when evaluating a cursor ray against enemy hit proxies and the ground plane.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PointerRayOutcome {
+    /// No command should be emitted (held after enemy click or invalid/off-bounds ray).
+    Ignored,
+    /// A living enemy proxy was selected on initial press.
+    SelectedEnemy(Entity),
+    /// A valid ground coordinate was hit on press or held drag.
+    MoveGround {
+        /// World-space intersection point on the ground plane.
+        world_position: Vec3,
+        /// `false` on initial press, `true` while button remains held.
+        is_held: bool,
+    },
+}
+
+/// Evaluates an unprojected world ray against living enemy proxies first (on initial press)
+/// and falls back to bounded ground intersection, maintaining [`PointerActionState`].
+pub fn evaluate_pointer_ray<I>(
+    ray: Ray3d,
+    is_held: bool,
+    pointer_state: &mut PointerActionState,
+    ground_transform: &GlobalTransform,
+    enemy_candidates: I,
+) -> PointerRayOutcome
+where
+    I: IntoIterator<Item = (Entity, Vec3, f32)>,
+{
+    if is_held && pointer_state.mode == LmbCaptureMode::EnemyClick {
+        return PointerRayOutcome::Ignored;
+    }
+
+    if !is_held && let Some(enemy) = pick_nearest_enemy_hit(ray, enemy_candidates) {
+        pointer_state.mode = LmbCaptureMode::EnemyClick;
+        return PointerRayOutcome::SelectedEnemy(enemy);
+    }
+
+    let ground_origin = ground_transform.translation();
+    let ground_normal = ground_transform.up().as_vec3();
+
+    if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
+        let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
+        if !is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT) {
+            debug!("Ignored ground cursor sample outside the finite ground plane");
+            return PointerRayOutcome::Ignored;
+        }
+
+        if !is_held {
+            pointer_state.mode = LmbCaptureMode::GroundMove;
+        }
+        return PointerRayOutcome::MoveGround {
+            world_position: world_pos,
+            is_held,
+        };
+    }
+
+    debug!("Ignored invalid or off-plane ground click ray");
+    PointerRayOutcome::Ignored
+}
+
 fn handle_ground_click(
     buttons: Res<ButtonInput<MouseButton>>,
-    window_query: Query<&Window, With<PrimaryWindow>>,
-    camera_query: Query<(&Camera, &GlobalTransform), (With<MainCamera>, Without<GroundPlane>)>,
-    ground_query: Query<&GlobalTransform, (With<GroundPlane>, Without<MainCamera>)>,
+    mut pointer_state: ResMut<PointerActionState>,
+    queries: InputPickQueries,
+    mut enemy_requests: MessageWriter<EnemySelectRequest>,
     mut move_requests: MessageWriter<GroundMoveRequest>,
     mut click_messages: MessageWriter<GroundClickMessage>,
 ) {
+    if let Ok(player_health) = queries.player_query.single()
+        && player_health.health.is_dead()
+    {
+        pointer_state.mode = LmbCaptureMode::Idle;
+        return;
+    }
+
     let Some(is_held) = classify_move_button(&buttons) else {
+        pointer_state.mode = LmbCaptureMode::Idle;
         return;
     };
 
-    let Ok(window) = window_query.single() else {
+    if is_held && pointer_state.mode == LmbCaptureMode::EnemyClick {
+        return;
+    }
+
+    let Ok(window) = queries.window_query.single() else {
         return;
     };
-    let Ok((camera, camera_transform)) = camera_query.single() else {
+    let Ok((camera, camera_transform)) = queries.camera_query.single() else {
         return;
     };
-    let Ok(ground_transform) = ground_query.single() else {
+    let Ok(ground_transform) = queries.ground_query.single() else {
         return;
     };
 
@@ -201,31 +370,41 @@ fn handle_ground_click(
         return;
     };
 
-    let ground_origin = ground_transform.translation();
-    let ground_normal = ground_transform.up().as_vec3();
+    let candidates = queries
+        .enemy_query
+        .iter()
+        .filter(|(_, _, _, health)| health.health.is_alive())
+        .map(|(entity, global_tf, proxy, _)| {
+            (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+        });
 
-    if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
-        let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
-        if !is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT) {
-            debug!("Ignored ground cursor sample outside the finite ground plane");
-            return;
+    match evaluate_pointer_ray(
+        ray,
+        is_held,
+        &mut pointer_state,
+        ground_transform,
+        candidates,
+    ) {
+        PointerRayOutcome::SelectedEnemy(enemy) => {
+            enemy_requests.write(EnemySelectRequest { enemy });
         }
-
-        if !is_held {
-            info!(
-                "Ground clicked at ({:.2}, {:.2}, {:.2})",
-                world_pos.x, world_pos.y, world_pos.z
-            );
-            click_messages.write(GroundClickMessage {
-                world_position: world_pos,
+        PointerRayOutcome::MoveGround {
+            world_position,
+            is_held,
+        } => {
+            if !is_held {
+                info!(
+                    "Ground clicked at ({:.2}, {:.2}, {:.2})",
+                    world_position.x, world_position.y, world_position.z
+                );
+                click_messages.write(GroundClickMessage { world_position });
+            }
+            move_requests.write(GroundMoveRequest {
+                world_position,
+                is_held,
             });
         }
-        move_requests.write(GroundMoveRequest {
-            world_position: world_pos,
-            is_held,
-        });
-    } else {
-        debug!("Ignored invalid or off-plane ground click ray");
+        PointerRayOutcome::Ignored => {}
     }
 }
 
@@ -334,5 +513,32 @@ mod tests {
         let valid_ray = Ray3d::new(Vec3::new(0.0, 5.0, 0.0), Dir3::NEG_Y);
         assert!(ray_ground_intersection(valid_ray, Vec3::ZERO, Vec3::ZERO).is_none());
         assert!(ray_ground_intersection(valid_ray, Vec3::INFINITY, Vec3::Y).is_none());
+    }
+
+    #[test]
+    fn pick_nearest_enemy_hit_chooses_closest_and_breaks_ties_deterministically() {
+        let e_far = Entity::from_bits(10);
+        let e_near = Entity::from_bits(20);
+        let e_tie_low = Entity::from_bits(3);
+        let e_tie_high = Entity::from_bits(99);
+        let ray = Ray3d::new(Vec3::new(0.0, 10.0, 0.0), Dir3::NEG_Y);
+
+        let picked = pick_nearest_enemy_hit(
+            ray,
+            [
+                (e_far, Vec3::new(0.0, 1.0, 0.0), 0.7),
+                (e_near, Vec3::new(0.0, 4.0, 0.0), 0.7),
+            ],
+        );
+        assert_eq!(picked, Some(e_near));
+
+        let tied = pick_nearest_enemy_hit(
+            ray,
+            [
+                (e_tie_high, Vec3::new(0.0, 2.0, 0.0), 0.7),
+                (e_tie_low, Vec3::new(0.0, 2.0, 0.0), 0.7),
+            ],
+        );
+        assert_eq!(tied, Some(e_tie_low));
     }
 }

@@ -1,11 +1,11 @@
-# Engineering Audit Findings — Phase 0 / Phase 1
+# Engineering Audit Findings — Phase 0 / Phase 1 / Phase 2
 
 **Audit date:** 2026-12-09  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
-**Inspected HEAD:** `92fb753c637e59f92aa4be0778c557c7072eebb3`  
-**Audit state:** Static source/documentation audit completed; Rust toolchain and native runtime validation not available during this audit.  
-**Phase state:** Phase 1 is **In progress**, not Accepted. Phase 0 acceptance validation also remains outstanding.
+**Inspected HEAD:** `92fb753c637e59f92aa4be0778c557c7072eebb3` (plus subsequent Phase 2 implementation in working tree)  
+**Audit state:** Static source/documentation audit and Phase 2 source implementation completed; Rust toolchain and native runtime validation not available.  
+**Phase state:** Phase 0, Phase 1, and Phase 2 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -115,23 +115,38 @@ The current PoE1-inspired movement values are project hypotheses, not extracted 
 
 Native testing must assess immediate retargeting, stop distance, reversal behavior, cornering, cursor tracking, and perceived responsiveness. Do not lock these values merely because they are currently implemented.
 
+### R-006 — Phase 2 combat and enemy timing/damage tuning remains provisional
+
+- Health (`100` player / `50` enemy), flat damage (`12` / `5`), melee ranges (`2.0 m` / `1.7 m`), wind-up/cooldown timings, `ENEMY_DEFAULT_MOVE_SPEED = 2.8 m/s`, and `MAX_ACTION_SPEED_MULTIPLIER = 10.0` are initial test values awaiting native play-feel verification.
+
+### R-007 — Target picking uses fixed spherical upper-body proxies
+
+- Enemy selection raycasts against `TargetableProxy` spheres (`radius = 0.72 m` at `local_offset = (0, 0.90, 0)`) rather than full skeletal/mesh ray picking. Verify proxy ergonomics and overlapping-enemy cursor selection from the fixed `48°` camera during native testing.
+
+### R-008 — No dynamic actor-vs-actor separation force
+
+- `NavGrid2d` checks static obstacles only; players and the two melee enemies do not push each other apart dynamically when standing within overlapping melee ranges, and an enemy's melee approach does not prevent two enemies from standing at the same coordinate. Deferred until dynamic crowd/actor separation is explicitly required.
+
 ## 4. Current source architecture and implementation inventory
 
 The following is a static source inventory, not a claim that the application has compiled or run:
 
 - `game/crates/arpg_domain/src/navigation.rs`: Bevy-independent 2D grid navigation, obstacle footprints/inflation, connected-component reachability, deterministic integer-cost A*, supercover line-of-sight and path string-pulling, bounded destination resolution.
 - `game/crates/arpg_domain/src/movement.rs`: Bevy-independent movement configuration/modifiers/state, scalar forward speed, direction-change projection, held-cursor retarget behavior, distance-budget waypoint traversal, braking and arrival handling.
-- `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: Input → Navigation → Movement → CameraFollow → VisualSync.
+- `game/crates/arpg_domain/src/combat.rs`: Bevy-independent validated `Health`, flat `DamageResult`, `AttackProfile`, single-strike `AttackState` timing, `EnemyAiState`, `EnemyBehaviorConfig`, approach retarget helpers, and `ray_sphere_intersection`.
+- `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: `Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`.
 - `game/crates/arpg_app/src/plugins/world.rs`: 64 m × 64 m test courtyard, obstacle footprints, walkable player spawn, and headless construction support.
-- `game/crates/arpg_app/src/plugins/player.rs`: player entity, movement configuration/state integration, and spawn validation.
-- `game/crates/arpg_app/src/plugins/input.rs`: move-only left-button press/hold/release ground targeting and click marker behavior.
+- `game/crates/arpg_app/src/plugins/combat.rs`: combatant health/attack/dead markers, target selection resource, combat messages, event-driven flash/cue/death timers, world-space health bars, and selection ring visuals.
+- `game/crates/arpg_app/src/plugins/player.rs`: player entity, health, target-aware navigation approach, melee attack resolution, and spawn validation.
+- `game/crates/arpg_app/src/plugins/enemy.rs`: two validated courtyard melee enemies, AI state machine (`Idle -> Chasing -> Attacking -> Dead`), navigation chase, and melee retaliation.
+- `game/crates/arpg_app/src/plugins/input.rs`: enemy proxy ray picking (`LmbCaptureMode`), move-only left-button press/hold/release ground targeting, and click marker behavior.
 - `game/crates/arpg_app/src/plugins/camera.rs`: fixed-angle camera follow, edge clamping, projection synchronization and ordering.
-- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and integration tests.
+- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and Phase 1 + Phase 2 integration tests.
 - Root React/Three.js files: workbench/prototype only; not the authoritative implementation of runtime navigation or gameplay.
 
 ## 5. Validation debt — mandatory evidence still outstanding
 
-At the time of this audit, no Rust toolchain was available in the working container. The following were **NOT RUN** or **NOT VERIFIED**; none may be reported as passing until executed:
+At the time of this update, no Rust toolchain was available in the working container. The following were **NOT RUN** or **NOT VERIFIED**; none may be reported as passing until executed:
 
 | Check | Status |
 |---|---|
@@ -144,8 +159,7 @@ At the time of this audit, no Rust toolchain was available in the working contai
 | Native launch: `cargo run -p arpg_app` | NOT VERIFIED |
 | Phase 0 manual smoke test | NOT VERIFIED |
 | Phase 1 manual movement/camera smoke test | NOT VERIFIED |
-
-The root workbench previously recorded `npm run lint` and `npm run build` as passing, but those commands were not independently rerun as part of this static audit.
+| Phase 2 manual combat smoke test | NOT VERIFIED |
 
 ### Required PC validation sequence
 
@@ -161,7 +175,7 @@ cargo run -p arpg_content_check -- assets/data
 cargo run -p arpg_app
 ```
 
-Then perform the Phase 0 and Phase 1 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
+Then perform the Phase 0, Phase 1, and Phase 2 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
 
 ## 6. Acceptance and workflow guardrails
 
@@ -176,12 +190,11 @@ Then perform the Phase 0 and Phase 1 manual checks in their respective specifica
 9. Google AI Studio implementation prompts must describe code and validation requirements only; the user handles repository synchronization manually.
 10. Every future implementation/audit should update this ledger and `docs/PROJECT_STATUS.md` when findings, risks, or validation states change.
 
-## 7. Phase 2 planning handoff
+## 7. Phase 2 planning handoff and status
 
-- A detailed Phase 2 implementation specification was added at `docs/phase-2/PHASE_2_SPEC.md` after inspecting the then-current `main` at `af24af2e0e50ffee50ab64885f05030683a2b414`.
-- The specification is a bounded implementation plan, not evidence that Phase 2 code exists or has been validated.
-- Phase 0/1 validation debt remains open and is carried into Phase 2; do not claim earlier phase acceptance without evidence.
-- The detailed-planning policy now applies to Phase 3 onward: define later phases just before implementation, using the actual preceding codebase.
+- Phase 2 specification (`docs/phase-2/PHASE_2_SPEC.md`) now has corresponding source and unit/headless integration test implementations under `/game`.
+- That implementation has **not** yet compiled or run via `cargo` (`NO_RUST_TOOLCHAIN` in container); Phase 0, Phase 1, and Phase 2 validation debt remains open until executed on a Rust-enabled PC.
+- The detailed-planning policy applies to Phase 3 onward: define later phases just before implementation, using the actual preceding codebase.
 
 ## 8. Licensing migration finding
 

@@ -18,6 +18,7 @@ impl Plugin for CorePlugin {
                     GameplaySet::Input,
                     GameplaySet::Navigation,
                     GameplaySet::Movement,
+                    GameplaySet::Combat,
                     GameplaySet::CameraFollow,
                     GameplaySet::VisualSync,
                 )
@@ -30,5 +31,5 @@ impl Plugin for CorePlugin {
 }
 
 fn log_in_world_ready() {
-    info!("Project ARPG Phase 1 scene ready (press or hold LMB on ground to move)");
+    info!("Project ARPG Phase 2 scene ready (click/hold ground to move, click enemy to attack)");
 }

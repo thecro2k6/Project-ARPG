@@ -1,10 +1,10 @@
 # Phase 2 Specification — Combat and Enemy Foundation
 
-**Status:** Detailed implementation plan approved for Phase 2 execution; not yet implemented  
+**Status:** Implemented in `/game` source — awaiting Cargo & native PC validation (Phase 0 and Phase 1 validation also remain pending)  
 **Last updated:** 2026-12-09  
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 player, movement, navigation, and camera systems  
-**Validation note:** Phase 0 and Phase 1 Cargo/native validation remains outstanding. That debt must remain visible, but does not block Phase 2 source implementation. Do not mark earlier phases Accepted without their own evidence.
+**Validation note:** Phase 0 and Phase 1 Cargo/native validation remains outstanding. That debt must remain visible, and Phase 2 adds its own automated/manual validation debt until run on a Rust-enabled host. Do not mark Phase 0, Phase 1, or Phase 2 Accepted without executed evidence.
 
 ---
 
@@ -258,13 +258,13 @@ Phase 0 and Phase 1 validation debt remains separate. Do not mark either earlier
 
 ## 10. Implementation sequence
 
-1. Inspect current `/game` code and this specification; identify exact integration points before editing.
-2. Implement and test pure combat-domain invariants.
-3. Add ECS combatant/health/target/attack runtime components and validated enemy spawning.
-4. Add enemy hit-proxy selection without breaking ground click movement.
-5. Add target-aware player approach and basic attack cadence.
-6. Add enemy aggro, navigation, chase, and melee attack behavior.
-7. Add one-shot damage/death transitions and lightweight visual feedback.
-8. Add headless integration coverage for all state transitions and input separation.
-9. Update project status, audit ledger, and decision log if required.
-10. Report exact files, behavior, commands actually run, NOT RUN checks, and remaining risks.
+1. **Completed:** Inspected current `/game` code and this specification before editing.
+2. **Completed in source:** Implemented pure combat-domain invariants in `arpg_domain::combat` (`Health`, `DamageResult`, `AttackProfile`, `AttackState`, `EnemyAiState`, `EnemyBehaviorConfig`, `ray_sphere_intersection`, `needs_approach_retarget`) with 10 pure-domain unit tests (source-level, unexecuted).
+3. **Completed in source:** Added ECS combatant health, attack runtime, targetable spherical proxies, and event-driven visual feedback components in `arpg_app::plugins::combat`.
+4. **Completed in source:** Added nearest-hit enemy ray picking (`pick_nearest_enemy_hit`, `evaluate_pointer_ray`) and `LmbCaptureMode` separation in `arpg_app::plugins::input` (plus 1 picking unit test, source-level, unexecuted).
+5. **Completed in source:** Integrated target-aware player approach and basic melee attack cadence in `arpg_app::plugins::player` with action-speed scaling (`0.0..=10.0`) that leaves flat damage unchanged.
+6. **Completed in source:** Added `arpg_app::plugins::enemy` spawning two walkable melee enemies (`(-4.0, -5.5)` and `(2.5, -6.0)`), `Idle -> Chasing -> Attacking -> Dead` transitions, navigation-grid chase replanning, and melee retaliation.
+7. **Completed in source:** Added one-shot damage/cue/death messages and lightweight Bevy placeholder health bars, hit flashes, strike cues, selection rings, and fallen/despawn death presentation under `GameplaySet::VisualSync`.
+8. **Completed in source:** Registered `CombatPlugin` and `EnemyPlugin` in `app.rs` and added 8 headless Bevy integration tests covering every state transition, range/wind-up cancellation, enemy aggro/kill/player-death, stale despawns, and input separation (source-level, unexecuted).
+9. **Completed:** Updated `docs/PROJECT_STATUS.md`, `docs/AUDIT_FINDINGS.md`, `docs/DECISIONS.md`, `docs/phase-2/PHASE_2_SPEC.md`, and `game/README.md`.
+10. **Pending (requires Rust-enabled host):** Generate `game/Cargo.lock`, execute `cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`, and perform the native `cargo run -p arpg_app` manual smoke test.

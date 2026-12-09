@@ -24,7 +24,7 @@ The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](gam
 
 ## Current project status
 
-The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phase 0 and Phase 1 Rust/Bevy source implementations are in place under `/game` (pure domain navigation and movement in `arpg_domain`, plus player, input, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 2 — Combat and Enemy Foundation**. Phase 0, Phase 1, and Phase 2 Rust/Bevy source implementations are in place under `/game` (pure domain navigation, movement, and combat in `arpg_domain`, plus player, melee enemies, input picking, combat loop, visual feedback, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -37,6 +37,7 @@ The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phas
 7. [AI Workflow](docs/AI_WORKFLOW.md) — reusable instructions for Google AI Studio and other coding assistants.
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
 9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — implementation-ready scope, technical design, sequence, and acceptance criteria.
+10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — combat loop, enemy AI, targeting, feedback, and acceptance criteria.
 
 ## Repository layout
 
@@ -64,7 +65,7 @@ The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phas
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Only Phase 0 and Phase 1 currently have detailed implementation specifications. Phases 2 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+Phase 0, Phase 1, and Phase 2 currently have detailed implementation specifications. Phases 3 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
 
 ## Source-of-truth rules
 

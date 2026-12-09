@@ -28,7 +28,7 @@ Ensure a Vulkan-capable GPU driver is active (`vulkaninfo --summary`).
 # Generate Cargo.lock on first checkout with a Rust toolchain
 cargo generate-lockfile
 
-# Launch the Bevy 3D window (Phase 1 courtyard + click-to-move)
+# Launch the Bevy 3D window (Phase 2 courtyard + movement + combat)
 cargo run -p arpg_app
 
 # Validate RON zone content
@@ -45,7 +45,7 @@ cargo clippy --workspace --all-targets
 
 ## Crate Layout
 
-- `crates/arpg_app` — Bevy executable client, 3D courtyard & static obstacle registration, placeholder player character, move-only LMB click/hold raycasting, and smoothed fixed-angle camera follow.
-- `crates/arpg_domain` — Pure Rust domain identifiers, 2D uniform-grid A* navigation, and planar click-to-move kinematics (no Bevy dependency).
+- `crates/arpg_app` — Bevy executable client, 3D courtyard & static obstacle registration, placeholder player and melee enemy combatants, enemy/ground ray picking, melee combat loop, visual feedback, and smoothed fixed-angle camera follow.
+- `crates/arpg_domain` — Pure Rust domain identifiers, 2D uniform-grid A* navigation, planar click-to-move kinematics, and combat health/attack/AI rules (no Bevy dependency).
 - `crates/arpg_content` — RON content schemas, filesystem loader, and validation rules.
 - `crates/arpg_content_check` — CLI validator for RON content directories.

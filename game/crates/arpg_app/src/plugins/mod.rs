@@ -3,13 +3,17 @@
 use bevy::prelude::*;
 
 pub mod camera;
+pub mod combat;
 pub mod core;
+pub mod enemy;
 pub mod input;
 pub mod player;
 pub mod world;
 
 pub use camera::CameraPlugin;
+pub use combat::CombatPlugin;
 pub use core::CorePlugin;
+pub use enemy::EnemyPlugin;
 pub use input::InputPlugin;
 pub use player::PlayerPlugin;
 pub use world::WorldPlugin;
@@ -18,18 +22,21 @@ pub use world::WorldPlugin;
 ///
 /// Running cursor raycasting inside [`GameplaySet::Input`] uses the camera
 /// `GlobalTransform` propagated from the previously rendered frame (matching the
-/// pixels visible on screen) and allows navigation, movement, camera follow, and
-/// debug markers to resolve within the same frame without one-frame latency.
+/// pixels visible on screen) and allows navigation, movement, combat resolution,
+/// camera follow, and visual markers to resolve within the same frame without
+/// one-frame latency.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameplaySet {
-    /// Read mouse buttons and raycast cursor positions onto the ground plane.
+    /// Read mouse buttons and raycast cursor positions against enemy hit proxies or ground.
     Input,
-    /// Resolve destinations against the navigation grid and update paths.
+    /// Resolve player and enemy navigation targets and throttle path replanning.
     Navigation,
-    /// Advance player planar position and facing along active waypoints.
+    /// Advance player and enemy planar positions and facing along active waypoints.
     Movement,
+    /// Advance attack wind-ups/cooldowns, validate range/targets, and apply discrete damage.
+    Combat,
     /// Smoothly damp camera target toward the player and update camera transform.
     CameraFollow,
-    /// Synchronize click markers and debug gizmos with resolved movement state.
+    /// Synchronize click markers, health bars, hit flashes, attack cues, and death visuals.
     VisualSync,
 }
