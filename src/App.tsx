@@ -84,7 +84,7 @@ export default function App() {
         for (const file of PHASE0_REPO_FILES) {
           // The generated scaffold is a game workspace, never a replacement for
           // the React/Vite workbench or the authoritative root documentation.
-          if (file.category === 'docs') continue;
+          if (file.category === 'docs' || file.path.startsWith('.github/')) continue;
           root.file(`game/${file.path}`, file.content);
         }
       }
