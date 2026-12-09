@@ -29,7 +29,13 @@
 - `cargo run -p arpg_content_check -- assets/data` — **NOT RUN**
 - Native Bevy application launch and Phase 0 / Phase 1 manual smoke test (`cargo run -p arpg_app`) — **NOT VERIFIED**
 
-## Audit findings carried forward\n\n- Resolved in source: camera projection/follow ordering, malformed navigation obstacle rejection, and invalid player spawn protection; regression coverage/source-level tests were added. See [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md) for finding IDs, affected files, commits, and required follow-up evidence.\n- Residual limitation: navigation clearance is grid/sampled-segment based, not continuous capsule collision; narrow-passage results remain grid/orientation dependent. Determinism and performance claims are bounded/unprofiled, and movement tuning remains provisional.\n- No Cargo or native Bevy checks have been executed as part of the audit; all such checks remain NOT RUN / NOT VERIFIED.\n\n## Current next milestone
+## Audit findings carried forward
+
+- Resolved in source: camera projection/follow ordering, malformed navigation obstacle rejection, and invalid player spawn protection; regression coverage/source-level tests were added. See [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md) for finding IDs, affected files, commits, and required follow-up evidence.
+- Residual limitation: navigation clearance is grid/sampled-segment based, not continuous capsule collision; narrow-passage results remain grid/orientation dependent. Determinism and performance claims are bounded/unprofiled, and movement tuning remains provisional.
+- No Cargo or native Bevy checks have been executed as part of the audit; all such checks remain NOT RUN / NOT VERIFIED.
+
+## Current next milestone
 
 When a Rust-enabled PC is available, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, content validation, and the native smoke test against `/game`; fix any compiler, lint, or runtime feel issues exposed, then update Phase 0 and Phase 1 acceptance statuses with executed evidence.
 
