@@ -1,0 +1,132 @@
+PROJECT ARPG
+NON-COMMERCIAL ATTRIBUTION AND MODIFICATION NOTICE LICENCE
+Version 1.0 — 9 December 2026
+
+Copyright (c) 2026 Project ARPG and its copyright holder.
+
+1. DEFINITIONS
+
+"Work" means the original source code, documentation, project-specific configuration,
+and other materials in the Project ARPG repository that are owned by the copyright
+holder and made available under this Licence.
+
+"Original Repository" means:
+https://github.com/thecro2k6/Project-ARPG
+
+"Modified Work" means the Work, or any substantial portion of it, that has been
+changed, adapted, translated, ported, extended, or incorporated into another work.
+
+"Commercial Use" means any use primarily intended for or directed toward commercial
+advantage or monetary compensation. This includes selling, licensing for a fee,
+monetized distribution, use in a product or service offered commercially, use in
+providing paid services, and use by or on behalf of a business for its business
+operations. Commercial Use is prohibited unless separately authorised in writing
+by the copyright holder.
+
+2. LIMITED NON-COMMERCIAL PERMISSION
+
+Subject to every condition in this Licence, the copyright holder grants you a
+personal, worldwide, non-exclusive, non-transferable, revocable licence to:
+
+- view and study the Work;
+- use, run, compile, and reproduce the Work for private, personal, educational,
+  research, or other strictly non-commercial purposes;
+- modify and adapt the Work for those permitted purposes;
+- create and maintain private copies and publicly accessible forks of the Work;
+- share the Work or a Modified Work with others, provided that the sharing and
+  recipients' use remain non-commercial and all conditions in this Licence are met.
+
+This permission does not transfer ownership of the Work or grant any rights beyond
+those expressly stated here.
+
+3. ATTRIBUTION AND MODIFICATION DISCLOSURE
+
+Whenever you publish, distribute, share, or make a fork or implementation of the
+Work publicly accessible, you must:
+
+a. Give clear and reasonably prominent credit to Project ARPG and identify the
+   Original Repository with this URL:
+   https://github.com/thecro2k6/Project-ARPG
+
+b. Retain all existing copyright, licence, and attribution notices in the Work.
+
+c. Clearly state that your version is derived from or based on Project ARPG.
+
+d. If you have made any changes, adaptations, additions, removals, or other
+   modifications, clearly and prominently state that the version has been modified.
+   Do not present a Modified Work as the unmodified original Project ARPG.
+
+e. Include a copy of this Licence or a link to it with every redistributed copy.
+
+The attribution and modification notice must appear in the fork's or implementation's
+README or equivalent primary project documentation. Where reasonably practical, it
+must also appear in relevant source distributions and user-facing credits or about
+information. A suitable notice is:
+
+"Based on Project ARPG (https://github.com/thecro2k6/Project-ARPG).
+This version has been modified and is not the original Project ARPG."
+
+You may add your own copyright notices for your original modifications, but you may
+not remove or obscure the attribution to the original Work.
+
+4. NON-COMMERCIAL RESTRICTION
+
+You may not engage in Commercial Use of the Work or any Modified Work under this
+Licence. No commercial rights are granted by implication, estoppel, or otherwise.
+
+Any commercial use requires prior, express written permission from the copyright
+holder. The terms of any commercial permission, including whether a fee is payable
+and the amount and payment terms of any fee, are to be agreed separately in writing.
+No price or commercial entitlement is established by this Licence.
+
+If you are unsure whether a proposed use is commercial, you must obtain written
+permission before proceeding.
+
+5. RESTRICTIONS
+
+You may not:
+
+- remove, alter, or conceal copyright, attribution, or licence notices;
+- claim that the original Work or the copyright in it is yours;
+- imply that the copyright holder endorses, sponsors, or is affiliated with your
+  Modified Work without separate written permission;
+- impose terms on the Work that remove or conflict with the conditions of this
+  Licence;
+- use the Work in a way that violates applicable law.
+
+6. THIRD-PARTY MATERIAL
+
+This Licence applies only to material in the repository that the Project ARPG
+copyright holder owns or is authorised to license. It does not replace or modify
+the licences for third-party libraries, assets, fonts, tools, or other materials.
+Those materials remain subject to their own applicable terms. You are responsible
+for identifying and complying with those terms.
+
+7. TERMINATION
+
+The permissions granted by this Licence terminate automatically if you materially
+breach its conditions. Upon termination, you must stop the use and distribution
+of the Work and Modified Works unless and until the copyright holder reinstates
+permission in writing. Termination does not affect any rights or remedies that
+accrued before termination.
+
+8. NO WARRANTY
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED BY
+APPLICABLE LAW, THE COPYRIGHT HOLDER WILL NOT BE LIABLE FOR ANY CLAIM, DAMAGES,
+OR OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE WORK OR ITS
+USE.
+
+9. RESERVATION OF RIGHTS
+
+All rights not expressly granted by this Licence are reserved by the copyright
+holder. In particular, all commercial rights are reserved.
+
+10. GOVERNING LAW
+
+This Licence is governed by the laws applicable to the copyright holder, without
+regard to conflict-of-law principles, except to the extent that mandatory law
+provides otherwise. If any provision is held unenforceable, the remaining
+provisions will remain in effect to the fullest extent permitted by law.
