@@ -1,10 +1,10 @@
 # Phase 1 Specification — Player, Camera, and Movement
 
-**Status:** Draft specification — design complete; implementation gated on Phase 0 acceptance  
+**Status:** Implementation-ready specification — implementation may proceed; Phase 0 local validation remains pending  
 **Scope:** Player representation, click-to-move navigation, static obstacle handling, and smooth fixed-angle camera follow  
 **Last updated:** 2026-12-09  
 
-> **Phase gate notice:** [Phase 0](../phase-0/PHASE_0_SPEC.md) is **In progress** and has **not** yet been accepted because Cargo compilation, tests, Clippy, and native Bevy smoke testing are pending on a Rust-enabled host. Per [Roadmap](../ROADMAP.md), Phase 1 runtime implementation must not bypass Phase 0 verification.
+ > **Validation notice:** [Phase 0](../phase-0/PHASE_0_SPEC.md) source implementation exists, but Cargo compilation, tests, Clippy, and native Bevy smoke testing remain pending on a Rust-enabled host. These checks remain required before Phase 0 can be marked **Accepted**, but their local-only availability does **not** block Phase 1 implementation. Any defects exposed later must be fixed and documented; do not claim unrun checks passed.
 
 ---
 
@@ -63,8 +63,8 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
 
 ### 2.5 Phase 0 Inspection Notes (No Silent Rewrite)
 
-- Do **not** alter Phase 0 behavior before Phase 0 acceptance tests run.
-- Minor cleanup items observed during inspection (`camera.rs` rebuilding `Projection` on `CameraTarget` changes, `input.rs` `PostUpdate` scheduling, decoupling visual spawns for headless movement tests, moving player spawn off the `(0, 0, 0)` origin plinth) will be applied cleanly when Phase 1 implementation begins.
+- Preserve Phase 0 behavior and acceptance scope while implementing Phase 1; Phase 1 may refactor shared input/camera systems where required by the approved Phase 1 design.
+- Record any regression or defect discovered in Phase 0 code and correct it as part of the relevant implementation rather than waiting for local validation. Keep Phase 0's acceptance status honest until its checks are run.
 
 ---
 
@@ -236,7 +236,7 @@ Phase 1 must **not** introduce:
 
 ## 5. Planned Implementation Sequence (After Phase 0 Acceptance)
 
-1. Verify all Phase 0 acceptance commands (`cargo fmt`, `cargo check`, `cargo test`, `cargo clippy`, `arpg_content_check`, and native `arpg_app` smoke test) pass locally first.
+1. Carry forward the existing Phase 0 source and document its unverified local checks; do not wait for PC-only validation to begin Phase 1. Fix any concrete defects discovered during implementation.
 2. Add `arpg_domain::navigation` and `arpg_domain::movement` with comprehensive pure unit tests.
 3. Update `arpg_app::plugins::world` to register static obstacle footprints for the origin plinth and courtyard pillars and define a clear walkable player spawn coordinate.
 4. Add `arpg_app::plugins::player` (or `movement` + `navigation` runtime modules) and refactor `camera.rs` + `input.rs` into the ordered `Update` pipeline (`InputSet -> NavigationSet -> MovementSet -> CameraFollowSet -> VisualSyncSet`).
