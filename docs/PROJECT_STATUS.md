@@ -42,6 +42,8 @@
 
 ## Audit findings carried forward
 
+- Post-Phase 2 static review completed against HEAD `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`: no additional definite source-level defect established in the bounded review; this is not compile/runtime sign-off. The schedule, target-selection separation, navigation reuse, combat ordering, and test inventory were inspected. See the Phase 2 post-implementation review in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+
 - Resolved in source: camera projection/follow ordering (`F-001`), malformed navigation obstacle rejection (`F-002`), and invalid player spawn protection (`F-003`); regression coverage/source-level tests exist and await local execution.
 - Residual limitations: navigation clearance is grid/sampled-segment based rather than continuous capsule collision (`R-001`, `R-002`), determinism and performance remain unprofiled (`R-003`, `R-004`), movement/combat tuning remains provisional (`R-005`, `R-006`), enemy target picking uses spherical proxies (`R-007`), and combatant-vs-combatant separation pushout is not yet modeled (`R-008`). See [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
 - No Cargo or native Bevy checks have been executed; all such checks remain NOT RUN / NOT VERIFIED.
