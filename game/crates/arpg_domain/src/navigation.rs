@@ -235,6 +235,11 @@ impl NavGridConfig {
                 "max_click_clamp_radius must be finite and non-negative",
             ));
         }
+        if !self.max_x().is_finite() || !self.max_z().is_finite() {
+            return Err(NavError::InvalidConfig(
+                "grid world bounds must remain finite",
+            ));
+        }
         Ok(())
     }
 
@@ -256,12 +261,15 @@ impl NavGridConfig {
 pub enum NavError {
     /// Grid configuration contained invalid dimensions or non-finite values.
     InvalidConfig(&'static str),
+    /// An obstacle footprint contained non-finite coordinates or invalid dimensions.
+    InvalidObstacle(&'static str),
 }
 
 impl fmt::Display for NavError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidConfig(reason) => write!(f, "invalid navigation grid config: {reason}"),
+            Self::InvalidObstacle(reason) => write!(f, "invalid navigation obstacle: {reason}"),
         }
     }
 }
@@ -320,6 +328,32 @@ impl NavGrid2d {
         obstacles: Vec<ObstacleFootprint>,
     ) -> Result<Self, NavError> {
         config.validate()?;
+        for obstacle in &obstacles {
+            match *obstacle {
+                ObstacleFootprint::Circle { center, radius } => {
+                    if !center.is_finite() || !radius.is_finite() || radius < 0.0 {
+                        return Err(NavError::InvalidObstacle(
+                            "circle center and radius must be finite; radius must be non-negative",
+                        ));
+                    }
+                }
+                ObstacleFootprint::Aabb {
+                    center,
+                    half_extents,
+                } => {
+                    if !center.is_finite()
+                        || !half_extents.is_finite()
+                        || half_extents.x < 0.0
+                        || half_extents.z < 0.0
+                    {
+                        return Err(NavError::InvalidObstacle(
+                            "AABB center and half-extents must be finite and non-negative",
+                        ));
+                    }
+                }
+            }
+        }
+
         let total_cells = config
             .width
             .checked_mul(config.height)
@@ -1030,6 +1064,41 @@ mod tests {
 
     fn courtyard_config() -> Result<NavGridConfig, NavError> {
         NavGridConfig::square_centered(32.0, 0.50, 0.45, 4.0)
+    }
+
+    #[test]
+    fn invalid_obstacle_footprints_are_rejected_instead_of_ignored() -> Result<(), NavError> {
+        let cfg = courtyard_config()?;
+        let invalid = [
+            ObstacleFootprint::Circle {
+                center: PlanarPoint::new(f32::NAN, 0.0),
+                radius: 1.0,
+            },
+            ObstacleFootprint::Circle {
+                center: PlanarPoint::new(0.0, 0.0),
+                radius: f32::INFINITY,
+            },
+            ObstacleFootprint::Circle {
+                center: PlanarPoint::new(0.0, 0.0),
+                radius: -0.1,
+            },
+            ObstacleFootprint::Aabb {
+                center: PlanarPoint::new(0.0, 0.0),
+                half_extents: PlanarPoint::new(1.0, f32::NAN),
+            },
+            ObstacleFootprint::Aabb {
+                center: PlanarPoint::new(0.0, 0.0),
+                half_extents: PlanarPoint::new(-0.1, 1.0),
+            },
+        ];
+
+        for obstacle in invalid {
+            assert!(matches!(
+                NavGrid2d::new(cfg, vec![obstacle]),
+                Err(NavError::InvalidObstacle(_))
+            ));
+        }
+        Ok(())
     }
 
     #[test]
