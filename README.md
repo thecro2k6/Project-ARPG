@@ -11,16 +11,18 @@ The Three.js arena in the workbench is a prototyping and tooling surface. It is 
 
 ## Current project status
 
-The project is in its foundation/specification stage. The repository currently contains the workbench; the Rust game workspace is planned under `/game`. Do not assume a playable Bevy game or completed Phase 0 exists until its acceptance checks pass.
+The project is in pre-Phase 0 foundation preparation. The repository currently contains the workbench and the project documentation; the Rust game workspace is planned under `/game`. Do not assume a playable Bevy game or completed Phase 0 exists until its acceptance checks pass. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
-1. Read [Project Charter](docs/PROJECT_CHARTER.md).
-2. Read [Game Design Baseline](docs/GAME_DESIGN.md).
-3. Read [Architecture](docs/ARCHITECTURE.md).
-4. Read [Roadmap](docs/ROADMAP.md).
-5. Read [Decision Log](docs/DECISIONS.md).
-6. For implementation work, follow [Definition of Done](docs/DEFINITION_OF_DONE.md) and the relevant phase specification.
+1. [Project Charter](docs/PROJECT_CHARTER.md) — vision, pillars, and constraints.
+2. [Game Design Baseline](docs/GAME_DESIGN.md) — approved design direction and open questions.
+3. [Architecture](docs/ARCHITECTURE.md) — repository layout and technical boundaries.
+4. [Roadmap](docs/ROADMAP.md) — phase sequence and expected outcomes.
+5. [Decision Log](docs/DECISIONS.md) — accepted, provisional, and open decisions.
+6. [Definition of Done](docs/DEFINITION_OF_DONE.md) — required engineering and validation standards.
+7. [AI Workflow](docs/AI_WORKFLOW.md) — reusable instructions for Google AI Studio and other coding assistants.
+8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
 
 ## Repository layout
 
