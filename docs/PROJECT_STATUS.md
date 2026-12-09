@@ -1,7 +1,7 @@
 # Project Status
 
 **As of:** 2026-12-09  
-**Current milestone:** Phase 1 — In progress (source implemented under `/game`; Cargo compilation, tests, Clippy, and native verification pending along with Phase 0 validation)
+**Current milestone:** Phase 2 — Detailed specification ready; implementation pending. Phase 1 source is implemented but remains In progress pending Cargo and native validation; Phase 0 validation also remains outstanding.
 
 ## Confirmed
 
