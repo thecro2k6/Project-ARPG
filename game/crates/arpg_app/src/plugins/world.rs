@@ -4,6 +4,11 @@ use bevy::prelude::*;
 
 use crate::states::AppState;
 
+/// Half-extent of the square ground plane in local X/Z metres.
+///
+/// The rendered plane is 64m x 64m, centred on its local origin.
+pub const GROUND_HALF_EXTENT: f32 = 32.0;
+
 /// Marker component for the clickable ground plane entity (`Y = 0`).
 #[derive(Component, Debug)]
 pub struct GroundPlane;
