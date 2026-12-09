@@ -9,6 +9,19 @@ This repository is a monorepo:
 
 The Three.js arena in the workbench is a prototyping and tooling surface. It is not the authoritative game runtime. The playable game is the Bevy application under `/game`.
 
+## Licence
+
+**Project ARPG is source-available, not open-source under an OSI-approved licence.**
+
+The repository is licensed under the custom [Project ARPG Non-Commercial Attribution and Modification Notice Licence](LICENSE).
+
+- Private, personal, educational, research, and other strictly non-commercial use is permitted subject to the licence.
+- Non-commercial forks and implementations are permitted, but must clearly credit Project ARPG, link to this original repository, and explicitly disclose that the fork or implementation has been modified.
+- Commercial use is not permitted without prior, express written approval from the copyright holder. Any commercial fee and terms must be agreed separately in writing.
+- Third-party dependencies and materials remain under their own licences.
+
+The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](game/LICENSE). The custom licence does not replace third-party dependency licences.
+
 ## Current project status
 
 The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phase 0 and Phase 1 Rust/Bevy source implementations are in place under `/game` (pure domain navigation and movement in `arpg_domain`, plus player, input, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
@@ -29,6 +42,7 @@ The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phas
 
 ```text
 /
+├── LICENSE                 # Repository-wide non-commercial licence
 ├── src/                    # Google AI Studio workbench (React/TS/Three.js)
 ├── package.json            # Workbench dependencies and scripts
 ├── docs/                   # Authoritative project documentation
@@ -36,6 +50,7 @@ The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phas
 │   └── ...
 └── game/                   # Rust/Bevy game workspace
     ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
+    ├── LICENSE             # Points to repository-wide licence
     ├── rust-toolchain.toml # Pins Rust 1.97.1 with rustfmt and clippy
     ├── README.md           # Game build, run, and Linux prerequisite instructions
     ├── crates/
