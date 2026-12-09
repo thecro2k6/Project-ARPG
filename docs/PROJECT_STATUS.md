@@ -19,6 +19,13 @@
   - Navigation grid construction now rejects non-finite or negative obstacle geometry and non-finite computed world bounds; regression coverage includes malformed circle and AABB footprints (source-level, unexecuted).
   - Player spawning now refuses a configured position that is outside walkable navigation space instead of logging a warning and creating an invalid player entity.
 
+## Licensing
+
+- Repository-wide custom licence added at root: strictly non-commercial use only, with mandatory Project ARPG attribution, source-repository link, and explicit modification disclosure for public forks/implementations.
+- Commercial use requires prior express written permission; any fee and terms are separately negotiated.
+- `game/LICENSE` now points to the root licence; `game/Cargo.toml` and all four Rust crates inherit the custom `LicenseRef-Project-ARPG-NonCommercial` identifier.
+- Historical caveat: earlier revisions of `game/LICENSE` offered MIT or Apache-2.0 terms. Rights already validly granted under those earlier terms are not retroactively revoked. See [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md), finding L-001.
+
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
 - `game/Cargo.lock` has **not** been generated yet (`cargo generate-lockfile` not run).
