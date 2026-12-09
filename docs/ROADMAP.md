@@ -34,7 +34,7 @@ Specification: [Phase 1](phase-1/PHASE_1_SPEC.md).
 
 **Goal:** Prove the core combat loop against a small set of enemies.
 
-Expected outcomes include target selection, player attack/action, enemy health and damage, basic enemy behavior, readable hit/death feedback, and tests for combat rules. Keep the initial enemy roster deliberately small.
+Expected outcomes include target selection, player attack/action, enemy health and damage, basic enemy behavior, readable hit/death feedback, and tests for combat rules. Keep the initial enemy roster deliberately small.\n\nSpecification: [Phase 2](phase-2/PHASE_2_SPEC.md).
 
 ## Phase 3 — Skills and combat identity
 
