@@ -235,10 +235,14 @@ Phase 1 is accepted only when **Phase 0 is accepted** and all of the following p
    - A* finds deterministic shortest walkable paths around obstacles without diagonal corner cutting.
    - String-pulling preserves walkability invariants across open cells.
    - Blocked interior clicks clamp to nearest reachable walkable boundary; truly unreachable targets fail safely without panics or invalid paths.
-   - Movement kinematics step tests verify acceleration, deceleration, `arrival_tolerance` stopping, immediate destination replacement, and `max_step_dt` stability.
+   - Movement kinematics tests verify near-immediate start, crisp arrival, no retained lateral momentum on retarget, distance-budget traversal across multiple waypoints, `arrival_tolerance` stopping, and `max_step_dt` stability.
+   - Movement-speed and action-speed multipliers are independent inputs with explicit composition tests; both default to `1.0`.
+   - Cursor-held retargeting updates only when the target cell/threshold changes; releasing preserves the last valid destination.
 2. **Automated headless ECS tests (`arpg_app`):**
    - `GroundClickMessage` moves `Player` along a valid route and sets `MovementPhase::Idle` upon arrival.
    - Subsequent clicks immediately retarget movement without teleporting or penetrating blocked cells.
+   - Holding the move button while moving retargets toward the current cursor ground point; releasing retains the last valid destination.
+   - Rapid 180-degree retargeting produces no prolonged lateral drift or wide inertial arc.
    - `CameraTarget` smoothly tracks the player and clamps within `camera_edge_margin` at zone boundaries.
 3. **Workspace validation commands from `/game`:**
    - `cargo fmt --all --check` passes.
@@ -248,7 +252,9 @@ Phase 1 is accepted only when **Phase 0 is accepted** and all of the following p
    - `cargo run -p arpg_content_check -- assets/data` passes.
 4. **Native manual smoke test (`cargo run -p arpg_app`):**
    - Player placeholder spawns cleanly in the courtyard (not overlapping the origin plinth).
-   - Clicking open ground moves and rotates the player smoothly to the marker, then hides the marker on arrival.
+   - A short click on open ground moves the player to the marker and stops precisely on arrival.
+   - Holding the move button while moving follows cursor retargets; releasing continues toward the last accepted destination.
+   - Rapidly retargeting behind the player redirects promptly without visible sideways sliding; movement never triggers an attack.
    - Clicking behind a pillar routes cleanly around the pillar without clipping.
    - Clicking rapidly while moving smoothly redirects the player.
    - Walking toward courtyard edges pans the camera smoothly and clamps framing at the margin.
