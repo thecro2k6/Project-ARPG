@@ -106,15 +106,15 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
     }
 
     for path in zone_files {
-            let contents = fs::read_to_string(&path).map_err(|source| ContentError::Io {
+        let contents = fs::read_to_string(&path).map_err(|source| ContentError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        let data: ZoneMetadata =
+            ron::from_str(&contents).map_err(|source| ContentError::RonParse {
                 path: path.clone(),
                 source,
             })?;
-            let data: ZoneMetadata =
-                ron::from_str(&contents).map_err(|source| ContentError::RonParse {
-                    path: path.clone(),
-                    source,
-                })?;
         bundle.zones.push(LoadedRecord {
             source_path: path,
             data,
