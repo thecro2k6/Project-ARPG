@@ -5,7 +5,7 @@ This folder contains the authoritative project documentation.
 | Document | Purpose |
 |---|---|
 | [Project Charter](PROJECT_CHARTER.md) | Vision, pillars, constraints, and non-goals |
-| [Project Status](PROJECT_STATUS.md) | Current milestone, verified state, and next step |
+| [Project Status](PROJECT_STATUS.md) | Current milestone, verified state, and next step |\n| [Engineering Audit Findings](AUDIT_FINDINGS.md) | Durable findings, corrections, residual risks, and outstanding validation debt |
 | [Game Design Baseline](GAME_DESIGN.md) | Approved gameplay direction and explicitly open design questions |
 | [Architecture](ARCHITECTURE.md) | Repository layout, crate boundaries, data, persistence, and testing |
 | [Roadmap](ROADMAP.md) | Full phase sequence and expected outcomes from foundation through release |
