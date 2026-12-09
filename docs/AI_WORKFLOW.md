@@ -49,6 +49,7 @@ RULES:
 - Do not invent or silently change approved product or architecture decisions.
 - If documentation conflicts, stop and report the conflict rather than guessing.
 - Do not implement future-phase features or speculative abstractions.
+- Do not hold implementation of the active phase or a sufficiently specified next phase solely because validation requires a local PC. Record PC-only checks as pending, continue source work, and never report them as passed.
 - Do not claim tests/builds/manual checks passed unless you actually ran them.
 - Keep the root workbench separate from the /game Rust workspace.
 - Update affected documentation and the decision log when an approved decision changes.
