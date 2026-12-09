@@ -26,7 +26,7 @@ Specification: [Phase 0](phase-0/PHASE_0_SPEC.md).
 
 **Goal:** Establish a controllable player character and reliable click-to-move navigation.
 
-Expected outcomes include placeholder player representation, deterministic 2D grid A* navigation with static obstacle handling, immediate click-to-move retargeting, smooth fixed-angle camera follow with zone-edge clamping, and automated tests for movement/domain contracts. Implementation starts only after [Phase 0](phase-0/PHASE_0_SPEC.md) acceptance criteria pass.
+Expected outcomes include placeholder player representation, deterministic 2D grid A* navigation with static obstacle handling, immediate click-to-move retargeting, smooth fixed-angle camera follow with zone-edge clamping, and automated tests for movement/domain contracts. Implementation may start once the Phase 1 specification is sufficiently defined. Phase 0's source work is the prerequisite; PC-only compilation, test, Clippy, and native smoke checks remain required for verified acceptance but do not block Phase 1 implementation.
 
 Specification: [Phase 1](phase-1/PHASE_1_SPEC.md).
 
@@ -74,4 +74,4 @@ Expected outcomes include performance profiling and remediation, accessibility a
 
 ## Phase exit rule
 
-Do not start a later phase merely because the previous phase's code exists. Start it when the previous phase's acceptance criteria are met, known blockers are recorded, and the next phase's scope is sufficiently specified. Roadmap dates and duration estimates are intentionally omitted until velocity is measured.
+Do not mark a phase accepted merely because its source code exists. A later phase may begin when its prerequisite source/design work is sufficiently complete and known risks are recorded; PC-only checks may remain pending and must be carried forward explicitly. Do not claim the earlier phase is accepted until its acceptance evidence exists. Roadmap dates and duration estimates are intentionally omitted until velocity is measured.
