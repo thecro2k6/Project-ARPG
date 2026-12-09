@@ -176,7 +176,7 @@ Then perform the Phase 0 and Phase 1 manual checks in their respective specifica
 9. Google AI Studio implementation prompts must describe code and validation requirements only; the user handles repository synchronization manually.
 10. Every future implementation/audit should update this ledger and `docs/PROJECT_STATUS.md` when findings, risks, or validation states change.
 
-## 7. Audit history and source of truth
+## 7. Phase 2 planning handoff\n\n- A detailed Phase 2 implementation specification was added at `docs/phase-2/PHASE_2_SPEC.md` after inspecting the then-current `main` at `af24af2e0e50ffee50ab64885f05030683a2b414`.\n- The specification is a bounded implementation plan, not evidence that Phase 2 code exists or has been validated.\n- Phase 0/1 validation debt remains open and is carried into Phase 2; do not claim earlier phase acceptance without evidence.\n- The detailed-planning policy now applies to Phase 3 onward: define later phases just before implementation, using the actual preceding codebase.\n\n## 8. Audit history and source of truth
 
 - Latest inspected `main` at audit time: `92fb753c637e59f92aa4be0778c557c7072eebb3`.
 - Phase 1 implementation and technical contract: [`docs/phase-1/PHASE_1_SPEC.md`](phase-1/PHASE_1_SPEC.md).
