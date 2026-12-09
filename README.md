@@ -23,6 +23,7 @@ Phase 0 workspace implementation is **in progress** under `/game`. The four-crat
 6. [Definition of Done](docs/DEFINITION_OF_DONE.md) — required engineering and validation standards.
 7. [AI Workflow](docs/AI_WORKFLOW.md) — reusable instructions for Google AI Studio and other coding assistants.
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
+9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — player, navigation, movement, and camera follow design (gated on Phase 0).
 
 ## Repository layout
 

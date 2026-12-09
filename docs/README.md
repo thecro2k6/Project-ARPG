@@ -14,5 +14,6 @@ This folder contains the authoritative project documentation.
 | [Contribution Guide](CONTRIBUTING.md) | Human and AI-assisted workflow |
 | [AI Workflow](AI_WORKFLOW.md) | Reusable coding-assistant implementation contract |
 | [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation scope and acceptance criteria |
+| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, and camera follow design (draft, gated on Phase 0) |
 
 Update the relevant document in the same change as any material change to its subject. The decision log is the index of record for decisions that affect multiple documents or implementation phases.

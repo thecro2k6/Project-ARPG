@@ -34,12 +34,16 @@ This is the authoritative record of decisions that materially constrain product 
 | ADR-P004 | glTF/GLB as the initial 3D asset interchange format. | Validate Bevy asset pipeline and import requirements. |
 | ADR-P005 | Initial GPU reference is GTX 970-class 4 GB VRAM; aim toward 1080p/60 FPS. | Profile representative scenes; establish measurable budgets. |
 | ADR-P006 | Target Bevy `=0.20.1` and Rust toolchain `1.97.1` (`game/Cargo.toml`, `game/rust-toolchain.toml`). | Pending local `cargo generate-lockfile`, `cargo check`/`test`/`clippy`, and native Vulkan smoke test on a Rust host before promoting to Accepted. |
+| ADR-P007 | Use 2D uniform grid A* (`0.50 m` cells, `agent_radius` obstacle inflation, no corner cutting, LOS string-pulling) in `arpg_domain` with no external navigation dependency. | Validate routing, obstacle avoidance, and feel in Phase 1; swap to multi-layer navmesh later only if vertical/multi-level zones require it. |
+| ADR-P008 | Smooth fixed-angle camera follow (`CameraTarget` damped toward player position with `camera_edge_margin` zone-edge clamping; Phase 0 projection defaults retained, no free camera rotation). | Validate readability, framing near zone borders, and absence of stutter during Phase 1 native smoke testing. |
+| ADR-P009 | Provisional Phase 1 click-to-move kinematics (`move_speed = 6.5 m/s`, `acceleration = 45.0 m/s²`, `deceleration = 55.0 m/s²`, `arrival_tolerance = 0.12 m`, immediate click retargeting). | Treat values as tunable defaults; validate responsiveness and overshoot prevention in Phase 1 tests. |
+| ADR-P010 | Schedule Phase 1 gameplay systems in an ordered `Update` chain (`InputSet -> NavigationSet -> MovementSet -> CameraFollowSet`). | Eliminates 1-frame camera-raycast skew and input latency compared to `PostUpdate` input handling; verify in Phase 1 ECS and native tests. |
 
 ## Open decisions
 
 - Final confirmation of exact Bevy version (`=0.20.1` provisional) and Rust toolchain pin (`1.97.1` provisional) via local Cargo verification and `Cargo.lock` generation.
-- Physics/navigation implementation and collision strategy.
-- Camera projection, follow behavior, zoom, and occlusion rules.
+- Full physics/collision beyond Phase 1 static-grid navigation (e.g., whether later phases require dynamic body physics or navmesh upgrades).
+- Camera zoom range and wall/geometry occlusion fading (Phase 1 covers fixed-angle follow and zone-edge clamping only).
 - Character archetypes, attributes, and resource model.
 - Combat math, damage types, defenses, statuses, and targeting.
 - Skill acquisition/customization and support/modifier mechanics.

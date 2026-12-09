@@ -26,7 +26,9 @@ Specification: [Phase 0](phase-0/PHASE_0_SPEC.md).
 
 **Goal:** Establish a controllable player character and reliable click-to-move navigation.
 
-Expected outcomes include player representation, navigation/movement behavior, camera follow/framing, obstacle handling appropriate to the selected navigation approach, and automated tests for movement/domain contracts. Exact movement feel and navigation implementation must be specified before coding.
+Expected outcomes include placeholder player representation, deterministic 2D grid A* navigation with static obstacle handling, immediate click-to-move retargeting, smooth fixed-angle camera follow with zone-edge clamping, and automated tests for movement/domain contracts. Implementation starts only after [Phase 0](phase-0/PHASE_0_SPEC.md) acceptance criteria pass.
+
+Specification: [Phase 1](phase-1/PHASE_1_SPEC.md).
 
 ## Phase 2 — Combat and enemy foundation
 

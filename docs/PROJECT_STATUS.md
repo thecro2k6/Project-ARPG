@@ -13,6 +13,7 @@
 - Phase 0 source hardening committed: ground clicks are constrained to the finite 64m x 64m ground mesh in local space; camera projection FOV/distance values have finite fallbacks and bounds; content loading rejects a missing `zones/` directory or a directory with no RON files; unreachable namespace validation was removed because `ZoneId` already enforces the namespace.
 - Added focused unit tests for ground bounds and camera projection sanitization, plus loader tests for missing content roots/directories. These tests are source-level additions only; they have **not** been executed.
 - Corrected the headless startup test to account for Bevy applying state transitions on the subsequent schedule iteration. This is a source-level test correction and remains unexecuted.
+- Phase 1 technical design prepared (`docs/phase-1/PHASE_1_SPEC.md`) with Phase 0 compatibility audit, navigation strategy evaluation (`ADR-P007`), camera follow specification (`ADR-P008`), provisional movement tuning (`ADR-P009`), and ordered `Update` pipeline design (`ADR-P010`). Phase 1 runtime implementation has **not** started and remains gated on Phase 0 acceptance.
 
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
@@ -26,7 +27,7 @@
 
 ## Current next milestone
 
-Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed. Review and format the latest source hardening changes before marking [Phase 0](phase-0/PHASE_0_SPEC.md) **Accepted**.
+Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed. Review and format the latest source hardening changes and verify Phase 0 acceptance before beginning [Phase 1](phase-1/PHASE_1_SPEC.md) implementation.
 
 ## Status update rule
 
