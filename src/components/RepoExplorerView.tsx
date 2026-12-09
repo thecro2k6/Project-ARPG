@@ -76,7 +76,7 @@ export function RepoExplorerView({
               Phase 0 Rust &amp; Bevy Workspace
             </h1>
             <p className="text-xs text-[#9CA3AF]">
-              {PHASE0_REPO_FILES.length} repository files · Rust 2024 edition · Bevy 0.20.1 pinned · Zero Bevy in arpg_domain
+              {PHASE0_REPO_FILES.filter((file) => file.category !== 'docs').length} generated game files · exported under /game · Rust 2024 · Bevy 0.20.1 · arpg_domain has no Bevy dependency
             </p>
           </div>
 
@@ -99,7 +99,7 @@ export function RepoExplorerView({
               className="flex items-center gap-2 border border-amber-500/40 bg-amber-600/15 px-3.5 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-600/25 disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>{isExporting ? 'Packaging...' : 'Export Complete Repo (.zip)'}</span>
+              <span>{isExporting ? 'Packaging...' : 'Export /game Workspace (.zip)'}</span>
             </button>
           </div>
         </div>
