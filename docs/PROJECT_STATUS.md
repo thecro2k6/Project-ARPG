@@ -1,7 +1,7 @@
 # Project Status
 
 **As of:** 2026-12-09  
-**Current milestone:** Phase 0 — In progress (source implemented; awaiting Rust build and native smoke test)
+**Current milestone:** Phase 1 — In progress (specification complete; runtime implementation may proceed; Phase 0 local validation remains pending)
 
 ## Confirmed
 
@@ -13,7 +13,7 @@
 - Phase 0 source hardening committed: ground clicks are constrained to the finite 64m x 64m ground mesh in local space; camera projection FOV/distance values have finite fallbacks and bounds; content loading rejects a missing `zones/` directory or a directory with no RON files; unreachable namespace validation was removed because `ZoneId` already enforces the namespace.
 - Added focused unit tests for ground bounds and camera projection sanitization, plus loader tests for missing content roots/directories. These tests are source-level additions only; they have **not** been executed.
 - Corrected the headless startup test to account for Bevy applying state transitions on the subsequent schedule iteration. This is a source-level test correction and remains unexecuted.
-- Phase 1 technical design prepared (`docs/phase-1/PHASE_1_SPEC.md`) with Phase 0 compatibility audit, navigation strategy evaluation (`ADR-P007`), camera follow specification (`ADR-P008`), and ordered `Update` pipeline design (`ADR-P010`). The movement contract was subsequently revised and audited against PoE1-style responsive cursor-directed move-only controls: hold-to-retarget (`0.15 m` same-cell threshold), persistent destination on release, scalar segment speed with zero lateral momentum on direction changes, overshoot-free arrival, and explicit non-negative clamping for `base * movement_speed_multiplier * action_speed_multiplier` (`ADR-P009`). Numeric values remain provisional; Phase 1 runtime implementation has **not** started and remains gated on Phase 0 acceptance.
+- Phase 1 technical design prepared (`docs/phase-1/PHASE_1_SPEC.md`) with Phase 0 compatibility audit, navigation strategy evaluation (`ADR-P007`), camera follow specification (`ADR-P008`), and ordered `Update` pipeline design (`ADR-P010`). The movement contract was subsequently revised and audited against PoE1-style responsive cursor-directed move-only controls: hold-to-retarget (`0.15 m` same-cell threshold), persistent destination on release, scalar segment speed with zero lateral momentum on direction changes, overshoot-free arrival, and explicit non-negative clamping for `base * movement_speed_multiplier * action_speed_multiplier` (`ADR-P009`). Numeric values remain provisional; Phase 1 runtime implementation is the active next task. Phase 0 local validation remains pending but does not block implementation.
 
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
@@ -27,7 +27,7 @@
 
 ## Current next milestone
 
-Run `cargo generate-lockfile` and the full Rust validation + native smoke-test suite under `/game` on a Linux/PC host with Rust `1.97.1` and Vulkan drivers installed. Review and format the latest source hardening changes and verify Phase 0 acceptance before beginning [Phase 1](phase-1/PHASE_1_SPEC.md) implementation.
+Continue Phase 1 implementation under `/game` while preserving a clear list of unverified checks. When a Rust-enabled PC is available, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, content validation, and the native smoke test; fix any failures and then update Phase 0 acceptance status.
 
 ## Status update rule
 
