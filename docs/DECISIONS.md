@@ -1,0 +1,63 @@
+# Architecture and Product Decision Log
+
+This is the authoritative record of decisions that materially constrain product behavior, architecture, or workflow. Update it when a decision changes; do not silently rewrite history.
+
+## Status definitions
+
+- **Accepted:** approved baseline; changes require an explicit superseding decision.
+- **Provisional:** preferred direction, subject to validation before implementation hardens it.
+- **Open:** not decided; implementation must not assume an answer.
+- **Superseded:** replaced by a later decision; retained for history.
+
+## Accepted decisions
+
+| ID | Decision | Rationale / consequence |
+|---|---|---|
+| ADR-001 | Single-player is the initial product mode. | Avoids networking, server authority, matchmaking, and online-service scope. |
+| ADR-002 | Use Rust and Bevy for the game runtime. | Establishes the implementation language and engine. |
+| ADR-003 | Use a 3D fixed-angle isometric-style camera. | Defines the core presentation and spatial interaction model. |
+| ADR-004 | Use click-to-move controls. | Establishes the primary navigation interaction. |
+| ADR-005 | Use handcrafted connected zones rather than an open world. | Controls content scope and supports authored encounter pacing. |
+| ADR-006 | Target a realistic dark-fantasy visual direction. | Guides art and presentation decisions. |
+| ADR-007 | Keep the existing Google AI Studio workbench at repository root and place the Rust game workspace under `/game`. | Prevents Rust scaffolding/export from overwriting the existing React/Vite application. |
+| ADR-008 | The Bevy runtime is authoritative; Three.js is a workbench/prototyping tool only. | Prevents two competing implementations of gameplay. |
+| ADR-009 | Keep core domain rules independent of Bevy where practical. | Enables fast deterministic tests and limits engine coupling. |
+| ADR-010 | Use explicit versioned save DTOs, not direct ECS-world serialization. | Makes persistence intentional and migration-capable. |
+
+## Provisional decisions
+
+| ID | Direction | Validation required |
+|---|---|---|
+| ADR-P001 | Rust edition 2024. | Confirm compatibility with selected stable toolchain and dependencies when workspace is created. |
+| ADR-P002 | RON for authored structured content. | Validate editor ergonomics, schema evolution, and diagnostics. |
+| ADR-P003 | JSON for save DTO serialization/debugging. | Confirm format and migration requirements before first persistent release. |
+| ADR-P004 | glTF/GLB as the initial 3D asset interchange format. | Validate Bevy asset pipeline and import requirements. |
+| ADR-P005 | Initial GPU reference is GTX 970-class 4 GB VRAM; aim toward 1080p/60 FPS. | Profile representative scenes; establish measurable budgets. |
+
+## Open decisions
+
+- Exact Bevy version and Rust toolchain pin.
+- Physics/navigation implementation and collision strategy.
+- Camera projection, follow behavior, zoom, and occlusion rules.
+- Character archetypes, attributes, and resource model.
+- Combat math, damage types, defenses, statuses, and targeting.
+- Skill acquisition/customization and support/modifier mechanics.
+- Item slots, rarity, affix model, crafting, and loot distribution.
+- Passive progression design.
+- Narrative setting, campaign structure, zone count, and endgame.
+- UI framework and accessibility requirements.
+- Audio pipeline, asset standards, and localization scope.
+- Save migration policy details and backup behavior.
+
+## New decision template
+
+For a material decision, add:
+- **ID and title**
+- **Status and date**
+- **Context/problem**
+- **Decision**
+- **Alternatives considered**
+- **Consequences/trade-offs**
+- **Affected documents, code, and migration steps**
+
+Do not promote a provisional choice to accepted solely because a code generator selected it.
