@@ -234,3 +234,16 @@ This ledger supplements those documents; it does not replace phase specification
 - Existing risks remain: spherical proxy selection ergonomics (`R-007`), no dynamic actor separation (`R-008`), provisional combat tuning (`R-006`), and all Cargo/native validation debt.
 - **Validation remains NOT RUN / NOT VERIFIED:** `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, content checker, native launch, and Phase 0/1/2 manual smoke tests.
 - Phase 0, Phase 1, and Phase 2 remain **In progress / unaccepted**. Do not infer acceptance from the presence of source or tests.
+
+
+## 11. Combat direction correction — 2026-12-09
+
+### R-009 — Phase 2 selected-target auto-repeat is not the approved final combat model
+
+- **Severity:** Gameplay architecture / design alignment
+- **Status:** Direction corrected in source-of-truth documentation; Phase 2 implementation remains a temporary foundation prototype.
+- **Finding:** Phase 2 currently treats an enemy click as persistent target selection and automatically repeats the basic melee attack whenever the player is in range. That is adequate to exercise health, damage, attack timers, approach navigation, enemy retaliation, and death feedback, but it produces a target-lock/auto-attack interaction rather than the requested Path of Exile 2-inspired action-combat direction.
+- **Correction:** Added ADR-P012 and updated the game design baseline, Phase 2 specification, roadmap, and project status. The approved direction requires explicit player-issued attacks/skills, spatial/directional/area targeting where appropriate, movement/action coexistence, per-action commitment and interruption rules, active evade, readable enemy attack telegraphs, and differentiated skill behaviours. Click-to-move remains the approved movement baseline.
+- **Implementation consequence:** Do not expand the current auto-repeat target loop as the default skill execution model. Retain it only as a Phase 2 technical test harness. Phase 3 must replace/extend the player-facing interaction with an action-combat vertical slice and corresponding domain/ECS tests.
+- **Scope guard:** This correction does not authorize speculative WASD movement, controller bindings, a complete support-gem system, passive tree, broad skill catalogue, or full damage/defence matrix.
+- **Validation:** Documentation/static source alignment only. No Rust code was changed or compiled in this correction; all Cargo/native validation remains NOT RUN / NOT VERIFIED.
