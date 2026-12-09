@@ -82,7 +82,10 @@ export default function App() {
       const root = zip.folder('project-arpg');
       if (root) {
         for (const file of PHASE0_REPO_FILES) {
-          root.file(file.path, file.content);
+          // The generated scaffold is a game workspace, never a replacement for
+          // the React/Vite workbench or the authoritative root documentation.
+          if (file.category === 'docs') continue;
+          root.file(`game/${file.path}`, file.content);
         }
       }
       const blob = await zip.generateAsync({ type: 'blob' });
