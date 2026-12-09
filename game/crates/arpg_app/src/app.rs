@@ -57,6 +57,11 @@ mod tests {
         let mut app = build_headless_app();
         assert_eq!(*app.world().resource::<State<AppState>>().get(), AppState::Boot);
 
+        // State transitions are applied before Update; the transition requested
+        // by the first Update is therefore observed on the following frame.
+        app.update();
+        assert_eq!(*app.world().resource::<State<AppState>>().get(), AppState::Boot);
+
         app.update();
         assert_eq!(
             *app.world().resource::<State<AppState>>().get(),
