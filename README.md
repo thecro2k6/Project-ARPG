@@ -49,7 +49,9 @@ The current milestone is **Phase 1 — Player, Camera, and Movement**. The Phase
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Only Phase 0 and Phase 1 currently have detailed implementation specifications. Phases 2 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.\n\n## Source-of-truth rules
+Only Phase 0 and Phase 1 currently have detailed implementation specifications. Phases 2 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+
+## Source-of-truth rules
 
 - These documents define intended behavior and constraints; implementation must conform or a decision must be recorded here first.
 - `docs/DECISIONS.md` records material decisions, their status, and rationale.
