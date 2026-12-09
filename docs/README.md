@@ -5,7 +5,8 @@ This folder contains the authoritative project documentation.
 | Document | Purpose |
 |---|---|
 | [Project Charter](PROJECT_CHARTER.md) | Vision, pillars, constraints, and non-goals |
-| [Project Status](PROJECT_STATUS.md) | Current milestone, verified state, and next step |\n| [Engineering Audit Findings](AUDIT_FINDINGS.md) | Durable findings, corrections, residual risks, and outstanding validation debt |
+| [Project Status](PROJECT_STATUS.md) | Current milestone, verified state, and next step |
+| [Engineering Audit Findings](AUDIT_FINDINGS.md) | Durable findings, corrections, residual risks, and outstanding validation debt |
 | [Game Design Baseline](GAME_DESIGN.md) | Approved gameplay direction and explicitly open design questions |
 | [Architecture](ARCHITECTURE.md) | Repository layout, crate boundaries, data, persistence, and testing |
 | [Roadmap](ROADMAP.md) | Full phase sequence and expected outcomes from foundation through release |
@@ -14,7 +15,8 @@ This folder contains the authoritative project documentation.
 | [Contribution Guide](CONTRIBUTING.md) | Human and AI-assisted workflow |
 | [AI Workflow](AI_WORKFLOW.md) | Reusable coding-assistant implementation contract |
 | [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation implementation scope and acceptance criteria |
-| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |\n| [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
+| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
+| [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
 
 ## Phase planning policy
 
