@@ -217,3 +217,20 @@ Then perform the Phase 0, Phase 1, and Phase 2 manual checks in their respective
 - Completion and validation rules: [`docs/DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md).
 
 This ledger supplements those documents; it does not replace phase specifications or the decision log.
+
+
+## 10. Phase 2 post-implementation static review
+
+**Reviewed HEAD:** `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
+**Review date:** 2026-12-09  
+**Review type:** GitHub source/diff inspection only; no Rust compiler or native runtime available.
+
+- Reviewed the Phase 2 domain combat model, player/enemy orchestration, input picking, visual feedback lifecycle, headless integration test inventory, and the updated phase/status documentation.
+- The implementation follows the intended high-level schedule: `Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`. Player combat resolves before enemy retaliation; enemy health/state checks prevent a lethal player strike from being followed by an enemy hit in the same combat pass.
+- Enemy selection uses nearest positive sphere intersection with a deterministic entity-bit tie-break. Ground clicks remain a separate movement intent; selecting an enemy does not emit a ground movement request.
+- Player and enemy approaches reuse the existing navigation/movement domain rather than introducing a second pathfinding implementation. Enemy spawn positions are checked against the navigation grid.
+- Attack wind-up/cooldown, damage bounds, target revalidation, death transitions, and feedback timers have corresponding pure-domain/headless test coverage in source. These tests are **not evidence of passing execution** until Cargo runs them.
+- No additional definite source-level defect was established during this bounded static review. This is not a compiler, runtime, performance, or gameplay-feel sign-off.
+- Existing risks remain: spherical proxy selection ergonomics (`R-007`), no dynamic actor separation (`R-008`), provisional combat tuning (`R-006`), and all Cargo/native validation debt.
+- **Validation remains NOT RUN / NOT VERIFIED:** `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, content checker, native launch, and Phase 0/1/2 manual smoke tests.
+- Phase 0, Phase 1, and Phase 2 remain **In progress / unaccepted**. Do not infer acceptance from the presence of source or tests.
