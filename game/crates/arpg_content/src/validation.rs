@@ -35,15 +35,6 @@ pub enum ValidationIssue {
         /// Identifier of the offending record.
         id: String,
     },
-    /// A zone definition did not use the `zone.` namespace prefix.
-    InvalidNamespace {
-        /// File path of the offending record.
-        path: PathBuf,
-        /// Identifier found in the file.
-        id: String,
-        /// Required namespace prefix.
-        expected_namespace: &'static str,
-    },
 }
 
 impl fmt::Display for ValidationIssue {
@@ -73,15 +64,6 @@ impl fmt::Display for ValidationIssue {
                 "{}: definition '{id}' must have a non-empty display_name",
                 path.display()
             ),
-            Self::InvalidNamespace {
-                path,
-                id,
-                expected_namespace,
-            } => write!(
-                f,
-                "{}: identifier '{id}' must start with '{expected_namespace}.'",
-                path.display()
-            ),
         }
     }
 }
@@ -101,14 +83,6 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
                 path: record.source_path.clone(),
                 found: data.content_version,
                 expected: CURRENT_CONTENT_VERSION,
-            });
-        }
-
-        if data.id.as_content_id().namespace() != "zone" {
-            issues.push(ValidationIssue::InvalidNamespace {
-                path: record.source_path.clone(),
-                id: id_str.clone(),
-                expected_namespace: "zone",
             });
         }
 
