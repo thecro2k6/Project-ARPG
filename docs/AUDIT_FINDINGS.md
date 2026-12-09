@@ -183,7 +183,19 @@ Then perform the Phase 0 and Phase 1 manual checks in their respective specifica
 - Phase 0/1 validation debt remains open and is carried into Phase 2; do not claim earlier phase acceptance without evidence.
 - The detailed-planning policy now applies to Phase 3 onward: define later phases just before implementation, using the actual preceding codebase.
 
-## 8. Audit history and source of truth
+## 8. Licensing migration finding
+
+### L-001 — Repository licensing was inconsistent and the Rust workspace previously declared permissive terms
+
+- **Severity:** Legal / distribution policy
+- **Status:** Updated on current `main`; historical rights caveat remains.
+- **Finding:** The repository had no root-level licence, while `game/LICENSE` stated that the Rust workspace was dual-licensed under MIT or Apache-2.0 and `game/Cargo.toml` declared `MIT OR Apache-2.0`. This did not match the owner's intended non-commercial-only policy.
+- **Correction:** Added a repository-wide custom Project ARPG Non-Commercial Attribution and Modification Notice Licence; replaced `game/LICENSE` with a pointer to the root licence; changed the Cargo workspace licence identifier to `LicenseRef-Project-ARPG-NonCommercial`; documented the terms in the root README and documentation index.
+- **Required downstream notices:** Public forks and implementations must identify Project ARPG and link to the original repository, state that they are based on Project ARPG, and explicitly disclose modifications. Commercial use requires prior express written permission; any fee/terms are negotiated separately.
+- **Important historical limitation:** The prior MIT/Apache-2.0 notice existed in earlier repository revisions. Replacing it does not retroactively revoke rights already validly granted for earlier versions/copies. The root licence and README now disclose this. Legal review is recommended before relying on the custom terms for enforcement.
+- **Validation:** Static GitHub content verification only. Cargo metadata/build validation was not run.
+
+## 9. Audit history and source of truth
 
 - Latest inspected `main` at audit time: `92fb753c637e59f92aa4be0778c557c7072eebb3`.
 - Phase 1 implementation and technical contract: [`docs/phase-1/PHASE_1_SPEC.md`](phase-1/PHASE_1_SPEC.md).
