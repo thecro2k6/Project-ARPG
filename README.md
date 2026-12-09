@@ -11,7 +11,7 @@ The Three.js arena in the workbench is a prototyping and tooling surface. It is 
 
 ## Current project status
 
-Phase 0 workspace implementation is **in progress** under `/game`. The four-crate Rust/Bevy `0.20.1` workspace, source files, RON zone assets, and tests are in place, and the root workbench lint/build pass. Local Rust compilation (`Cargo.lock` generation, `cargo check`, `cargo test`, `cargo clippy`) and the native Bevy window smoke test remain **unverified** because no Rust toolchain is installed in the current container environment. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 1 — Player, Camera, and Movement**. The Phase 0 Rust/Bevy workspace and source implementation are in place; its Cargo compilation, tests, Clippy, content validation, and native Bevy smoke test remain **unverified** pending a Rust-enabled PC. The Phase 1 specification is implementation-ready, and its implementation may proceed without waiting for those Phase 0 PC-only checks. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -23,7 +23,7 @@ Phase 0 workspace implementation is **in progress** under `/game`. The four-crat
 6. [Definition of Done](docs/DEFINITION_OF_DONE.md) — required engineering and validation standards.
 7. [AI Workflow](docs/AI_WORKFLOW.md) — reusable instructions for Google AI Studio and other coding assistants.
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
-9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — player, navigation, movement, and camera follow design (gated on Phase 0).
+9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — implementation-ready scope, technical design, sequence, and acceptance criteria.
 
 ## Repository layout
 
@@ -49,7 +49,7 @@ Phase 0 workspace implementation is **in progress** under `/game`. The four-crat
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-## Source-of-truth rules
+Only Phase 0 and Phase 1 currently have detailed implementation specifications. Phases 2 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.\n\n## Source-of-truth rules
 
 - These documents define intended behavior and constraints; implementation must conform or a decision must be recorded here first.
 - `docs/DECISIONS.md` records material decisions, their status, and rationale.
