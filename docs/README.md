@@ -8,12 +8,18 @@ This folder contains the authoritative project documentation.
 | [Project Status](PROJECT_STATUS.md) | Current milestone, verified state, and next step |
 | [Game Design Baseline](GAME_DESIGN.md) | Approved gameplay direction and explicitly open design questions |
 | [Architecture](ARCHITECTURE.md) | Repository layout, crate boundaries, data, persistence, and testing |
-| [Roadmap](ROADMAP.md) | Phase sequence and expected outcomes |
+| [Roadmap](ROADMAP.md) | Full phase sequence and expected outcomes from foundation through release |
 | [Decision Log](DECISIONS.md) | Accepted, provisional, and open decisions |
 | [Definition of Done](DEFINITION_OF_DONE.md) | Engineering and validation standards |
 | [Contribution Guide](CONTRIBUTING.md) | Human and AI-assisted workflow |
 | [AI Workflow](AI_WORKFLOW.md) | Reusable coding-assistant implementation contract |
-| [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation scope and acceptance criteria |
-| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, and camera follow design (draft, gated on Phase 0) |
+| [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation implementation scope and acceptance criteria |
+| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
+
+## Phase planning policy
+
+The roadmap documents every planned phase with its goal and expected outcomes. **Only Phase 0 and Phase 1 have detailed implementation specifications at this stage.** Phases 2 onward intentionally remain at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
+
+A later phase may begin when its prerequisites are sufficiently defined. Pending PC-only validation does not by itself block implementation of a later phase, but no phase may be marked accepted without its own required evidence.
 
 Update the relevant document in the same change as any material change to its subject. The decision log is the index of record for decisions that affect multiple documents or implementation phases.
