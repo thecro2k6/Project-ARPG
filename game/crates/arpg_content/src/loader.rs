@@ -27,6 +27,10 @@ pub struct ContentBundle {
 pub enum ContentError {
     /// The provided root path does not exist or is not a directory.
     InvalidRoot(PathBuf),
+    /// The content root does not contain the required zones directory.
+    MissingZonesDirectory(PathBuf),
+    /// The zones directory contains no RON files to validate.
+    NoZoneFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -53,6 +57,16 @@ impl fmt::Display for ContentError {
                     path.display()
                 )
             }
+            Self::MissingZonesDirectory(path) => write!(
+                f,
+                "content root '{}' is missing the required 'zones' directory",
+                path.display()
+            ),
+            Self::NoZoneFiles(path) => write!(
+                f,
+                "zones directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -66,7 +80,7 @@ impl fmt::Display for ContentError {
 impl std::error::Error for ContentError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::InvalidRoot(_) => None,
+            Self::InvalidRoot(_) | Self::MissingZonesDirectory(_) | Self::NoZoneFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -82,9 +96,16 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
     let mut bundle = ContentBundle::default();
 
     let zones_dir = root.join("zones");
-    if zones_dir.is_dir() {
-        let zone_files = collect_ron_files(&zones_dir)?;
-        for path in zone_files {
+    if !zones_dir.is_dir() {
+        return Err(ContentError::MissingZonesDirectory(zones_dir));
+    }
+
+    let zone_files = collect_ron_files(&zones_dir)?;
+    if zone_files.is_empty() {
+        return Err(ContentError::NoZoneFiles(zones_dir));
+    }
+
+    for path in zone_files {
             let contents = fs::read_to_string(&path).map_err(|source| ContentError::Io {
                 path: path.clone(),
                 source,
@@ -94,11 +115,10 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
                     path: path.clone(),
                     source,
                 })?;
-            bundle.zones.push(LoadedRecord {
-                source_path: path,
-                data,
-            });
-        }
+        bundle.zones.push(LoadedRecord {
+            source_path: path,
+            data,
+        });
     }
 
     Ok(bundle)
@@ -126,4 +146,27 @@ fn collect_ron_files(dir: &Path) -> Result<Vec<PathBuf>, ContentError> {
 
     files.sort();
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_content_root_without_zones_directory() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        assert!(matches!(
+            load_content_directory(&root),
+            Err(ContentError::MissingZonesDirectory(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_missing_content_root() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/does-not-exist");
+        assert!(matches!(
+            load_content_directory(&root),
+            Err(ContentError::InvalidRoot(_))
+        ));
+    }
 }
