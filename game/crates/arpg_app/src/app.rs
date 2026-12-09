@@ -84,7 +84,9 @@ mod tests {
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
-    use crate::plugins::camera::{CameraFollowConfig, CameraTarget, MainCamera};
+    use crate::plugins::camera::{
+        CameraConfig, CameraFollowConfig, CameraTarget, MainCamera, compute_camera_transform,
+    };
     use crate::plugins::input::{ClickMarker, GroundMoveRequest, GroundSelection};
     use crate::plugins::player::{Player, PlayerMovementModifiers, PlayerMovementState};
     use crate::plugins::world::NavWorld;
@@ -418,6 +420,50 @@ mod tests {
             panic!("expected single MainCamera entity");
         };
         assert!(cam_transform.translation.x > max_cam_coord);
+    }
+
+    #[test]
+    fn camera_config_sync_runs_before_final_follow_transform_update() {
+        let mut app = setup_in_world_gameplay_app();
+
+        // Move the player directly to create a changed follow target in the same
+        // frame that the camera configuration and projection are changed.
+        {
+            let mut player_query = app
+                .world_mut()
+                .query_filtered::<&mut Transform, With<Player>>();
+            let Ok(mut player_transform) = player_query.single_mut(app.world_mut()) else {
+                panic!("expected single Player entity");
+            };
+            player_transform.translation = Vec3::new(12.0, 0.0, 10.0);
+        }
+        {
+            let mut config = app.world_mut().resource_mut::<CameraConfig>();
+            config.yaw_degrees = 70.0;
+            config.distance = 22.0;
+        }
+
+        app.update();
+
+        let target = app.world().resource::<CameraTarget>().position;
+        let config = app.world().resource::<CameraConfig>();
+        let expected = compute_camera_transform(target, config);
+        let mut camera_query = app
+            .world_mut()
+            .query_filtered::<(&Transform, Ref<Projection>), With<MainCamera>>();
+        let Ok((actual_transform, projection)) = camera_query.single(app.world()) else {
+            panic!("expected single MainCamera entity");
+        };
+
+        assert!(projection.is_changed(), "camera config must rebuild Projection");
+        assert!(
+            actual_transform.translation.distance(expected.translation) < 1e-4,
+            "camera follow must write the final transform after projection sync"
+        );
+        assert!(
+            actual_transform.rotation.dot(expected.rotation).abs() > 0.99999,
+            "camera transform must use the updated configuration and final target"
+        );
     }
 
     #[test]
