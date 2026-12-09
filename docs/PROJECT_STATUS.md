@@ -6,7 +6,7 @@
 ## Confirmed
 
 - Root workbench checks passed after reconciling `/game` templates (`npm run lint` and `npm run build` exited with code `0`).
-- Rust workspace created under `/game` with four crates (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`), RON zone assets, and test fixtures, synchronized with the workbench explorer and ZIP exporter.
+- Rust workspace created under `/game` with four crates (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`), RON zone assets, and test fixtures. `/game` is canonical; embedded repository-explorer/export templates under `src/data/` are a separate bootstrap snapshot and must not be treated as automatically synchronized with later `/game` edits.
 - Toolchain and engine pins recorded: `rust-toolchain.toml` pins `1.97.1` (Bevy `0.20.1` documented MSRV, Rust edition `2024`), and `game/Cargo.toml` pins `bevy = "=0.20.1"`, `ron = "0.12"`, `serde = "1.0"`.
 - Bevy `0.20.1` APIs used (`WindowResolution::new(u32, u32)`, `GlobalAmbientLight`, `DirectionalLight::shadow_maps_enabled`, `MessageWriter`/`add_message`, `Camera::viewport_to_world`, `ScalingMode::FixedVertical`, `TransformSystems::Propagate`, `StatesPlugin`, `Single::into_inner`) were cross-checked against `docs.rs/bevy/0.20.1`.
 - Google AI Studio workbench export targets `project-arpg/game/`, excludes docs and CI files, and root `.gitignore` ignores `/game/target/`.
