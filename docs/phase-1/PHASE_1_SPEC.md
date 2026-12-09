@@ -234,7 +234,7 @@ Phase 1 must **not** introduce:
 
 ---
 
-## 5. Planned Implementation Sequence (After Phase 0 Acceptance)
+## 5. Planned Implementation Sequence
 
 1. Carry forward the existing Phase 0 source and document its unverified local checks; do not wait for PC-only validation to begin Phase 1. Fix any concrete defects discovered during implementation.
 2. Add `arpg_domain::navigation` and `arpg_domain::movement` with comprehensive pure unit tests.
@@ -247,7 +247,7 @@ Phase 1 must **not** introduce:
 
 ## 6. Phase 1 Acceptance Criteria
 
-Phase 1 is accepted only when **Phase 0 is accepted** and all of the following pass:
+Phase 1 is accepted when its own implementation and acceptance criteria below are demonstrated. Pending Phase 0 PC-only validation must remain explicitly recorded and must not be represented as passed, but it does not block Phase 1 implementation or acceptance when the Phase 1 work is independently validated.
 
 1. **Automated pure domain tests (`arpg_domain`):**
    - Grid baking inflates static obstacles by `agent_radius` (rounded-corner Minkowski footprint) and rejects out-of-bounds coordinates.
