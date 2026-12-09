@@ -5,7 +5,7 @@ use bevy::transform::TransformSystems;
 use bevy::window::PrimaryWindow;
 
 use crate::plugins::camera::MainCamera;
-use crate::plugins::world::GroundPlane;
+use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
 use crate::states::AppState;
 
 /// Minimum absolute dot product between ray direction and plane normal to avoid
@@ -46,6 +46,18 @@ impl Plugin for InputPlugin {
                     .run_if(in_state(AppState::InWorld)),
             );
     }
+}
+
+/// Returns whether a point lies within the finite square ground plane bounds.
+///
+/// The point must be expressed in the ground plane entity's local coordinate space.
+#[must_use]
+pub fn is_within_ground_bounds(local_position: Vec3, half_extent: f32) -> bool {
+    local_position.is_finite()
+        && half_extent.is_finite()
+        && half_extent > 0.0
+        && local_position.x.abs() <= half_extent
+        && local_position.z.abs() <= half_extent
 }
 
 /// Safely intersects a world-space ray with a plane defined by `plane_origin` and
@@ -129,6 +141,12 @@ fn handle_ground_click(
     let ground_normal = ground_transform.up().as_vec3();
 
     if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
+        let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
+        if !is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT) {
+            debug!("Ignored ground click outside the finite ground plane");
+            return;
+        }
+
         info!(
             "Ground clicked at ({:.2}, {:.2}, {:.2})",
             world_pos.x, world_pos.y, world_pos.z
@@ -174,6 +192,16 @@ fn draw_click_gizmo(selection: Res<GroundSelection>, mut gizmos: Gizmos) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ground_bounds_accept_edges_and_reject_outside_or_invalid_points() {
+        assert!(is_within_ground_bounds(Vec3::new(32.0, 0.0, -32.0), 32.0));
+        assert!(is_within_ground_bounds(Vec3::ZERO, 32.0));
+        assert!(!is_within_ground_bounds(Vec3::new(32.001, 0.0, 0.0), 32.0));
+        assert!(!is_within_ground_bounds(Vec3::new(0.0, 0.0, -32.001), 32.0));
+        assert!(!is_within_ground_bounds(Vec3::NAN, 32.0));
+        assert!(!is_within_ground_bounds(Vec3::ZERO, f32::INFINITY));
+    }
 
     #[test]
     fn ray_intersects_ground_plane_at_expected_coordinate() {
