@@ -12,6 +12,7 @@
 - Google AI Studio workbench export targets `project-arpg/game/`, excludes docs and CI files, and root `.gitignore` ignores `/game/target/`.
 - Phase 0 source hardening committed: ground clicks are constrained to the finite 64m x 64m ground mesh in local space; camera projection FOV/distance values have finite fallbacks and bounds; content loading rejects a missing `zones/` directory or a directory with no RON files; unreachable namespace validation was removed because `ZoneId` already enforces the namespace.
 - Added focused unit tests for ground bounds and camera projection sanitization, plus loader tests for missing content roots/directories. These tests are source-level additions only; they have **not** been executed.
+- Corrected the headless startup test to account for Bevy applying state transitions on the subsequent schedule iteration. This is a source-level test correction and remains unexecuted.
 
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
