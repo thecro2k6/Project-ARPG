@@ -90,21 +90,48 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
 
 ### 3.2 Click-to-Move Contract
 
-1. **Input capture:** Detect `ButtonInput::<MouseButton>::just_pressed(MouseButton::Left)` in `InputSet` (discrete click-to-move; hold-to-steer throttling is deferred as an optional follow-up after baseline feel is validated).
-2. **Ray & bounds:** Convert cursor position via `Camera::viewport_to_world`, intersect ground via `ray_ground_intersection`, and verify `is_within_ground_bounds` in `GroundPlane` local space.
-3. **Destination resolution & invalid clicks:**
-   - Non-finite rays, parallel/grazing rays, behind-origin hits, or clicks outside the `64m × 64m` ground bounds are ignored without altering active movement or `ClickMarker`.
-   - If the clicked point lands inside an inflated obstacle footprint, project along the segment toward the player / search up to `max_clamp_radius = 4.0 m` for the nearest walkable, reachable cell; if found, use that boundary point as the destination.
-   - If no walkable cell is reachable from the player's current position (for example, a disconnected island), ignore the click and preserve current movement state.
-   - If the resolved destination is within `arrival_tolerance` (`0.12 m`) of the player's current position, transition cleanly to `MovementPhase::Idle`, clear waypoints, zero velocity, and hide `ClickMarker`.
-4. **Immediate destination replacement:** Any valid new ground click while `Idle` or `Moving` **immediately replaces** `final_destination` and recomputes waypoints from the player's current position. Existing planar velocity is preserved as the starting velocity of the new step so direction changes curve smoothly instead of resetting speed to `0`.
-5. **Movement & stopping:**
-   - Advance along waypoints using bounded frame delta (`dt.min(max_step_dt)`).
-   - Pop intermediate waypoints when planar distance `<= waypoint_tolerance` (`0.25 m`).
-   - Near the final destination, compute braking distance $d_{\text{stop}} = \frac{\|\mathbf{v}\|^2}{2 a_{\text{decel}}}$. When remaining distance $\le d_{\text{stop}}$, decelerate smoothly toward zero; once remaining distance $\le$ `arrival_tolerance` (`0.12 m`), snap cleanly to `final_destination` (only if walkable), set `velocity = [0.0, 0.0]`, set `MovementPhase::Idle`, and hide `ClickMarker`.
-6. **Marker feedback:** Move `ClickMarker` and amber `Gizmos::circle` to the **resolved walkable destination** (not inside a blocked pillar) and keep it visible only while `MovementPhase::Moving`.
+1. **Input capture — PoE1-style move-only cursor control:**
+   - A left-button press begins a move command immediately. While the button remains held, sample the cursor's ground projection and update the destination as the cursor moves. This is continuous destination retargeting, not direct WASD steering.
+   - On release, retain the most recently accepted destination and continue toward it. A short click therefore remains a complete point-to-point command.
+   - A new press while moving immediately retargets. Ignore clicks over UI when UI exists; Phase 1 has no production UI.
+   - Keep movement input semantically separate from future attack/skill bindings. The move-only action must never trigger a basic attack.
+2. **Ray & bounds:** Convert cursor position via `Camera::viewport_to_world`, intersect ground via `ray_ground_intersection`, and verify `is_within_ground_bounds` in `GroundPlane` local space. While held, only recompute the route when the resolved target cell changes or the retarget threshold is exceeded; do not run A* redundantly every frame.
+3. **Destination resolution & invalid input:**
+   - Non-finite rays, parallel/grazing rays, behind-origin hits, or cursor positions outside the `64m × 64m` ground bounds are ignored without corrupting the current valid destination or path.
+   - If the target lies inside an inflated obstacle footprint, deterministically select the nearest walkable cell within `max_click_clamp_radius = 4.0 m`. Rank by squared distance from the requested point, then stable row-major cell index as tie-breaker. Require reachability from the player's current cell.
+   - If no walkable reachable cell exists, preserve the current destination and path; never route through blocked cells or silently choose a distant unrelated location.
+   - A target within `arrival_tolerance` of the player resolves to Idle, clears the path and velocity, and hides `ClickMarker`.
+4. **Responsive movement and retargeting:**
+   - Use a base movement speed plus a multiplicative movement-speed modifier: `effective_speed = base_move_speed * movement_speed_multiplier * action_speed_multiplier`. Keep these modifiers as separate domain inputs; do not conflate movement speed and action speed. Phase 1 defaults both multipliers to `1.0`; later equipment, buffs, debuffs, and action animations can modify them.
+   - Do not preserve lateral momentum when the desired direction changes. Reorient planar velocity toward the new path direction promptly; no drifting sideways, wide turning arcs, or inertia-based steering.
+   - Use only a very short acceleration ramp for visual/animation continuity. Movement must respond almost immediately to a valid command, and stop/arrival must be crisp with no visible long braking glide.
+   - Face the actual planar velocity/path direction. Rotation should be responsive and shortest-arc; avoid a visibly slow turn-in-place that lets the character slide sideways.
+5. **Movement integration and collision:**
+   - Advance along waypoints using bounded frame delta (`dt.min(max_step_dt)`) and a distance budget (`effective_speed * dt`) so the character cannot overshoot a waypoint when a frame crosses it.
+   - Pop intermediate waypoints when within `waypoint_tolerance`; consume any remaining frame distance across subsequent segments rather than discarding it.
+   - Do not apply a long braking-distance model on ordinary point-to-point movement. Reduce speed only for the final small arrival window, then stop exactly at the validated destination. Never snap through blocked geometry.
+   - Validate every candidate movement segment against the inflated navigation grid. If a segment is blocked, stop safely and request a fresh path; axis sliding is a fallback, not permission to cross a blocked cell.
+6. **Marker feedback:** Move `ClickMarker` and amber `Gizmos::circle` to the **resolved walkable destination** (not inside a blocked pillar). Keep it visible while a destination is active and hide it on arrival or when movement is explicitly cancelled by a future gameplay state.
 
----
+### 3.2.1 PoE1 Movement Reference and Deliberate Adaptations
+
+The target is **Path of Exile 1's classic mouse-driven movement feel**, not a literal recreation of its proprietary simulation:
+
+- **Cursor-directed move-only input:** a press establishes movement and holding updates the ground destination as the cursor moves. Releasing leaves the latest destination active. This avoids requiring repeated clicks for continuous traversal.
+- **Immediate intent response:** the character should begin redirecting promptly. Do not simulate a heavy body with retained lateral momentum or wide steering arcs.
+- **Precise arrival:** movement should stop at the requested reachable point without a conspicuous braking glide or overshoot.
+- **Movement speed as a stat:** base speed is modified multiplicatively by a distinct movement-speed multiplier. Keep action speed as a separate modifier affecting animated actions and locomotion presentation; do not collapse the two into one stat.
+- **Pathing quality:** retain global pathfinding, obstacle clearance, and path smoothing. A* is our implementation choice; the player-facing result should be smooth and reliable around corners and narrow passages.
+- **Facing and animation:** face the actual travel direction responsively. Future locomotion animation should be driven by actual planar velocity and action speed, not used to create artificial movement inertia.
+- **Move-only semantics:** movement input must remain separate from attacks and skills so a movement command can never accidentally trigger an attack.
+
+Public references describe PoE1's movement-speed and action-speed distinction, the move-only binding convention, and GGG's 3.7 pathing/fluidity improvements. They do not disclose exact internal acceleration, braking, or steering constants. Therefore the numeric values below are **Project ARPG tuning hypotheses**, not claims about PoE1's internal values.
+
+References:
+- [PoE Wiki — Moving](https://www.poewiki.net/wiki/Moving)
+- [PoE Wiki — Action speed](https://www.poewiki.net/wiki/Action_speed)
+- [PoE Vault — Beginner guide (move-only binding)](https://www.poe-vault.com/guides/path-of-exile-beginner-guide-welcome-to-wraeclast-fresh-exiles-start-here)
+- [Path of Exile 3.7.0 patch notes (pathing and animation fluidity)](https://poedb.tw/us/Version_3.7.0)
 
 ### 3.3 Navigation & Obstacle Handling Evaluation
 
@@ -157,12 +184,14 @@ All values below are **provisional tuning parameters** stored in configurable st
 
 | Parameter | Provisional Value | Purpose / Rationale |
 |---|---|---|
-| `move_speed` | `6.5 m/s` | Brisk baseline traversal across a `64m` courtyard (~10s end-to-end). |
-| `acceleration` | `45.0 m/s²` | Reaches top speed in ~0.14s for crisp click responsiveness without snapping. |
-| `deceleration` | `55.0 m/s²` | Stops cleanly in ~0.12s without slippery inertia. |
-| `arrival_tolerance` | `0.12 m` | Destination snap/stop threshold preventing micro-oscillation. |
-| `waypoint_tolerance` | `0.25 m` | Smooth corner transition radius along string-pulled waypoints. |
-| `turn_rate_rad_per_sec` | `14.0 rad/s` | Fast ~800°/s visual rotation toward movement direction. |
+| `base_move_speed` | `3.7 m/s` (provisional world-scale baseline) | Starting point inspired by commonly documented PoE1 base movement speed; calibrate against actual player capsule and scene scale. |
+| `movement_speed_multiplier` | `1.0` | Separate multiplicative stat for boots, passives, buffs and debuffs. |
+| `action_speed_multiplier` | `1.0` | Separate multiplier for animation/action rate; distinct from movement speed. |
+| `acceleration` | `80.0 m/s²` | Very short ramp for continuity only; movement should feel almost immediate, not momentum-driven. |
+| `deceleration` | `120.0 m/s²` | Crisp stopping with minimal glide; tune to avoid visible overshoot. |
+| `arrival_tolerance` | `0.10 m` | Small destination completion threshold. |
+| `waypoint_tolerance` | `0.15 m` | Tight waypoint transition radius; carry remaining frame distance across segments. |
+| `turn_rate_rad_per_sec` | `18.0 rad/s` | Responsive shortest-arc facing; tune against animation quality, not as a source of lateral momentum. |
 | `agent_radius` | `0.45 m` | Obstacle inflation radius (`0.35 m` capsule + `0.10 m` clearance). |
 | `nav_cell_size` | `0.50 m` | Grid resolution (`128 × 128` cells for `64m × 64m`). |
 | `max_click_clamp_radius` | `4.0 m` | Maximum search radius to snap an obstacle interior click to a walkable edge. |
