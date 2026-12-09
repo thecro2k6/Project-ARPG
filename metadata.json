@@ -1,0 +1,6 @@
+{
+  "name": "Project ARPG",
+  "description": "Dark-fantasy 3D isometric Phase 0 prototype, RON content validator, and Rust + Bevy 0.20.1 workspace exporter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
