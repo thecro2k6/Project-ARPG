@@ -14,11 +14,11 @@ This folder contains the authoritative project documentation.
 | [Contribution Guide](CONTRIBUTING.md) | Human and AI-assisted workflow |
 | [AI Workflow](AI_WORKFLOW.md) | Reusable coding-assistant implementation contract |
 | [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation implementation scope and acceptance criteria |
-| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
+| [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |\n| [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
 
 ## Phase planning policy
 
-The roadmap documents every planned phase with its goal and expected outcomes. **Only Phase 0 and Phase 1 have detailed implementation specifications at this stage.** Phases 2 onward intentionally remain at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
+The roadmap documents every planned phase with its goal and expected outcomes. **Phase 0, Phase 1, and the active Phase 2 have detailed implementation specifications.** Phase 3 onward intentionally remains at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
 
 A later phase may begin when its prerequisites are sufficiently defined. Pending PC-only validation does not by itself block implementation of a later phase, but no phase may be marked accepted without its own required evidence.
 
