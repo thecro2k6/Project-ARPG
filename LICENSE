@@ -2,7 +2,7 @@ PROJECT ARPG
 NON-COMMERCIAL ATTRIBUTION AND MODIFICATION NOTICE LICENCE
 Version 1.0 — 9 December 2026
 
-Copyright (c) 2026 Project ARPG and its copyright holder.
+Copyright (c) 2026 thecro2k6 (GitHub: @thecro2k6).
 
 1. DEFINITIONS
 
@@ -124,7 +124,18 @@ USE.
 All rights not expressly granted by this Licence are reserved by the copyright
 holder. In particular, all commercial rights are reserved.
 
-10. GOVERNING LAW
+11. EARLIER VERSIONS AND PRIOR GRANTS
+
+This Licence does not revoke, narrow, or retroactively alter any licence validly
+granted for an earlier version or copy of the Work. In particular, an earlier
+revision of the /game workspace contained a notice offering that workspace under
+the MIT License or Apache License, Version 2.0. Any rights already granted to a
+recipient under those earlier terms remain governed by the applicable earlier
+licence for the material and version covered by that grant. This Licence governs
+material distributed under this Licence and does not purport to withdraw rights
+that cannot lawfully be withdrawn.
+
+12. GOVERNING LAW
 
 This Licence is governed by the laws applicable to the copyright holder, without
 regard to conflict-of-law principles, except to the extent that mandatory law
