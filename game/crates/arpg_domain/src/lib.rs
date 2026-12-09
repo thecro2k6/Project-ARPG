@@ -4,3 +4,5 @@
 //! domain rules can be compiled and tested independently.
 
 pub mod ids;
+pub mod movement;
+pub mod navigation;

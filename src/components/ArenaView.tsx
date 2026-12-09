@@ -6,10 +6,17 @@ import {
   Crosshair,
   Flame,
   Grid,
+  LocateFixed,
   RotateCcw,
+  Route,
 } from 'lucide-react';
 import { ArenaViewport } from '../engine/ArenaViewport';
-import type { CameraConfig, GroundClickPoint, HoverPoint } from '../types/arpg';
+import type {
+  CameraConfig,
+  GroundClickPoint,
+  HoverPoint,
+  PlayerNavTelemetry,
+} from '../types/arpg';
 
 interface ArenaViewProps {
   config: CameraConfig;
@@ -36,17 +43,29 @@ export function ArenaView({
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [resetTargetSignal, setResetTargetSignal] = useState(0);
   const [clickPoint, setClickPoint] = useState<GroundClickPoint>({
-    x: 2.5,
+    x: 0,
     y: 0,
-    z: 2.5,
-    distanceFromOrigin: Math.hypot(2.5, 2.5),
+    z: 3.5,
+    distanceFromOrigin: 3.5,
     timestamp: Date.now(),
     clickCount: 0,
+    clamped: false,
+    waypointCount: 0,
   });
   const [hoverPoint, setHoverPoint] = useState<HoverPoint>({
     x: 0,
     z: 0,
     valid: false,
+    walkable: true,
+  });
+  const [telemetry, setTelemetry] = useState<PlayerNavTelemetry>({
+    x: 0,
+    z: 3.5,
+    phase: 'idle',
+    speed: 0,
+    distanceToTarget: 0,
+    waypointCount: 0,
+    clamped: false,
   });
 
   useEffect(() => {
@@ -76,28 +95,55 @@ export function ArenaView({
         resetSignal={resetTargetSignal}
         onGroundClick={setClickPoint}
         onHoverChange={setHoverPoint}
+        onTelemetryChange={setTelemetry}
         onDistanceChange={(distance) => onConfigChange({ ...config, distance })}
+        onFollowChange={(followCamera) =>
+          onConfigChange({ ...config, followCamera })
+        }
       />
 
-      {/* Quiet Top-Left Viewport Instructions (no pill wrappers, no backdrop blur) */}
+      {/* Quiet Top-Left Viewport Instructions & Live Cursor/Player State */}
       <div className="pointer-events-none absolute top-4 left-5 z-10 flex flex-col gap-1">
-        <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
-          <span>Left-click ground to raycast</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF]">
+          <span>Left-click or hold to move</span>
           <span aria-hidden="true">·</span>
           <span>Right-drag or Shift-drag to pan</span>
           <span aria-hidden="true">·</span>
           <span>Scroll to zoom</span>
         </div>
-        <div className="font-mono-tabular text-xs text-[#E5E0D8]/80">
-          {hoverPoint.valid
-            ? `Cursor (${hoverPoint.x.toFixed(2)}, 0.00, ${hoverPoint.z.toFixed(2)})`
-            : 'Cursor off ground plane'}
+        <div className="font-mono-tabular flex flex-wrap items-center gap-2 text-xs text-[#E5E0D8]/85">
+          <span>
+            {hoverPoint.valid
+              ? `Cursor (${hoverPoint.x.toFixed(2)}, ${hoverPoint.z.toFixed(2)})`
+              : 'Cursor off ground'}
+          </span>
+          {hoverPoint.valid && !hoverPoint.walkable && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-amber-400">
+                {hoverPoint.clampedX !== undefined &&
+                hoverPoint.clampedZ !== undefined
+                  ? `Obstacle (clamps to ${hoverPoint.clampedX.toFixed(1)}, ${hoverPoint.clampedZ.toFixed(1)})`
+                  : 'Blocked'}
+              </span>
+            </>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>
+            Player ({telemetry.x.toFixed(2)}, {telemetry.z.toFixed(2)})
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className={telemetry.phase === 'moving' ? 'text-amber-300' : 'text-[#9CA3AF]'}>
+            {telemetry.phase === 'moving'
+              ? `Moving ${telemetry.speed.toFixed(1)} m/s`
+              : 'Idle'}
+          </span>
         </div>
       </div>
 
       {/* Collapsible Bottom Control Dock (Zero Center Occlusion) */}
       <div
-        className={`absolute bottom-5 left-1/2 z-20 w-[min(940px,94vw)] -translate-x-1/2 transition-transform duration-200 ease-out ${
+        className={`absolute bottom-5 left-1/2 z-20 w-[min(980px,94vw)] -translate-x-1/2 transition-transform duration-200 ease-out ${
           dockCollapsed ? 'translate-y-[calc(100%+20px)]' : 'translate-y-0'
         }`}
       >
@@ -126,30 +172,30 @@ export function ArenaView({
         {/* Solid Dark Basalt Dock Surface (No backdrop-blur over WebGL) */}
         <div className="border border-white/10 bg-[#14171D] p-4 shadow-2xl">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/8 pb-3">
-            {/* Selected World Coordinate Readout */}
+            {/* Selected Navigation Target Readout */}
             <div className="flex flex-wrap items-center gap-4">
               <div className="flex items-center gap-2">
                 <Crosshair className="h-4 w-4 text-amber-500" />
                 <span className="text-xs font-medium text-[#9CA3AF]">
-                  Ground Hit
+                  Destination
                 </span>
               </div>
-              <div className="font-mono-tabular flex items-center gap-3 text-sm text-[#E5E0D8]">
+              <div className="font-mono-tabular flex flex-wrap items-center gap-3 text-sm text-[#E5E0D8]">
                 <span>X {clickPoint.x.toFixed(2)}</span>
-                <span className="text-white/20">/</span>
-                <span>Y {clickPoint.y.toFixed(2)}</span>
                 <span className="text-white/20">/</span>
                 <span>Z {clickPoint.z.toFixed(2)}</span>
                 <span className="text-xs text-[#9CA3AF]">
-                  ({clickPoint.distanceFromOrigin.toFixed(2)}m from origin ·{' '}
-                  {clickPoint.clickCount} clicks)
+                  {telemetry.phase === 'moving'
+                    ? `${telemetry.distanceToTarget.toFixed(2)}m remaining · ${telemetry.waypointCount} wp`
+                    : `${clickPoint.distanceFromOrigin.toFixed(2)}m from origin · ${clickPoint.clickCount} moves`}
+                  {clickPoint.clamped ? ' · clamped' : ''}
                 </span>
               </div>
             </div>
 
             {/* Camera Presets & Projection Toggle */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center bg-[#0B0D10] p-0.5 border border-white/8">
+              <div className="flex items-center border border-white/8 bg-[#0B0D10] p-0.5">
                 {CAMERA_PRESETS.map((preset) => {
                   const active =
                     Math.abs(config.pitchDeg - preset.pitchDeg) < 1 &&
@@ -178,7 +224,7 @@ export function ArenaView({
                 })}
               </div>
 
-              <div className="flex items-center bg-[#0B0D10] p-0.5 border border-white/8">
+              <div className="flex items-center border border-white/8 bg-[#0B0D10] p-0.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -211,7 +257,7 @@ export function ArenaView({
 
           {/* Sliders & Scene Toggles */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-            <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3 min-w-[280px]">
+            <div className="grid min-w-[260px] flex-1 grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#9CA3AF]">Camera Pitch</span>
@@ -282,8 +328,41 @@ export function ArenaView({
               </label>
             </div>
 
-            {/* Scene Reference Toggles */}
+            {/* Scene & Navigation Toggles */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onConfigChange({ ...config, showPath: !config.showPath })
+                }
+                className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  config.showPath
+                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+                    : 'border-white/10 bg-[#0B0D10] text-[#9CA3AF] hover:text-[#E5E0D8]'
+                }`}
+              >
+                <Route className="h-3.5 w-3.5" />
+                <span>Path</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onConfigChange({
+                    ...config,
+                    followCamera: !config.followCamera,
+                  })
+                }
+                className={`flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  config.followCamera
+                    ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+                    : 'border-white/10 bg-[#0B0D10] text-[#9CA3AF] hover:text-[#E5E0D8]'
+                }`}
+              >
+                <LocateFixed className="h-3.5 w-3.5" />
+                <span>Follow</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() =>
@@ -299,7 +378,7 @@ export function ArenaView({
                 }`}
               >
                 <Compass className="h-3.5 w-3.5" />
-                <span>Origin Axes</span>
+                <span>Axes</span>
               </button>
 
               <button
@@ -314,7 +393,7 @@ export function ArenaView({
                 }`}
               >
                 <Grid className="h-3.5 w-3.5" />
-                <span>1m Grid</span>
+                <span>Grid</span>
               </button>
 
               <button
@@ -341,7 +420,7 @@ export function ArenaView({
                 className="flex items-center gap-1.5 border border-white/10 bg-[#0B0D10] px-2.5 py-1.5 text-xs font-medium text-[#E5E0D8] transition-colors hover:border-white/25 whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset View</span>
+                <span>Reset</span>
               </button>
             </div>
           </div>

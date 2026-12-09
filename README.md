@@ -11,7 +11,7 @@ The Three.js arena in the workbench is a prototyping and tooling surface. It is 
 
 ## Current project status
 
-The current milestone is **Phase 1 — Player, Camera, and Movement**. The Phase 0 Rust/Bevy workspace and source implementation are in place; its Cargo compilation, tests, Clippy, content validation, and native Bevy smoke test remain **unverified** pending a Rust-enabled PC. The Phase 1 specification is implementation-ready, and its implementation may proceed without waiting for those Phase 0 PC-only checks. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 1 — Player, Camera, and Movement**. Both Phase 0 and Phase 1 Rust/Bevy source implementations are in place under `/game` (pure domain navigation and movement in `arpg_domain`, plus player, input, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 

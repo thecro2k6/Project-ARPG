@@ -8,6 +8,8 @@ export interface CameraConfig {
   showOriginAxes: boolean;
   showGrid: boolean;
   showBraziers: boolean;
+  showPath: boolean;
+  followCamera: boolean;
 }
 
 export interface GroundClickPoint {
@@ -17,12 +19,27 @@ export interface GroundClickPoint {
   distanceFromOrigin: number;
   timestamp: number;
   clickCount: number;
+  clamped?: boolean;
+  waypointCount?: number;
 }
 
 export interface HoverPoint {
   x: number;
   z: number;
   valid: boolean;
+  walkable: boolean;
+  clampedX?: number;
+  clampedZ?: number;
+}
+
+export interface PlayerNavTelemetry {
+  x: number;
+  z: number;
+  phase: 'idle' | 'moving';
+  speed: number;
+  distanceToTarget: number;
+  waypointCount: number;
+  clamped: boolean;
 }
 
 export type RepoCategory =

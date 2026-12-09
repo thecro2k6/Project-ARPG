@@ -1,6 +1,6 @@
 # Phase 1 Specification — Player, Camera, and Movement
 
-**Status:** Implementation-ready specification — implementation may proceed; Phase 0 local validation remains pending  
+**Status:** Implemented in `/game` source — awaiting Cargo & native PC validation (Phase 0 local validation also remains pending)  
 **Scope:** Player representation, click-to-move navigation, static obstacle handling, and smooth fixed-angle camera follow  
 **Last updated:** 2026-12-09  
 
@@ -47,13 +47,13 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
   - When the camera was stationary in Phase 0, `PostUpdate` was harmless. Once `CameraTarget` moves continuously in Phase 1, running camera follow in `Update` -> `TransformSystems::Propagate` -> `handle_ground_click` in `PostUpdate` causes two problems:
     1. The user clicked a pixel rendered with the **previous** frame's `GlobalTransform` (propagated at the end of frame `N - 1`), whereas `PostUpdate` in frame `N` would unproject using frame `N`'s **newly moved** camera `GlobalTransform`.
     2. Writing `GroundClickMessage` in `PostUpdate` means `Update`-stage navigation and movement systems would not read the click until frame `N + 1`.
-  - **Phase 1 resolution:** Define explicit `SystemSet` ordering in `Update`:
-    `InputSet -> NavigationSet -> MovementSet -> CameraFollowSet -> VisualSyncSet`
-    1. `InputSet` raycasts using `MainCamera`'s rendered-frame `GlobalTransform` (exact match for the frame currently displayed to the user).
-    2. `NavigationSet` resolves the destination and updates `NavPath` (throttled on cell/threshold change) in the same frame.
-    3. `MovementSet` advances `Player` `Transform` and sets `MovementPhase::Idle` on arrival.
-    4. `CameraFollowSet` damps `CameraTarget.position` and immediately updates `MainCamera`'s `Transform` (without mutating `Projection` unless `CameraConfig` changed).
-    5. `VisualSyncSet` updates `ClickMarker` `Transform`/`Visibility` and `Gizmos::circle` before `PostUpdate` runs `TransformSystems::Propagate` for rendering.
+  - **Phase 1 resolution:** Define explicit `SystemSet` ordering in `Update` (`GameplaySet`):
+    `Input -> Navigation -> Movement -> CameraFollow -> VisualSync`
+    1. `GameplaySet::Input` raycasts using `MainCamera`'s rendered-frame `GlobalTransform` (exact match for the frame currently displayed to the user).
+    2. `GameplaySet::Navigation` resolves the destination and updates `PlanarMovementState` (throttled on cell/threshold change) in the same frame.
+    3. `GameplaySet::Movement` advances `Player` `Transform` and sets `MovementPhase::Idle` on arrival.
+    4. `GameplaySet::CameraFollow` damps `CameraTarget.position` and immediately updates `MainCamera`'s `Transform` (without mutating `Projection` unless `CameraConfig` changed).
+    5. `GameplaySet::VisualSync` updates `ClickMarker` `Transform`/`Visibility` and `Gizmos::circle` before `PostUpdate` runs `TransformSystems::Propagate` for rendering.
 
 ### 2.4 Missing Abstractions Needed for Phase 1
 
@@ -76,11 +76,11 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
 
 - **Player entity** spawned `OnEnter(AppState::InWorld)` at a validated walkable spawn coordinate (default `(0.0, 0.0, 3.5)` facing `-Z`):
   - `Player` (marker component)
-  - `PlayerMovementConfig(MovementConfig)` (configurable movement tuning wrapper)
-  - `PlayerMovementState` (owns `MovementPhase`, planar velocity `[f32; 2]`, yaw `f32`, `VecDeque<[f32; 2]>` remaining waypoints, and `Option<[f32; 2]>` final destination)
+  - `PlayerMovementConfig` (wraps `MovementConfig`), `PlayerMovementModifiers` (wraps `MovementModifiers`)
+  - `PlayerMovementState` (wraps pure-domain `PlanarMovementState`: `MovementPhase`, scalar `current_speed`, normalized `active_direction`, `facing_yaw`, `VecDeque<PlanarPoint>` remaining waypoints, and `Option<PlanarPoint>` `final_destination`)
   - `Transform` (world-space ground-anchored `translation` with `y = 0.0`, Y-axis `rotation` from facing yaw) + `GlobalTransform` + `Visibility`
 - **Placeholder visual representation:**
-  - Child visual mesh entities attached to the `Player` entity so the logical root `Transform` remains anchored at `Y = 0.0` on the ground plane:
+  - Child visual mesh entities (`ChildOf`) attached to the `Player` entity so the logical root `Transform` remains anchored at `Y = 0.0` on the ground plane:
     - Body: `Capsule3d::new(0.35, 0.90)` (total height `1.60 m`, offset `+0.80 m` on Y) in muted dark-iron `StandardMaterial`.
     - Facing indicator: small `Cuboid::new(0.24, 0.16, 0.30)` visor/crest at `(0.0, 1.25, -0.32)` in muted amber/brass so facing direction and turning behavior are unmistakable from the `48°` isometric angle.
   - No production skeletal meshes, glTF rigs, animation state machines, or physics rigidbodies are introduced in Phase 1.
@@ -89,8 +89,8 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
 
 | Layer | Owns | Must Not Own |
 |---|---|---|
-| `arpg_domain` | `MovementConfig`, `MovementPhase`, `PlanarKinematics`, `NavGrid2d`, A* pathfinder, string-pulling, nearest-walkable projection, pure `f32` planar math | `bevy::*`, `Transform`, `Entity`, `Time`, `Assets`, `StandardMaterial` |
-| `arpg_app` | `Player`, `PlayerMovementConfig`, `PlayerMovementState`, `NavWorldResource`, input raycasting, mesh spawning, `Transform` sync, `CameraTarget` smoothing | Duplicate pathfinding or duplicated arrival/deceleration math |
+| `arpg_domain` | `MovementConfig`, `MovementModifiers`, `MovementPhase`, `PlanarMovementState`, `NavGrid2d`, `ObstacleFootprint`, A* pathfinder, string-pulling, nearest-walkable projection, pure `f32` planar math | `bevy::*`, `Transform`, `Entity`, `Time`, `Assets`, `StandardMaterial` |
+| `arpg_app` | `Player`, `PlayerMovementConfig`, `PlayerMovementModifiers`, `PlayerMovementState`, `NavWorld`, `GameplaySet`, input raycasting, mesh spawning, `Transform` sync, `CameraTarget` smoothing | Duplicate pathfinding or duplicated arrival/deceleration math |
 
 ---
 
@@ -174,7 +174,6 @@ Three navigation strategies were evaluated for Project ARPG's handcrafted connec
 - **Safe string-pulling:** Post-process A* waypoints using **supercover grid line-of-sight** (visiting all touched cells including both orthogonal cells when crossing a grid corner) so path smoothing produces straight diagonals without ever clipping an inflated corner.
 - **Reliable narrow passages:** Authored narrow passages must maintain clear geometric width $\ge 2 \cdot \text{agent\_radius} + \text{nav\_cell\_size}$ (`>= 1.40 m`, verified via a `1.50 m`–`2.00 m` narrow-passage test fixture) so at least one continuous walkable cell lane survives inflation; if floating-point drift puts a player position marginally on a blocked border cell, A* permits stepping out from an adjacent walkable neighbor within 1 cell before failing.
 - **Unreachable destinations:** Connected-component check rejects disconnected destinations in $O(1)$ without flooding the full grid; bounded nearest-walkable projection (`4.0 m`) only considers cells sharing the player's `component_id`.
-- undefined
 
 ---
 
@@ -234,14 +233,14 @@ Phase 1 must **not** introduce:
 
 ---
 
-## 5. Planned Implementation Sequence
+## 5. Implementation Sequence & Status
 
-1. Carry forward the existing Phase 0 source and document its unverified local checks; do not wait for PC-only validation to begin Phase 1. Fix any concrete defects discovered during implementation.
-2. Add `arpg_domain::navigation` and `arpg_domain::movement` with comprehensive pure unit tests.
-3. Update `arpg_app::plugins::world` to register static obstacle footprints for the origin plinth and courtyard pillars and define a clear walkable player spawn coordinate.
-4. Add `arpg_app::plugins::player` (or `movement` + `navigation` runtime modules) and refactor `camera.rs` + `input.rs` into the ordered `Update` pipeline (`InputSet -> NavigationSet -> MovementSet -> CameraFollowSet -> VisualSyncSet`).
-5. Add headless Bevy integration tests in `arpg_app` covering click -> route -> arrival -> camera follow clamp.
-6. Run the full workspace validation suite and native manual smoke test.
+1. **Completed in source:** Carried forward Phase 0 source with unverified local checks accurately documented; fixed Phase 0 schedule readiness for Phase 1.
+2. **Completed in source:** Added `arpg_domain::navigation` (`NavGrid2d`, rounded-corner obstacle inflation, connected components, deterministic integer-cost A*, supercover LOS smoothing) and `arpg_domain::movement` (`MovementConfig`, `MovementModifiers`, `PlanarMovementState`, throttled held-cursor retargeting, scalar-speed projection) with unit tests.
+3. **Completed in source:** Updated `arpg_app::plugins::world` (`NavWorld`, courtyard plinth/pillar footprints, `PLAYER_SPAWN_POSITION`, and headless construction support).
+4. **Completed in source:** Added `arpg_app::plugins::player` (`PlayerPlugin`) and refactored `camera.rs` + `input.rs` into the ordered `Update` pipeline (`GameplaySet::{Input, Navigation, Movement, CameraFollow, VisualSync}`).
+5. **Completed in source:** Added headless Bevy integration tests (`build_headless_gameplay_app`) in `arpg_app` covering spawn, click/hold/release, $180^\circ$ retargeting, pillar navigation/clamping, and smoothed edge-clamped camera follow.
+6. **Pending (requires Rust-enabled host):** Run the full workspace validation suite (`cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`) and native manual smoke test (`cargo run -p arpg_app`).
 
 ---
 

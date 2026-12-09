@@ -1,9 +1,9 @@
-//! Mouse cursor ground-plane raycasting and click marker visualization.
+//! Mouse cursor ground-plane raycasting, move-only button handling, and destination marker sync.
 
 use bevy::prelude::*;
-use bevy::transform::TransformSystems;
 use bevy::window::PrimaryWindow;
 
+use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
 use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
 use crate::states::AppState;
@@ -12,39 +12,85 @@ use crate::states::AppState;
 /// parallel or extreme near-horizon intersections.
 const MIN_RAY_PLANE_DOT: f32 = 1e-4;
 
-/// Message emitted whenever a left-click intersects the ground plane.
+/// Message emitted on an initial left mouse press intersecting the ground plane.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct GroundClickMessage {
     /// World-space intersection point on the ground plane.
     pub world_position: Vec3,
 }
 
-/// Stores the most recently clicked ground coordinate.
-#[derive(Resource, Debug, Default, Clone, Copy)]
+/// Move-only cursor navigation sample emitted on press and while held.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct GroundMoveRequest {
+    /// World-space intersection point on the ground plane.
+    pub world_position: Vec3,
+    /// `false` on initial press (`just_pressed`), `true` while button remains held.
+    pub is_held: bool,
+}
+
+/// Stores the currently active resolved world-space movement destination, if any.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
 pub struct GroundSelection {
-    /// Last selected world-space position, if any.
+    /// Active resolved walkable destination in world space, or `None` when idle.
     pub last_world_position: Option<Vec3>,
 }
 
-/// Marker component for the visual ground-click indicator entity.
+/// Marker component for the visual ground-destination indicator entity.
 #[derive(Component, Debug)]
 pub struct ClickMarker;
 
-/// Registers ground-click raycasting and debug marker visualization.
-pub struct InputPlugin;
+/// Registers cursor raycasting, move-only ground input, and destination marker visuals.
+#[derive(Debug, Clone, Copy)]
+pub struct InputPlugin {
+    /// Enables debug circle gizmo rendering (disable in headless tests without `GizmoPlugin`).
+    pub enable_gizmos: bool,
+}
+
+impl Default for InputPlugin {
+    fn default() -> Self {
+        Self {
+            enable_gizmos: true,
+        }
+    }
+}
+
+impl InputPlugin {
+    /// Creates a headless-compatible [`InputPlugin`] without gizmo systems.
+    #[must_use]
+    pub const fn headless() -> Self {
+        Self {
+            enable_gizmos: false,
+        }
+    }
+}
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<GroundClickMessage>()
+            .add_message::<GroundMoveRequest>()
             .init_resource::<GroundSelection>()
             .add_systems(OnEnter(AppState::InWorld), spawn_click_marker)
-            .add_systems(
-                PostUpdate,
-                (handle_ground_click, update_click_marker, draw_click_gizmo)
-                    .chain()
-                    .after(TransformSystems::Propagate)
-                    .run_if(in_state(AppState::InWorld)),
-            );
+            .add_systems(Update, handle_ground_click.in_set(GameplaySet::Input))
+            .add_systems(Update, update_click_marker.in_set(GameplaySet::VisualSync));
+
+        if self.enable_gizmos {
+            app.add_systems(Update, draw_click_gizmo.in_set(GameplaySet::VisualSync));
+        }
+    }
+}
+
+/// Classifies the dedicated move-only left mouse button state:
+/// - `Some(false)` on initial press (`just_pressed`)
+/// - `Some(true)` while continuously held (`pressed` after initial frame)
+/// - `None` when released / not held.
+#[must_use]
+pub fn classify_move_button(buttons: &ButtonInput<MouseButton>) -> Option<bool> {
+    if buttons.just_pressed(MouseButton::Left) {
+        Some(false)
+    } else if buttons.pressed(MouseButton::Left) {
+        Some(true)
+    } else {
+        None
     }
 }
 
@@ -97,42 +143,60 @@ pub fn ray_ground_intersection(
 
 fn spawn_click_marker(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
-    let marker_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.96, 0.62, 0.04),
-        emissive: LinearRgba::rgb(1.4, 0.75, 0.08),
-        perceptual_roughness: 0.25,
-        ..default()
-    });
+    if let (Some(mut meshes), Some(mut materials)) = (meshes, materials) {
+        let marker_mat = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.96, 0.62, 0.04),
+            emissive: LinearRgba::rgb(1.4, 0.75, 0.08),
+            perceptual_roughness: 0.25,
+            ..default()
+        });
 
-    commands.spawn((
-        ClickMarker,
-        Mesh3d(meshes.add(Sphere::new(0.22))),
-        MeshMaterial3d(marker_mat),
-        Transform::from_xyz(0.0, 0.22, 0.0),
-        Visibility::Hidden,
-    ));
+        commands.spawn((
+            ClickMarker,
+            Mesh3d(meshes.add(Sphere::new(0.22))),
+            MeshMaterial3d(marker_mat),
+            Transform::from_xyz(0.0, 0.22, 0.0),
+            Visibility::Hidden,
+        ));
+    } else {
+        commands.spawn((
+            ClickMarker,
+            Transform::from_xyz(0.0, 0.22, 0.0),
+            GlobalTransform::default(),
+            Visibility::Hidden,
+        ));
+    }
 }
 
 fn handle_ground_click(
     buttons: Res<ButtonInput<MouseButton>>,
-    window: Single<&Window, With<PrimaryWindow>>,
-    camera_query: Single<(&Camera, &GlobalTransform), (With<MainCamera>, Without<GroundPlane>)>,
-    ground_transform: Single<&GlobalTransform, (With<GroundPlane>, Without<MainCamera>)>,
-    mut selection: ResMut<GroundSelection>,
+    window_query: Query<&Window, With<PrimaryWindow>>,
+    camera_query: Query<(&Camera, &GlobalTransform), (With<MainCamera>, Without<GroundPlane>)>,
+    ground_query: Query<&GlobalTransform, (With<GroundPlane>, Without<MainCamera>)>,
+    mut move_requests: MessageWriter<GroundMoveRequest>,
     mut click_messages: MessageWriter<GroundClickMessage>,
 ) {
-    if !buttons.just_pressed(MouseButton::Left) {
+    let Some(is_held) = classify_move_button(&buttons) else {
         return;
-    }
+    };
+
+    let Ok(window) = window_query.single() else {
+        return;
+    };
+    let Ok((camera, camera_transform)) = camera_query.single() else {
+        return;
+    };
+    let Ok(ground_transform) = ground_query.single() else {
+        return;
+    };
 
     let Some(cursor_pos) = window.cursor_position() else {
         return;
     };
 
-    let (camera, camera_transform) = *camera_query;
     let Ok(ray) = camera.viewport_to_world(camera_transform, cursor_pos) else {
         return;
     };
@@ -143,17 +207,22 @@ fn handle_ground_click(
     if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
         let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
         if !is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT) {
-            debug!("Ignored ground click outside the finite ground plane");
+            debug!("Ignored ground cursor sample outside the finite ground plane");
             return;
         }
 
-        info!(
-            "Ground clicked at ({:.2}, {:.2}, {:.2})",
-            world_pos.x, world_pos.y, world_pos.z
-        );
-        selection.last_world_position = Some(world_pos);
-        click_messages.write(GroundClickMessage {
+        if !is_held {
+            info!(
+                "Ground clicked at ({:.2}, {:.2}, {:.2})",
+                world_pos.x, world_pos.y, world_pos.z
+            );
+            click_messages.write(GroundClickMessage {
+                world_position: world_pos,
+            });
+        }
+        move_requests.write(GroundMoveRequest {
             world_position: world_pos,
+            is_held,
         });
     } else {
         debug!("Ignored invalid or off-plane ground click ray");
@@ -162,18 +231,23 @@ fn handle_ground_click(
 
 fn update_click_marker(
     selection: Res<GroundSelection>,
-    marker: Single<(&mut Transform, &mut Visibility), With<ClickMarker>>,
+    mut marker_query: Query<(&mut Transform, &mut Visibility), With<ClickMarker>>,
 ) {
     if !selection.is_changed() {
         return;
     }
 
+    let Ok((mut transform, mut visibility)) = marker_query.single_mut() else {
+        return;
+    };
+
     if let Some(pos) = selection.last_world_position
         && pos.is_finite()
     {
-        let (mut transform, mut visibility) = marker.into_inner();
         transform.translation = Vec3::new(pos.x, pos.y + 0.22, pos.z);
         *visibility = Visibility::Visible;
+    } else {
+        *visibility = Visibility::Hidden;
     }
 }
 
@@ -192,6 +266,21 @@ fn draw_click_gizmo(selection: Res<GroundSelection>, mut gizmos: Gizmos) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_button_classification_tracks_press_hold_and_release() {
+        let mut buttons = ButtonInput::<MouseButton>::default();
+        assert_eq!(classify_move_button(&buttons), None);
+
+        buttons.press(MouseButton::Left);
+        assert_eq!(classify_move_button(&buttons), Some(false));
+
+        buttons.clear_just_pressed(MouseButton::Left);
+        assert_eq!(classify_move_button(&buttons), Some(true));
+
+        buttons.release(MouseButton::Left);
+        assert_eq!(classify_move_button(&buttons), None);
+    }
 
     #[test]
     fn ground_bounds_accept_edges_and_reject_outside_or_invalid_points() {

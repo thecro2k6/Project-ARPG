@@ -371,27 +371,236 @@ export function createClickMarker(runeTexture: THREE.CanvasTexture): {
 }
 
 /**
- * Subtle cursor hover ring showing live ground-plane tracking before click.
+ * Subtle cursor hover ring showing live ground-plane tracking and obstacle walkability.
  */
-export function createHoverReticle(): THREE.Group {
+export function createHoverReticle(): {
+  group: THREE.Group;
+  ringMaterial: THREE.MeshBasicMaterial;
+  clampedRing: THREE.Mesh;
+} {
   const group = new THREE.Group();
   group.name = 'GroundHoverReticle';
 
+  const ringMaterial = new THREE.MeshBasicMaterial({
+    color: 0xe5e0d8,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.32, 0.37, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0xe5e0d8,
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-    }),
+    new THREE.RingGeometry(0.32, 0.38, 32),
+    ringMaterial,
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.02;
+  ring.position.y = 0.022;
   ring.renderOrder = 2;
   group.add(ring);
 
-  return group;
+  const clampedRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.24, 0.30, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    }),
+  );
+  clampedRing.rotation.x = -Math.PI / 2;
+  clampedRing.position.y = 0.024;
+  clampedRing.renderOrder = 2;
+  clampedRing.visible = false;
+
+  return { group, ringMaterial, clampedRing };
+}
+
+/**
+ * Composite 8-part controllable player character anchored at ground level (y = 0),
+ * facing local -Z with an amber visor crest and articulated stride pivots.
+ */
+export function createPlayerCharacter(palette: MaterialPalette): {
+  group: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  torsoGroup: THREE.Group;
+} {
+  const group = new THREE.Group();
+  group.name = 'PlayerCharacter';
+
+  addContactShadow(group, 0.9, palette.contactShadow);
+
+  // Subtle base ring grounding player position on y = 0
+  const footRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.47, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xd97706,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    }),
+  );
+  footRing.rotation.x = -Math.PI / 2;
+  footRing.position.y = 0.016;
+  footRing.renderOrder = 2;
+  group.add(footRing);
+
+  // Articulated leg pivots (hip height y = 0.56)
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.14, 0.56, 0);
+  const leftBoot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.1, 0.56, 8),
+    palette.forgedIron,
+  );
+  leftBoot.position.y = -0.28;
+  leftBoot.castShadow = true;
+  leftLegPivot.add(leftBoot);
+  group.add(leftLegPivot);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.14, 0.56, 0);
+  const rightBoot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.1, 0.56, 8),
+    palette.forgedIron,
+  );
+  rightBoot.position.y = -0.28;
+  rightBoot.castShadow = true;
+  rightLegPivot.add(rightBoot);
+  group.add(rightLegPivot);
+
+  // Upper body assembly (for subtle stride bob)
+  const torsoGroup = new THREE.Group();
+  group.add(torsoGroup);
+
+  // Lower battle coat / tassets
+  const coat = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.34, 0.46, 8),
+    palette.stoneDark,
+  );
+  coat.position.y = 0.68;
+  coat.castShadow = true;
+  coat.receiveShadow = true;
+  torsoGroup.add(coat);
+
+  // Armored cuirass
+  const cuirass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.21, 0.48, 8),
+    palette.forgedIron,
+  );
+  cuirass.position.y = 1.06;
+  cuirass.scale.set(1.12, 1, 0.82);
+  cuirass.castShadow = true;
+  torsoGroup.add(cuirass);
+
+  // Aged bronze belt / sash ring
+  const sash = new THREE.Mesh(
+    new THREE.TorusGeometry(0.22, 0.035, 8, 16),
+    palette.agedBronze,
+  );
+  sash.rotation.x = Math.PI / 2;
+  sash.position.y = 0.85;
+  torsoGroup.add(sash);
+
+  // Pauldrons
+  for (const side of [-1, 1]) {
+    const pauldron = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      palette.agedBronze,
+    );
+    pauldron.position.set(side * 0.32, 1.24, 0);
+    pauldron.rotation.z = -side * 0.32;
+    pauldron.castShadow = true;
+    torsoGroup.add(pauldron);
+  }
+
+  // Hooded helm
+  const helm = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.15, 0.24, 8),
+    palette.stoneTrim,
+  );
+  helm.position.y = 1.46;
+  helm.castShadow = true;
+  torsoGroup.add(helm);
+
+  // Forward-facing amber visor crest (-Z is forward)
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.08, 0.18),
+    palette.emberCore,
+  );
+  visor.position.set(0, 1.45, -0.13);
+  torsoGroup.add(visor);
+
+  return { group, leftLegPivot, rightLegPivot, torsoGroup };
+}
+
+export const MAX_PATH_VERTICES = 128;
+export const MAX_PATH_PIPS = 64;
+export const MAX_WAYPOINT_NODES = 24;
+
+export interface PathIndicator {
+  group: THREE.Group;
+  line: THREE.Line;
+  linePositions: Float32Array;
+  pips: THREE.InstancedMesh;
+  nodes: THREE.InstancedMesh;
+}
+
+/**
+ * Pre-allocated zero-GC ground navigation path indicator consisting of:
+ * 1. Continuous glowing route polyline from player through remaining waypoints.
+ * 2. Animated directional diamond breadcrumbs traveling along the route.
+ * 3. Intermediate corner rings highlighting A* obstacle-avoidance pivots.
+ */
+export function createPathIndicator(): PathIndicator {
+  const group = new THREE.Group();
+  group.name = 'NavigationPathIndicator';
+
+  const linePositions = new Float32Array(MAX_PATH_VERTICES * 3);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(linePositions, 3),
+  );
+  lineGeo.setDrawRange(0, 0);
+
+  const lineMat = new THREE.LineBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  });
+  const line = new THREE.Line(lineGeo, lineMat);
+  line.frustumCulled = false;
+  line.renderOrder = 4;
+  group.add(line);
+
+  const pipGeo = new THREE.OctahedronGeometry(0.09, 0);
+  pipGeo.scale(0.85, 0.35, 1.35);
+  const pipMat = new THREE.MeshBasicMaterial({
+    color: 0xfde68a,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const pips = new THREE.InstancedMesh(pipGeo, pipMat, MAX_PATH_PIPS);
+  pips.count = 0;
+  pips.frustumCulled = false;
+  pips.renderOrder = 5;
+  group.add(pips);
+
+  const nodeGeo = new THREE.RingGeometry(0.13, 0.19, 16);
+  nodeGeo.rotateX(-Math.PI / 2);
+  const nodeMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const nodes = new THREE.InstancedMesh(nodeGeo, nodeMat, MAX_WAYPOINT_NODES);
+  nodes.count = 0;
+  nodes.frustumCulled = false;
+  nodes.renderOrder = 4;
+  group.add(nodes);
+
+  return { group, line, linePositions, pips, nodes };
 }
 
 /**

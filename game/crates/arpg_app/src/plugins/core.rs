@@ -1,21 +1,34 @@
-//! Core application lifecycle plugin.
+//! Core application lifecycle plugin and ordered Update schedule configuration.
 
 use bevy::prelude::*;
 
+use crate::plugins::GameplaySet;
 use crate::startup::complete_boot;
 use crate::states::AppState;
 
-/// Registers core application states and boot transitions.
+/// Registers core application states, boot transitions, and [`GameplaySet`] ordering.
 pub struct CorePlugin;
 
 impl Plugin for CorePlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<AppState>()
+            .configure_sets(
+                Update,
+                (
+                    GameplaySet::Input,
+                    GameplaySet::Navigation,
+                    GameplaySet::Movement,
+                    GameplaySet::CameraFollow,
+                    GameplaySet::VisualSync,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::InWorld)),
+            )
             .add_systems(Update, complete_boot.run_if(in_state(AppState::Boot)))
             .add_systems(OnEnter(AppState::InWorld), log_in_world_ready);
     }
 }
 
 fn log_in_world_ready() {
-    info!("Project ARPG Phase 0 scene ready (left-click ground to place marker)");
+    info!("Project ARPG Phase 1 scene ready (press or hold LMB on ground to move)");
 }

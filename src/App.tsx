@@ -19,6 +19,8 @@ const DEFAULT_CAMERA_CONFIG: CameraConfig = {
   showOriginAxes: true,
   showGrid: true,
   showBraziers: true,
+  showPath: true,
+  followCamera: true,
 };
 
 function loadInitialCameraConfig(): CameraConfig {
@@ -53,6 +55,14 @@ function loadInitialCameraConfig(): CameraConfig {
         typeof parsed.showBraziers === 'boolean'
           ? parsed.showBraziers
           : DEFAULT_CAMERA_CONFIG.showBraziers,
+      showPath:
+        typeof parsed.showPath === 'boolean'
+          ? parsed.showPath
+          : DEFAULT_CAMERA_CONFIG.showPath,
+      followCamera:
+        typeof parsed.followCamera === 'boolean'
+          ? parsed.followCamera
+          : DEFAULT_CAMERA_CONFIG.followCamera,
     };
   } catch {
     return DEFAULT_CAMERA_CONFIG;

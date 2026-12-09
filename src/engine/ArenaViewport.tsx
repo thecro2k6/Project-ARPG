@@ -1,17 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { CameraConfig, GroundClickPoint, HoverPoint } from '../types/arpg';
+import type {
+  CameraConfig,
+  GroundClickPoint,
+  HoverPoint,
+  PlayerNavTelemetry,
+} from '../types/arpg';
 import {
   createBasaltObelisk,
   createClickMarker,
   createEmberBrazier,
   createHoverReticle,
   createOriginMonument,
+  createPathIndicator,
   createPerimeterCrags,
+  createPlayerCharacter,
   createReferenceSentinel,
+  MAX_PATH_PIPS,
+  MAX_PATH_VERTICES,
+  MAX_WAYPOINT_NODES,
   type MaterialPalette,
 } from './arenaGeometry';
+import {
+  DEFAULT_MOVEMENT_CONFIG,
+  NavGrid2d,
+  PlanarMovementController,
+  type ObstacleFootprint,
+} from './navigation';
 import {
   createContactShadowTexture,
   createForgedMetalTexture,
@@ -24,7 +40,9 @@ interface ArenaViewportProps {
   resetSignal: number;
   onGroundClick: (point: GroundClickPoint) => void;
   onHoverChange: (hover: HoverPoint) => void;
+  onTelemetryChange: (telemetry: PlayerNavTelemetry) => void;
   onDistanceChange: (distance: number) => void;
+  onFollowChange: (follow: boolean) => void;
 }
 
 // Pre-allocated math helpers outside the render loop (zero GC churn)
@@ -35,6 +53,27 @@ const _intersectVec = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _currentTarget = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
+const _dummy = new THREE.Object3D();
+
+const PLAYER_SPAWN_X = 0.0;
+const PLAYER_SPAWN_Z = 3.5;
+
+const ARENA_OBSTACLES: ObstacleFootprint[] = [
+  // Origin Monument astrolabe base at (0, 0)
+  { kind: 'circle', x: 0, z: 0, radius: 1.85 },
+  // Reference Sentinel stone plinth
+  { kind: 'circle', x: -2.9, z: 1.8, radius: 0.68 },
+  // 4 Basalt Obelisks
+  { kind: 'circle', x: -7.5, z: -7.5, radius: 0.96 },
+  { kind: 'circle', x: 7.8, z: -7.2, radius: 0.96 },
+  { kind: 'circle', x: -8.2, z: 6.8, radius: 0.96 },
+  { kind: 'circle', x: 7.4, z: 7.6, radius: 0.96 },
+  // 4 Wrought-Iron Ember Braziers
+  { kind: 'circle', x: -4.6, z: -4.6, radius: 0.58 },
+  { kind: 'circle', x: 4.6, z: -4.6, radius: 0.58 },
+  { kind: 'circle', x: -4.6, z: 4.6, radius: 0.58 },
+  { kind: 'circle', x: 4.6, z: 4.6, radius: 0.58 },
+];
 
 function detectSoftwareWebGl(): boolean {
   const probeCanvas = document.createElement('canvas');
@@ -69,7 +108,9 @@ export function ArenaViewport({
   resetSignal,
   onGroundClick,
   onHoverChange,
+  onTelemetryChange,
   onDistanceChange,
+  onFollowChange,
 }: ArenaViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -81,19 +122,28 @@ export function ArenaViewport({
   const callbacksRef = useRef({
     onGroundClick,
     onHoverChange,
+    onTelemetryChange,
     onDistanceChange,
+    onFollowChange,
   });
   callbacksRef.current = {
     onGroundClick,
     onHoverChange,
+    onTelemetryChange,
     onDistanceChange,
+    onFollowChange,
   };
 
   const resetFlagRef = useRef(resetSignal);
+  const playerPosRef = useRef({ x: PLAYER_SPAWN_X, z: PLAYER_SPAWN_Z });
   useEffect(() => {
     if (resetSignal !== resetFlagRef.current) {
       resetFlagRef.current = resetSignal;
-      _desiredTarget.set(0, 0, 0);
+      _desiredTarget.set(
+        THREE.MathUtils.clamp(playerPosRef.current.x, -10, 10),
+        0,
+        THREE.MathUtils.clamp(playerPosRef.current.z, -10, 10),
+      );
     }
   }, [resetSignal]);
 
@@ -166,14 +216,19 @@ export function ArenaViewport({
       160,
     );
 
-    _currentTarget.set(0, 0, 0);
-    _desiredTarget.set(0, 0, 0);
+    _currentTarget.set(
+      THREE.MathUtils.clamp(PLAYER_SPAWN_X, -10, 10),
+      0,
+      THREE.MathUtils.clamp(PLAYER_SPAWN_Z, -10, 10),
+    );
+    _desiredTarget.copy(_currentTarget);
     computeSphericalOffset(
       configRef.current.pitchDeg,
       configRef.current.yawDeg,
       configRef.current.distance,
       _desiredCamPos,
     );
+    _desiredCamPos.add(_currentTarget);
     perspCamera.position.copy(_desiredCamPos);
     perspCamera.lookAt(_currentTarget);
     orthoCamera.position.copy(_desiredCamPos);
@@ -288,7 +343,7 @@ export function ArenaViewport({
     scene.add(groundMesh);
 
     // Subtle Arena Grid Helper (y = 0.008)
-    const gridHelper = new THREE.GridHelper(36, 36, 0x7c5827, 0x222833);
+    const gridHelper = new THREE.GridHelper(32, 32, 0x7c5827, 0x222833);
     gridHelper.position.y = 0.008;
     if (Array.isArray(gridHelper.material)) {
       gridHelper.material.forEach((m) => {
@@ -359,39 +414,80 @@ export function ArenaViewport({
     const crags = createPerimeterCrags(palette.stoneDark);
     scene.add(crags);
 
+    // Navigation Grid & Controllable Player Character
+    const navGrid = new NavGrid2d({
+      halfExtent: 16.0,
+      cellSize: 0.5,
+      agentRadius: 0.45,
+      maxClampRadius: 4.0,
+      arenaWalkableRadius: 14.3,
+      obstacles: ARENA_OBSTACLES,
+    });
+    const movement = new PlanarMovementController(
+      PLAYER_SPAWN_X,
+      PLAYER_SPAWN_Z,
+      0,
+    );
+
+    const playerChar = createPlayerCharacter(palette);
+    playerChar.group.position.set(movement.x, 0, movement.z);
+    playerChar.group.rotation.y = movement.facingYaw;
+    scene.add(playerChar.group);
+
+    // Path Indicator (polyline + waypoint corner rings + flowing breadcrumbs)
+    const pathIndicator = createPathIndicator();
+    pathIndicator.group.visible = false;
+    scene.add(pathIndicator.group);
+
     // Hover Reticle & Animated Ground Click Marker
     const hoverReticle = createHoverReticle();
-    hoverReticle.visible = false;
-    scene.add(hoverReticle);
+    hoverReticle.group.visible = false;
+    hoverReticle.clampedRing.visible = false;
+    scene.add(hoverReticle.group);
+    scene.add(hoverReticle.clampedRing);
 
     const clickMarker = createClickMarker(runeTex);
-    clickMarker.group.position.set(2.5, 0, 2.5);
+    clickMarker.group.visible = false;
     scene.add(clickMarker.group);
 
-    let clickPulse = 1.0;
+    let clickPulse = 0.0;
     let totalClicks = 0;
+    let stridePhase = 0.0;
+    let lastTelemetryTime = 0;
+    let lastReportedPhase = movement.phase;
 
-    // Emit initial default click coordinate so HUD starts populated
     callbacksRef.current.onGroundClick({
-      x: 2.5,
+      x: PLAYER_SPAWN_X,
       y: 0,
-      z: 2.5,
-      distanceFromOrigin: Math.hypot(2.5, 2.5),
+      z: PLAYER_SPAWN_Z,
+      distanceFromOrigin: Math.hypot(PLAYER_SPAWN_X, PLAYER_SPAWN_Z),
       timestamp: Date.now(),
       clickCount: 0,
+      clamped: false,
+      waypointCount: 0,
+    });
+    callbacksRef.current.onTelemetryChange({
+      x: movement.x,
+      z: movement.z,
+      phase: movement.phase,
+      speed: 0,
+      distanceToTarget: 0,
+      waypointCount: 0,
+      clamped: false,
     });
 
     if (!isSoftwareGl) {
       renderer.compile(scene, perspCamera);
     }
 
-    // Pointer Interaction State
+    // Pointer Interaction State (Move-only Left Click/Hold + Right/Shift Pan)
     let isPanning = false;
-    let pointerDownButton = -1;
-    let downClientX = 0;
-    let downClientY = 0;
+    let isMoveHeld = false;
+    let movePointerId = -1;
     let lastClientX = 0;
     let lastClientY = 0;
+    let lastHoverClientX = 0;
+    let lastHoverClientY = 0;
     let lastHoverTime = 0;
 
     const getActiveCamera = () =>
@@ -409,27 +505,145 @@ export function ArenaViewport({
       const hit = _raycaster.ray.intersectPlane(_groundPlane, _intersectVec);
       if (!hit) return false;
 
-      // Clamp to playable ground plane extents
-      _intersectVec.x = THREE.MathUtils.clamp(_intersectVec.x, -34, 34);
-      _intersectVec.z = THREE.MathUtils.clamp(_intersectVec.z, -34, 34);
+      _intersectVec.x = THREE.MathUtils.clamp(_intersectVec.x, -16, 16);
+      _intersectVec.z = THREE.MathUtils.clamp(_intersectVec.z, -16, 16);
       return true;
     };
 
+    const issueMoveCommand = (
+      clientX: number,
+      clientY: number,
+      isHeld: boolean,
+    ) => {
+      if (!raycastGround(clientX, clientY)) return;
+      const resolution = movement.retargetWithGrid(
+        navGrid,
+        _intersectVec.x,
+        _intersectVec.z,
+        DEFAULT_MOVEMENT_CONFIG,
+        isHeld,
+      );
+      if (!resolution || resolution.kind === 'unreachable') return;
+
+      if (!isHeld) {
+        totalClicks += 1;
+        clickPulse = 1.0;
+      }
+
+      if (movement.finalDestination) {
+        clickMarker.group.position.set(
+          movement.finalDestination.x,
+          0,
+          movement.finalDestination.z,
+        );
+        clickMarker.group.visible = movement.phase === 'moving';
+      }
+
+      callbacksRef.current.onGroundClick({
+        x: resolution.point.x,
+        y: 0,
+        z: resolution.point.z,
+        distanceFromOrigin: Math.hypot(resolution.point.x, resolution.point.z),
+        timestamp: Date.now(),
+        clickCount: totalClicks,
+        clamped: resolution.kind === 'clamped',
+        waypointCount: movement.waypoints.length,
+      });
+    };
+
+    const updateHoverFeedback = (clientX: number, clientY: number) => {
+      if (!raycastGround(clientX, clientY)) {
+        hoverReticle.group.visible = false;
+        hoverReticle.clampedRing.visible = false;
+        callbacksRef.current.onHoverChange({
+          x: 0,
+          z: 0,
+          valid: false,
+          walkable: false,
+        });
+        return;
+      }
+
+      const hx = _intersectVec.x;
+      const hz = _intersectVec.z;
+      const resolution = navGrid.resolveDestination(
+        { x: movement.x, z: movement.z },
+        { x: hx, z: hz },
+      );
+
+      hoverReticle.group.visible = true;
+      hoverReticle.group.position.set(hx, 0, hz);
+
+      if (resolution.kind === 'exact') {
+        hoverReticle.ringMaterial.color.setHex(0xe5e0d8);
+        hoverReticle.ringMaterial.opacity = 0.48;
+        hoverReticle.clampedRing.visible = false;
+        callbacksRef.current.onHoverChange({
+          x: hx,
+          z: hz,
+          valid: true,
+          walkable: true,
+        });
+      } else if (resolution.kind === 'clamped') {
+        hoverReticle.ringMaterial.color.setHex(0xf87171);
+        hoverReticle.ringMaterial.opacity = 0.65;
+        hoverReticle.clampedRing.visible = true;
+        hoverReticle.clampedRing.position.set(
+          resolution.point.x,
+          0.024,
+          resolution.point.z,
+        );
+        callbacksRef.current.onHoverChange({
+          x: hx,
+          z: hz,
+          valid: true,
+          walkable: false,
+          clampedX: resolution.point.x,
+          clampedZ: resolution.point.z,
+        });
+      } else {
+        hoverReticle.ringMaterial.color.setHex(0xf87171);
+        hoverReticle.ringMaterial.opacity = 0.55;
+        hoverReticle.clampedRing.visible = false;
+        callbacksRef.current.onHoverChange({
+          x: hx,
+          z: hz,
+          valid: true,
+          walkable: false,
+        });
+      }
+    };
+
     const handlePointerDown = (e: PointerEvent) => {
-      pointerDownButton = e.button;
-      downClientX = e.clientX;
-      downClientY = e.clientY;
       lastClientX = e.clientX;
       lastClientY = e.clientY;
+      lastHoverClientX = e.clientX;
+      lastHoverClientY = e.clientY;
 
       // Right-click, middle-click, or Shift+left-click pans the camera target
       if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
         isPanning = true;
+        if (configRef.current.followCamera) {
+          callbacksRef.current.onFollowChange(false);
+        }
         renderer.domElement.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // Dedicated Move-Only LMB press: starts moving immediately & tracks held drag
+      if (e.button === 0 && !e.shiftKey) {
+        isMoveHeld = true;
+        movePointerId = e.pointerId;
+        renderer.domElement.setPointerCapture(e.pointerId);
+        issueMoveCommand(e.clientX, e.clientY, false);
+        updateHoverFeedback(e.clientX, e.clientY);
       }
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      lastHoverClientX = e.clientX;
+      lastHoverClientY = e.clientY;
+
       if (isPanning) {
         const dx = e.clientX - lastClientX;
         const dy = e.clientY - lastClientY;
@@ -441,12 +655,11 @@ export function ArenaViewport({
         const cosY = Math.cos(yawRad);
         const sinY = Math.sin(yawRad);
 
-        // Screen X moves along camera right; Screen Y moves along projected ground forward
         const moveX = (-dx * cosY - dy * sinY) * panScale;
         const moveZ = (dx * sinY - dy * cosY) * panScale;
 
-        _desiredTarget.x = THREE.MathUtils.clamp(_desiredTarget.x + moveX, -14, 14);
-        _desiredTarget.z = THREE.MathUtils.clamp(_desiredTarget.z + moveZ, -14, 14);
+        _desiredTarget.x = THREE.MathUtils.clamp(_desiredTarget.x + moveX, -12, 12);
+        _desiredTarget.z = THREE.MathUtils.clamp(_desiredTarget.z + moveZ, -12, 12);
         return;
       }
 
@@ -454,18 +667,10 @@ export function ArenaViewport({
       if (now - lastHoverTime < 28) return;
       lastHoverTime = now;
 
-      if (raycastGround(e.clientX, e.clientY)) {
-        hoverReticle.visible = true;
-        hoverReticle.position.set(_intersectVec.x, 0, _intersectVec.z);
-        callbacksRef.current.onHoverChange({
-          x: _intersectVec.x,
-          z: _intersectVec.z,
-          valid: true,
-        });
-      } else {
-        hoverReticle.visible = false;
-        callbacksRef.current.onHoverChange({ x: 0, z: 0, valid: false });
+      if (isMoveHeld) {
+        issueMoveCommand(e.clientX, e.clientY, true);
       }
+      updateHoverFeedback(e.clientX, e.clientY);
     };
 
     const handlePointerUp = (e: PointerEvent) => {
@@ -474,33 +679,28 @@ export function ArenaViewport({
         if (renderer.domElement.hasPointerCapture(e.pointerId)) {
           renderer.domElement.releasePointerCapture(e.pointerId);
         }
-        pointerDownButton = -1;
         return;
       }
 
-      const movedDist = Math.hypot(e.clientX - downClientX, e.clientY - downClientY);
-      if (pointerDownButton === 0 && !e.shiftKey && movedDist < 6) {
-        if (raycastGround(e.clientX, e.clientY)) {
-          totalClicks += 1;
-          clickMarker.group.position.set(_intersectVec.x, 0, _intersectVec.z);
-          clickPulse = 1.0;
-
-          callbacksRef.current.onGroundClick({
-            x: _intersectVec.x,
-            y: 0,
-            z: _intersectVec.z,
-            distanceFromOrigin: Math.hypot(_intersectVec.x, _intersectVec.z),
-            timestamp: Date.now(),
-            clickCount: totalClicks,
-          });
+      if (isMoveHeld && e.pointerId === movePointerId) {
+        // Releasing retains the active destination (point-to-point completion)
+        isMoveHeld = false;
+        movePointerId = -1;
+        if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+          renderer.domElement.releasePointerCapture(e.pointerId);
         }
       }
-      pointerDownButton = -1;
     };
 
     const handlePointerLeave = () => {
-      hoverReticle.visible = false;
-      callbacksRef.current.onHoverChange({ x: 0, z: 0, valid: false });
+      hoverReticle.group.visible = false;
+      hoverReticle.clampedRing.visible = false;
+      callbacksRef.current.onHoverChange({
+        x: 0,
+        z: 0,
+        valid: false,
+        walkable: false,
+      });
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -519,6 +719,7 @@ export function ArenaViewport({
     dom.addEventListener('pointerdown', handlePointerDown);
     dom.addEventListener('pointermove', handlePointerMove);
     dom.addEventListener('pointerup', handlePointerUp);
+    dom.addEventListener('pointercancel', handlePointerUp);
     dom.addEventListener('pointerleave', handlePointerLeave);
     dom.addEventListener('wheel', handleWheel, { passive: false });
     dom.addEventListener('contextmenu', handleContextMenu);
@@ -530,6 +731,108 @@ export function ArenaViewport({
       }
     });
     resizeObserver.observe(container);
+
+    // Sync path visual buffers cleanly with zero per-frame heap allocations
+    const updatePathVisuals = (elapsed: number, showPath: boolean) => {
+      if (
+        !showPath ||
+        movement.phase !== 'moving' ||
+        movement.waypoints.length === 0
+      ) {
+        pathIndicator.group.visible = false;
+        pathIndicator.line.geometry.setDrawRange(0, 0);
+        pathIndicator.pips.count = 0;
+        pathIndicator.nodes.count = 0;
+        return;
+      }
+
+      pathIndicator.group.visible = true;
+
+      // 1. Update polyline vertices: [player, ...waypoints]
+      const arr = pathIndicator.linePositions;
+      let vertCount = 0;
+      arr[0] = movement.x;
+      arr[1] = 0.045;
+      arr[2] = movement.z;
+      vertCount = 1;
+
+      const wps = movement.waypoints;
+      for (let i = 0; i < wps.length && vertCount < MAX_PATH_VERTICES; i++) {
+        const base = vertCount * 3;
+        arr[base] = wps[i].x;
+        arr[base + 1] = 0.045;
+        arr[base + 2] = wps[i].z;
+        vertCount += 1;
+      }
+
+      const posAttr = pathIndicator.line.geometry.getAttribute(
+        'position',
+      ) as THREE.BufferAttribute;
+      posAttr.needsUpdate = true;
+      pathIndicator.line.geometry.setDrawRange(0, vertCount);
+
+      // 2. Intermediate turn-node rings (skip final destination covered by ClickMarker)
+      let nodeCount = 0;
+      for (let i = 0; i < wps.length - 1 && nodeCount < MAX_WAYPOINT_NODES; i++) {
+        _dummy.position.set(wps[i].x, 0.04, wps[i].z);
+        _dummy.rotation.set(0, 0, 0);
+        const pulse = 0.92 + Math.sin(elapsed * 4.5 + i) * 0.1;
+        _dummy.scale.setScalar(pulse);
+        _dummy.updateMatrix();
+        pathIndicator.nodes.setMatrixAt(nodeCount, _dummy.matrix);
+        nodeCount += 1;
+      }
+      pathIndicator.nodes.count = nodeCount;
+      pathIndicator.nodes.instanceMatrix.needsUpdate = true;
+
+      // 3. Flowing directional chevron breadcrumbs along segments
+      const spacing = 0.72;
+      const phaseOffset = (elapsed * 1.85) % spacing;
+      let pipCount = 0;
+      let prevX = movement.x;
+      let prevZ = movement.z;
+      let accumDist = 0;
+
+      for (let i = 0; i < wps.length && pipCount < MAX_PATH_PIPS; i++) {
+        const nextX = wps[i].x;
+        const nextZ = wps[i].z;
+        const dx = nextX - prevX;
+        const dz = nextZ - prevZ;
+        const segLen = Math.hypot(dx, dz);
+
+        if (segLen > 0.05) {
+          const dirX = dx / segLen;
+          const dirZ = dz / segLen;
+          const yaw = Math.atan2(dirX, dirZ);
+
+          // Sample points offset cleanly along path distance
+          let firstOffset = spacing - ((accumDist - phaseOffset) % spacing);
+          if (firstOffset > spacing) firstOffset -= spacing;
+          if (firstOffset < 0.25 && i === 0) firstOffset += spacing;
+
+          for (
+            let d = firstOffset;
+            d < segLen - 0.15 && pipCount < MAX_PATH_PIPS;
+            d += spacing
+          ) {
+            // Avoid crowding the final destination marker
+            if (i === wps.length - 1 && segLen - d < 0.45) break;
+            _dummy.position.set(prevX + dirX * d, 0.06, prevZ + dirZ * d);
+            _dummy.rotation.set(0, yaw, 0);
+            _dummy.scale.setScalar(1.0);
+            _dummy.updateMatrix();
+            pathIndicator.pips.setMatrixAt(pipCount, _dummy.matrix);
+            pipCount += 1;
+          }
+          accumDist += segLen;
+        }
+        prevX = nextX;
+        prevZ = nextZ;
+      }
+
+      pathIndicator.pips.count = pipCount;
+      pathIndicator.pips.instanceMatrix.needsUpdate = true;
+    };
 
     // Animation Loop with Software-WebGL Pacing
     const clock = new THREE.Clock();
@@ -564,6 +867,60 @@ export function ArenaViewport({
       const elapsed = clock.elapsedTime;
       const cfg = configRef.current;
 
+      // Continuous held-cursor tracking even when cursor is stationary and camera pans
+      if (isMoveHeld && !isPanning) {
+        issueMoveCommand(lastHoverClientX, lastHoverClientY, true);
+      }
+
+      // Advance player planar movement & facing
+      movement.step(delta, DEFAULT_MOVEMENT_CONFIG, navGrid);
+      playerPosRef.current.x = movement.x;
+      playerPosRef.current.z = movement.z;
+
+      playerChar.group.position.set(movement.x, 0, movement.z);
+      playerChar.group.rotation.y = movement.facingYaw;
+
+      // Procedural stride & torso bob proportional to actual planar speed
+      const speedNorm =
+        movement.phase === 'moving'
+          ? Math.min(1, movement.currentSpeed / DEFAULT_MOVEMENT_CONFIG.baseMoveSpeed)
+          : 0;
+      if (speedNorm > 0.02) {
+        stridePhase += delta * (10.5 * speedNorm);
+        const swing = Math.sin(stridePhase) * 0.45 * speedNorm;
+        playerChar.leftLegPivot.rotation.x = swing;
+        playerChar.rightLegPivot.rotation.x = -swing;
+        playerChar.torsoGroup.position.y = Math.abs(Math.sin(stridePhase)) * 0.045 * speedNorm;
+      } else {
+        playerChar.leftLegPivot.rotation.x = THREE.MathUtils.damp(
+          playerChar.leftLegPivot.rotation.x,
+          0,
+          14,
+          delta,
+        );
+        playerChar.rightLegPivot.rotation.x = THREE.MathUtils.damp(
+          playerChar.rightLegPivot.rotation.x,
+          0,
+          14,
+          delta,
+        );
+        playerChar.torsoGroup.position.y = THREE.MathUtils.damp(
+          playerChar.torsoGroup.position.y,
+          0,
+          14,
+          delta,
+        );
+      }
+
+      // Camera target follows player unless manually panned
+      if (cfg.followCamera && !isPanning) {
+        _desiredTarget.set(
+          THREE.MathUtils.clamp(movement.x, -10, 10),
+          0,
+          THREE.MathUtils.clamp(movement.z, -10, 10),
+        );
+      }
+
       // Smooth exponential damping for camera parameters and target pan
       currentPitch = THREE.MathUtils.damp(currentPitch, cfg.pitchDeg, 9, delta);
       currentYaw = THREE.MathUtils.damp(currentYaw, cfg.yawDeg, 9, delta);
@@ -581,7 +938,6 @@ export function ArenaViewport({
       orthoCamera.position.copy(_desiredCamPos);
       orthoCamera.lookAt(_currentTarget);
 
-      // Update ortho frustum smoothly with distance
       const halfH = currentDist * 0.42;
       const asp = perspCamera.aspect;
       if (Math.abs(orthoCamera.top - halfH) > 0.005) {
@@ -618,15 +974,53 @@ export function ArenaViewport({
         }
       }
 
-      // Ground Click Marker animation
-      clickPulse = THREE.MathUtils.damp(clickPulse, 0, 5.5, delta);
-      const pulseScale = 1 + clickPulse * 0.38;
-      clickMarker.outerRing.scale.setScalar(pulseScale);
-      clickMarker.outerRing.rotation.z = elapsed * 0.55;
-      clickMarker.innerRing.rotation.z = -elapsed * 1.1;
-      clickMarker.beaconPin.rotation.y = elapsed * 1.8;
-      clickMarker.beaconPin.position.y =
-        0.44 + Math.sin(elapsed * 3.0) * 0.06 + clickPulse * 0.18;
+      // Ground Click Marker visibility & animation (hides cleanly upon arrival)
+      if (movement.phase === 'moving' && movement.finalDestination) {
+        clickMarker.group.visible = true;
+        clickMarker.group.position.set(
+          movement.finalDestination.x,
+          0,
+          movement.finalDestination.z,
+        );
+        clickPulse = THREE.MathUtils.damp(clickPulse, 0, 5.5, delta);
+        const pulseScale = 1 + clickPulse * 0.38;
+        clickMarker.outerRing.scale.setScalar(pulseScale);
+        clickMarker.outerRing.rotation.z = elapsed * 0.55;
+        clickMarker.innerRing.rotation.z = -elapsed * 1.1;
+        clickMarker.beaconPin.rotation.y = elapsed * 1.8;
+        clickMarker.beaconPin.position.y =
+          0.44 + Math.sin(elapsed * 3.0) * 0.06 + clickPulse * 0.18;
+      } else {
+        clickMarker.group.visible = false;
+      }
+
+      // Visual Navigation Path Indicator
+      updatePathVisuals(elapsed, cfg.showPath);
+
+      // Throttled HUD telemetry sync (immediate on phase transition, ~15Hz while moving)
+      const nowPerf = performance.now();
+      if (
+        movement.phase !== lastReportedPhase ||
+        (movement.phase === 'moving' && nowPerf - lastTelemetryTime > 66)
+      ) {
+        lastReportedPhase = movement.phase;
+        lastTelemetryTime = nowPerf;
+        const distToTarget = movement.finalDestination
+          ? Math.hypot(
+              movement.finalDestination.x - movement.x,
+              movement.finalDestination.z - movement.z,
+            )
+          : 0;
+        callbacksRef.current.onTelemetryChange({
+          x: movement.x,
+          z: movement.z,
+          phase: movement.phase,
+          speed: movement.currentSpeed,
+          distanceToTarget: distToTarget,
+          waypointCount: movement.waypoints.length,
+          clamped: movement.lastDestinationClamped,
+        });
+      }
 
       renderer.render(scene, getActiveCamera());
 
@@ -648,6 +1042,7 @@ export function ArenaViewport({
       dom.removeEventListener('pointerdown', handlePointerDown);
       dom.removeEventListener('pointermove', handlePointerMove);
       dom.removeEventListener('pointerup', handlePointerUp);
+      dom.removeEventListener('pointercancel', handlePointerUp);
       dom.removeEventListener('pointerleave', handlePointerLeave);
       dom.removeEventListener('wheel', handleWheel);
       dom.removeEventListener('contextmenu', handleContextMenu);
@@ -655,7 +1050,7 @@ export function ArenaViewport({
       dom.removeEventListener('webglcontextrestored', handleContextRestored);
 
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
           obj.geometry.dispose();
           if (Array.isArray(obj.material)) {
             obj.material.forEach((m) => m.dispose());
@@ -690,7 +1085,7 @@ export function ArenaViewport({
           <p className="mt-2 text-sm text-[#9CA3AF]">
             {contextLost
               ? 'The browser suspended GPU rendering. Reload or restore the tab to resume the 3D arena.'
-              : 'Hardware or software WebGL2 could not be initialized. You can still inspect the Rust Phase 0 repository and RON validator.'}
+              : 'Hardware or software WebGL2 could not be initialized. You can still inspect the Rust repository and RON validator.'}
           </p>
         </div>
       </div>
@@ -701,7 +1096,7 @@ export function ArenaViewport({
     <div
       ref={mountRef}
       className="h-full w-full cursor-crosshair select-none overflow-hidden bg-[#0B0D10]"
-      aria-label="Project ARPG Phase 0 3D Isometric Arena"
+      aria-label="Project ARPG 3D Isometric Arena"
     />
   );
 }

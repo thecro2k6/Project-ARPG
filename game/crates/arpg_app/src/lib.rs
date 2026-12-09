@@ -5,4 +5,4 @@ pub mod plugins;
 pub mod startup;
 pub mod states;
 
-pub use app::{build_app, build_headless_app, run};
+pub use app::{build_app, build_headless_app, build_headless_gameplay_app, run};

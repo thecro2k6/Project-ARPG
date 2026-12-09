@@ -1,5 +1,6 @@
-//! Minimal 3D Phase 0 test environment and lighting rig.
+//! 3D courtyard environment, lighting rig, and static navigation obstacle registration.
 
+use arpg_domain::navigation::{NavGrid2d, NavGridConfig, ObstacleFootprint, PlanarPoint};
 use bevy::prelude::*;
 
 use crate::states::AppState;
@@ -9,30 +10,157 @@ use crate::states::AppState;
 /// The rendered plane is 64m x 64m, centred on its local origin.
 pub const GROUND_HALF_EXTENT: f32 = 32.0;
 
+/// Uniform grid cell size in metres used for Phase 1 navigation.
+pub const COURTYARD_NAV_CELL_SIZE: f32 = 0.50;
+
+/// Navigating player radius in metres used to inflate static obstacles.
+pub const COURTYARD_AGENT_RADIUS: f32 = 0.45;
+
+/// Maximum radius in metres when clamping blocked clicks to a walkable cell.
+pub const COURTYARD_CLICK_CLAMP_RADIUS: f32 = 4.0;
+
+/// Radius of the central courtyard origin plinth in metres.
+pub const ORIGIN_PLINTH_RADIUS: f32 = 1.35;
+
+/// Half-extent of each square courtyard pillar in metres (`1.1m x 1.1m`).
+pub const PILLAR_HALF_EXTENT: f32 = 0.55;
+
+/// Default walkable player spawn position (clear of the central origin plinth).
+pub const PLAYER_SPAWN_POSITION: Vec3 = Vec3::new(0.0, 0.0, 3.5);
+
 /// Marker component for the clickable ground plane entity (`Y = 0`).
 #[derive(Component, Debug)]
 pub struct GroundPlane;
 
-/// Spawns the Phase 0 ground plane, lighting, scene origin marker, and reference landmarks.
-pub struct WorldPlugin;
+/// Authoritative runtime navigation grid and zone bounds resource.
+#[derive(Resource, Debug, Clone)]
+pub struct NavWorld {
+    grid: NavGrid2d,
+    half_extent: f32,
+    spawn_position: Vec3,
+}
+
+impl NavWorld {
+    /// Builds the Phase 1 courtyard navigation grid matching the spawned static geometry.
+    #[must_use]
+    pub fn courtyard() -> Self {
+        let obstacles = courtyard_obstacles();
+        let grid = match NavGridConfig::square_centered(
+            GROUND_HALF_EXTENT,
+            COURTYARD_NAV_CELL_SIZE,
+            COURTYARD_AGENT_RADIUS,
+            COURTYARD_CLICK_CLAMP_RADIUS,
+        )
+        .and_then(|cfg| NavGrid2d::new(cfg, obstacles))
+        {
+            Ok(grid) => grid,
+            Err(err) => panic!("static courtyard navigation grid config must be valid: {err}"),
+        };
+
+        Self {
+            grid,
+            half_extent: GROUND_HALF_EXTENT,
+            spawn_position: PLAYER_SPAWN_POSITION,
+        }
+    }
+
+    /// Returns the underlying pure-domain 2D navigation grid.
+    #[must_use]
+    pub const fn grid(&self) -> &NavGrid2d {
+        &self.grid
+    }
+
+    /// Returns the half-extent of the active square courtyard in metres.
+    #[must_use]
+    pub const fn half_extent(&self) -> f32 {
+        self.half_extent
+    }
+
+    /// Returns the validated walkable player spawn position.
+    #[must_use]
+    pub const fn spawn_position(&self) -> Vec3 {
+        self.spawn_position
+    }
+}
+
+impl Default for NavWorld {
+    fn default() -> Self {
+        Self::courtyard()
+    }
+}
+
+/// Returns the static obstacle footprints corresponding to the spawned courtyard meshes.
+#[must_use]
+pub fn courtyard_obstacles() -> Vec<ObstacleFootprint> {
+    let mut obstacles = Vec::with_capacity(5);
+    obstacles.push(ObstacleFootprint::Circle {
+        center: PlanarPoint::new(0.0, 0.0),
+        radius: ORIGIN_PLINTH_RADIUS,
+    });
+    for (x, z) in [(-7.5, -7.5), (7.5, -7.5), (-7.5, 7.5), (7.5, 7.5)] {
+        obstacles.push(ObstacleFootprint::Aabb {
+            center: PlanarPoint::new(x, z),
+            half_extents: PlanarPoint::new(PILLAR_HALF_EXTENT, PILLAR_HALF_EXTENT),
+        });
+    }
+    obstacles
+}
+
+/// Spawns the ground plane, lighting, landmarks, and courtyard navigation grid.
+#[derive(Debug, Clone, Copy)]
+pub struct WorldPlugin {
+    /// Enables debug gizmo axes rendering (disable in headless tests without `GizmoPlugin`).
+    pub enable_gizmos: bool,
+}
+
+impl Default for WorldPlugin {
+    fn default() -> Self {
+        Self {
+            enable_gizmos: true,
+        }
+    }
+}
+
+impl WorldPlugin {
+    /// Creates a headless-compatible [`WorldPlugin`] without gizmo systems.
+    #[must_use]
+    pub const fn headless() -> Self {
+        Self {
+            enable_gizmos: false,
+        }
+    }
+}
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(GlobalAmbientLight {
-            color: Color::srgb(0.55, 0.62, 0.74),
-            brightness: 260.0,
-            ..default()
-        })
-        .add_systems(OnEnter(AppState::InWorld), setup_test_environment)
-        .add_systems(Update, draw_origin_axes.run_if(in_state(AppState::InWorld)));
+        app.init_resource::<NavWorld>()
+            .insert_resource(GlobalAmbientLight {
+                color: Color::srgb(0.55, 0.62, 0.74),
+                brightness: 260.0,
+                ..default()
+            })
+            .add_systems(OnEnter(AppState::InWorld), setup_test_environment);
+
+        if self.enable_gizmos {
+            app.add_systems(Update, draw_origin_axes.run_if(in_state(AppState::InWorld)));
+        }
     }
 }
 
 fn setup_test_environment(
     mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
+    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
+        commands.spawn((
+            GroundPlane,
+            Transform::default(),
+            GlobalTransform::default(),
+        ));
+        return;
+    };
+
     // Ground plane (64m x 64m dark basalt courtyard at Y = 0)
     let ground_material = materials.add(StandardMaterial {
         base_color: Color::srgb(0.11, 0.13, 0.16),
@@ -72,7 +200,7 @@ fn setup_test_environment(
     });
 
     commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(1.35, 0.22))),
+        Mesh3d(meshes.add(Cylinder::new(ORIGIN_PLINTH_RADIUS, 0.22))),
         MeshMaterial3d(plinth_mat.clone()),
         Transform::from_xyz(0.0, 0.11, 0.0),
     ));
@@ -82,8 +210,9 @@ fn setup_test_environment(
         Transform::from_xyz(0.0, 0.67, 0.0),
     ));
 
-    // Minimal courtyard reference pillars for spatial framing
-    let pillar_mesh = meshes.add(Cuboid::new(1.1, 2.8, 1.1));
+    // Minimal courtyard reference pillars for spatial framing and obstacle navigation
+    let pillar_size = PILLAR_HALF_EXTENT * 2.0;
+    let pillar_mesh = meshes.add(Cuboid::new(pillar_size, 2.8, pillar_size));
     for (x, z) in [(-7.5, -7.5), (7.5, -7.5), (-7.5, 7.5), (7.5, 7.5)] {
         commands.spawn((
             Mesh3d(pillar_mesh.clone()),
@@ -98,4 +227,25 @@ fn draw_origin_axes(mut gizmos: Gizmos) {
     gizmos.line(origin, origin + Vec3::X * 2.5, Color::srgb(0.9, 0.25, 0.25));
     gizmos.line(origin, origin + Vec3::Y * 2.5, Color::srgb(0.25, 0.9, 0.35));
     gizmos.line(origin, origin + Vec3::Z * 2.5, Color::srgb(0.25, 0.55, 0.95));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn courtyard_nav_world_blocks_plinth_and_pillars_and_keeps_spawn_clear() {
+        let nav = NavWorld::courtyard();
+        let spawn = nav.spawn_position();
+        assert!(
+            nav.grid()
+                .is_world_point_clear(PlanarPoint::new(spawn.x, spawn.z))
+        );
+        assert!(!nav.grid().is_world_point_clear(PlanarPoint::new(0.0, 0.0)));
+        assert!(!nav.grid().is_world_point_clear(PlanarPoint::new(7.5, 7.5)));
+        assert!(
+            !nav.grid()
+                .is_world_point_clear(PlanarPoint::new(-7.5, -7.5))
+        );
+    }
 }
