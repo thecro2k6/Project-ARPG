@@ -1,0 +1,187 @@
+# Engineering Audit Findings — Phase 0 / Phase 1
+
+**Audit date:** 2026-12-09  
+**Repository:** `thecro2k6/Project-ARPG`  
+**Branch inspected:** `main`  
+**Inspected HEAD:** `92fb753c637e59f92aa4be0778c557c7072eebb3`  
+**Audit state:** Static source/documentation audit completed; Rust toolchain and native runtime validation not available during this audit.  
+**Phase state:** Phase 1 is **In progress**, not Accepted. Phase 0 acceptance validation also remains outstanding.
+
+This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
+
+## 1. Executive outcome
+
+The Rust workspace under `/game` contains a substantial Phase 1 implementation: pure-domain navigation and movement, Bevy player integration, held-cursor input, camera follow, ordered gameplay systems, and headless integration-test source. Several correctness and robustness issues identified during review were corrected directly in the authoritative Rust implementation and regression coverage was added.
+
+The root React 19 / TypeScript / Vite / Three.js application remains a prototype/workbench. The Bevy runtime under `/game` is authoritative. The two scenes are not geometrically or behaviorally equivalent; that is intentional and must not be mistaken for a defect or parity claim.
+
+No Cargo or native Bevy validation is claimed. Source-level test counts below describe tests present in source, not tests executed.
+
+## 2. Findings and disposition
+
+### F-001 — Camera projection/follow system ordering
+
+- **Severity:** Correctness risk
+- **Status:** Resolved in source; regression test added; execution pending.
+- **Finding:** Projection synchronization and the final camera-follow transform write could occur in an unsafe or ambiguous order. If camera configuration and player/camera target changed in the same frame, the resulting camera transform/projection could be inconsistent.
+- **Correction:** In `game/crates/arpg_app/src/plugins/camera.rs`, `sync_camera_projection` is explicitly ordered before `follow_player_camera`, after their run conditions. Follow remains the final transform writer for that frame.
+- **Regression coverage:** `camera_config_sync_runs_before_final_follow_transform_update` in `game/crates/arpg_app/src/app.rs` changes player transform and camera configuration in the same frame and checks both the projection update and final follow transform.
+- **Commits:**  
+  - Fix: [398dcef1da9e5b9a8fc8b993dd84fda5b75d5d59](https://github.com/thecro2k6/Project-ARPG/commit/398dcef1da9e5b9a8fc8b993dd84fda5b75d5d59)  
+  - Test: [4ee92c1f8c2db046101bd2491e146aa9789b7283](https://github.com/thecro2k6/Project-ARPG/commit/4ee92c1f8c2db046101bd2491e146aa9789b7283)
+- **Remaining evidence:** Run the relevant Bevy test and native camera-follow smoke test on a Rust-enabled PC.
+
+### F-002 — Malformed navigation obstacle geometry was not rejected
+
+- **Severity:** Input-validation / navigation correctness
+- **Status:** Resolved in source; regression test added; execution pending.
+- **Finding:** Invalid circle/AABB obstacle geometry (including non-finite coordinates/dimensions or negative dimensions/radii) could be silently ignored or fail to produce a trustworthy navigation grid. Computed grid world bounds also needed explicit finite-value validation.
+- **Correction:** `NavError::InvalidObstacle(&'static str)` was added. `NavGrid2d::new` rejects malformed circle and AABB footprints, and `NavGridConfig::validate` rejects non-finite computed world bounds.
+- **Regression coverage:** `invalid_obstacle_footprints_are_rejected_instead_of_ignored`, including NaN/Inf and negative geometry cases.
+- **Commit:** [0e38d2d4cc663b3a516997b1bdcb29ed240b4ab0](https://github.com/thecro2k6/Project-ARPG/commit/0e38d2d4cc663b3a516997b1bdcb29ed240b4ab0)
+- **Remaining evidence:** Execute `arpg_domain` tests and workspace validation.
+
+### F-003 — Invalid configured player spawn could still create an invalid player
+
+- **Severity:** Gameplay correctness / invalid world state
+- **Status:** Resolved in source; execution pending.
+- **Finding:** The player spawn path previously warned when the configured spawn was outside walkable navigation space but could still create the player entity there.
+- **Correction:** `PlayerPlugin` now logs an error and returns without creating the player when the configured spawn cannot be validated as walkable.
+- **Commit:** [d470bbcf27a8236b874964fdef28dd0ca1b62b95](https://github.com/thecro2k6/Project-ARPG/commit/d470bbcf27a8236b874964fdef28dd0ca1b62b95)
+- **Documentation:** Recorded in `docs/PROJECT_STATUS.md`.
+- **Remaining evidence:** Execute the spawn-related headless tests and verify startup behavior in the native app.
+
+### F-004 — Test inventory and implementation status needed more precise documentation
+
+- **Severity:** Project traceability
+- **Status:** Resolved in documentation.
+- **Finding:** Test counts and the distinction between source-level tests and executed tests needed to be explicit. The root workbench's separate navigation implementation also risked being mistaken for the authoritative runtime.
+- **Correction:** `docs/PROJECT_STATUS.md` now records 16 pure-domain tests (9 navigation, 7 movement), 8 headless Phase 1 gameplay integration tests plus 1 headless lifecycle test, and additional camera/input/world module tests. All Rust test counts are explicitly source-level and unexecuted until run locally. It also states that the root Three.js arena and `src/engine/navigation.ts` are prototype/workbench code only and are not authoritative Rust runtime parity.
+- **Related commits:**  
+  - [665f654e11f2428ff5c51896ec4bede28bdf887d](https://github.com/thecro2k6/Project-ARPG/commit/665f654e11f2428ff5c51896ec4bede28bdf887d)  
+  - [6c5c4774ec5bc6f9f3a8df02d540ecc7e2a00cad](https://github.com/thecro2k6/Project-ARPG/commit/6c5c4774ec5bc6f9f3a8df02d540ecc7e2a00cad)  
+  - [0e5b55d5fb81e438757b0d07b2fe5ad0a41e9671](https://github.com/thecro2k6/Project-ARPG/commit/0e5b55d5fb81e438757b0d07b2fe5ad0a41e9671)  
+  - [92fb753c637e59f92aa4be0778c557c7072eebb3](https://github.com/thecro2k6/Project-ARPG/commit/92fb753c637e59f92aa4be0778c557c7072eebb3)
+
+## 3. Residual technical limitations and risks
+
+These are not silently considered resolved. They remain visible until specifically tested, corrected, or consciously accepted.
+
+### R-001 — Navigation clearance is grid/sample based, not continuous capsule collision
+
+- Navigation uses a 2D grid, obstacle inflation, supercover cell traversal, and world-space segment sampling at approximately half-cell spacing.
+- This is **not** a continuous capsule sweep, physics collision guarantee, or proof of zero geometric penetration.
+- Tangential contacts, narrow passages, and edge-aligned paths deserve focused fixtures and native visual inspection.
+- Do not describe the current system as continuous collision detection or guarantee that all possible obstacle geometries are penetration-free.
+
+### R-002 — Narrow-passage behavior depends on grid sampling and orientation
+
+- The provisional minimum authored clear width is `2 * agent_radius + cell_size = 1.40 m`; test fixtures target approximately `1.50–2.00 m`.
+- A passage that is nominally wide enough may still be sampled differently depending on its position/orientation relative to the grid.
+- Do not claim universal passage clearance from a single fixture. Add axis-aligned and diagonal/offset fixtures as the navigation implementation evolves.
+
+### R-003 — Determinism claim is intentionally bounded
+
+- A* uses integer costs and explicit tie-breaking, supporting deterministic results for identical grid and input state.
+- Do not claim unconditional cross-platform bit-for-bit determinism without evidence covering floating-point operations, compiler targets, and platform differences.
+
+### R-004 — Performance is unprofiled
+
+- Held-cursor pathfinding is throttled by target-cell changes / retarget conditions rather than intentionally running A* every frame.
+- No measured A* latency, frame-time budget, or sub-millisecond performance claim has been established.
+- Profile representative obstacle layouts before making performance claims or introducing premature optimization.
+
+### R-005 — Movement tuning remains provisional
+
+The current PoE1-inspired movement values are project hypotheses, not extracted or verified proprietary Path of Exile constants. They remain tunable and require native play-feel validation:
+
+| Parameter | Current provisional value |
+|---|---:|
+| Base movement speed | 3.7 m/s |
+| Movement speed multiplier | 1.0 |
+| Action speed multiplier | 1.0 |
+| Acceleration | 80.0 m/s² |
+| Deceleration | 120.0 m/s² |
+| Arrival tolerance | 0.10 m |
+| Waypoint tolerance | 0.15 m |
+| Turn rate | 18 rad/s |
+| Agent radius | 0.45 m |
+| Navigation cell size | 0.50 m |
+| Held retarget threshold | 0.15 m |
+| Maximum click clamp radius | 4.0 m |
+| Camera follow smoothing | 10.0 s⁻¹ |
+| Camera edge margin | 8.0 m |
+| Maximum movement step delta | 0.05 s |
+
+Native testing must assess immediate retargeting, stop distance, reversal behavior, cornering, cursor tracking, and perceived responsiveness. Do not lock these values merely because they are currently implemented.
+
+## 4. Current source architecture and implementation inventory
+
+The following is a static source inventory, not a claim that the application has compiled or run:
+
+- `game/crates/arpg_domain/src/navigation.rs`: Bevy-independent 2D grid navigation, obstacle footprints/inflation, connected-component reachability, deterministic integer-cost A*, supercover line-of-sight and path string-pulling, bounded destination resolution.
+- `game/crates/arpg_domain/src/movement.rs`: Bevy-independent movement configuration/modifiers/state, scalar forward speed, direction-change projection, held-cursor retarget behavior, distance-budget waypoint traversal, braking and arrival handling.
+- `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: Input → Navigation → Movement → CameraFollow → VisualSync.
+- `game/crates/arpg_app/src/plugins/world.rs`: 64 m × 64 m test courtyard, obstacle footprints, walkable player spawn, and headless construction support.
+- `game/crates/arpg_app/src/plugins/player.rs`: player entity, movement configuration/state integration, and spawn validation.
+- `game/crates/arpg_app/src/plugins/input.rs`: move-only left-button press/hold/release ground targeting and click marker behavior.
+- `game/crates/arpg_app/src/plugins/camera.rs`: fixed-angle camera follow, edge clamping, projection synchronization and ordering.
+- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and integration tests.
+- Root React/Three.js files: workbench/prototype only; not the authoritative implementation of runtime navigation or gameplay.
+
+## 5. Validation debt — mandatory evidence still outstanding
+
+At the time of this audit, no Rust toolchain was available in the working container. The following were **NOT RUN** or **NOT VERIFIED**; none may be reported as passing until executed:
+
+| Check | Status |
+|---|---|
+| `cargo generate-lockfile` | NOT RUN |
+| `cargo fmt --all --check` | NOT RUN |
+| `cargo check --workspace` | NOT RUN |
+| `cargo test --workspace` | NOT RUN |
+| `cargo clippy --workspace --all-targets` | NOT RUN |
+| `cargo run -p arpg_content_check -- assets/data` | NOT RUN |
+| Native launch: `cargo run -p arpg_app` | NOT VERIFIED |
+| Phase 0 manual smoke test | NOT VERIFIED |
+| Phase 1 manual movement/camera smoke test | NOT VERIFIED |
+
+The root workbench previously recorded `npm run lint` and `npm run build` as passing, but those commands were not independently rerun as part of this static audit.
+
+### Required PC validation sequence
+
+Run from `/game` on a Rust-enabled host:
+
+```bash
+cargo generate-lockfile
+cargo fmt --all --check
+cargo check --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo run -p arpg_content_check -- assets/data
+cargo run -p arpg_app
+```
+
+Then perform the Phase 0 and Phase 1 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
+
+## 6. Acceptance and workflow guardrails
+
+1. Phase 0 remains unaccepted until its own required validation evidence is recorded.
+2. Phase 1 remains **In progress**, not Accepted, until its own automated and manual acceptance evidence is recorded.
+3. Missing access to the PC does not block continued source implementation or later-phase work. It does mean validation debt must remain explicit and acceptance must not be claimed.
+4. Do not make GitHub Actions a prerequisite; local validation is the current path.
+5. Keep the Rust runtime under `/game` authoritative and preserve the root workbench.
+6. Do not force Three.js prototype geometry/navigation into parity with Rust.
+7. Do not expand Phase 2 onward into detailed specifications before the phase is approaching; maintain the roadmap-level planning policy.
+8. When implementing a later phase, first inspect the latest `main`, then write that phase's detailed plan using the actual preceding implementation as context.
+9. Google AI Studio implementation prompts must describe code and validation requirements only; the user handles repository synchronization manually.
+10. Every future implementation/audit should update this ledger and `docs/PROJECT_STATUS.md` when findings, risks, or validation states change.
+
+## 7. Audit history and source of truth
+
+- Latest inspected `main` at audit time: `92fb753c637e59f92aa4be0778c557c7072eebb3`.
+- Phase 1 implementation and technical contract: [`docs/phase-1/PHASE_1_SPEC.md`](phase-1/PHASE_1_SPEC.md).
+- Current milestone and validation status: [`docs/PROJECT_STATUS.md`](PROJECT_STATUS.md).
+- Accepted/provisional architectural decisions: [`docs/DECISIONS.md`](DECISIONS.md).
+- Completion and validation rules: [`docs/DEFINITION_OF_DONE.md`](DEFINITION_OF_DONE.md).
+
+This ledger supplements those documents; it does not replace phase specifications or the decision log.
