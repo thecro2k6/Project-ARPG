@@ -18,6 +18,10 @@ This folder contains the authoritative project documentation.
 | [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
 | [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
 
+## Licensing
+
+The repository-wide `LICENSE` defines the terms for original Project ARPG material. It permits strictly non-commercial use and non-commercial forks subject to attribution and explicit modification disclosure. Commercial use requires prior written permission. Third-party materials remain under their own licences.
+
 ## Phase planning policy
 
 The roadmap documents every planned phase with its goal and expected outcomes. **Phase 0, Phase 1, and the active Phase 2 have detailed implementation specifications.** Phase 3 onward intentionally remains at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
