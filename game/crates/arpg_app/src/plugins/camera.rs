@@ -100,10 +100,27 @@ pub fn compute_camera_transform(target: Vec3, config: &CameraConfig) -> Transfor
     Transform::from_translation(safe_target + offset).looking_at(safe_target, Vec3::Y)
 }
 
+fn safe_camera_distance(distance: f32) -> f32 {
+    if distance.is_finite() {
+        distance.clamp(4.0, 60.0)
+    } else {
+        18.0
+    }
+}
+
+fn safe_fov_radians(fov_degrees: f32) -> f32 {
+    let degrees = if fov_degrees.is_finite() {
+        fov_degrees
+    } else {
+        38.0
+    };
+    degrees.clamp(20.0, 85.0).to_radians()
+}
+
 fn build_projection(config: &CameraConfig) -> Projection {
     match config.projection_mode {
         CameraProjectionMode::Perspective => Projection::Perspective(PerspectiveProjection {
-            fov: config.fov_degrees.clamp(20.0, 85.0).to_radians(),
+            fov: safe_fov_radians(config.fov_degrees),
             near: 0.25,
             far: 200.0,
             ..default()
@@ -113,7 +130,7 @@ fn build_projection(config: &CameraConfig) -> Projection {
                 near: -100.0,
                 far: 200.0,
                 scaling_mode: ScalingMode::FixedVertical {
-                    viewport_height: config.distance.clamp(4.0, 60.0) * 0.85,
+                    viewport_height: safe_camera_distance(config.distance) * 0.85,
                 },
                 ..OrthographicProjection::default_3d()
             })
@@ -144,6 +161,18 @@ fn sync_camera_to_target(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projection_settings_fall_back_for_non_finite_values() {
+        assert!(safe_fov_radians(f32::NAN).is_finite());
+        assert!(safe_fov_radians(f32::INFINITY).is_finite());
+        assert!((safe_fov_radians(10.0).to_degrees() - 20.0).abs() < 1e-4);
+        assert!((safe_fov_radians(100.0).to_degrees() - 85.0).abs() < 1e-4);
+        assert_eq!(safe_camera_distance(f32::NAN), 18.0);
+        assert_eq!(safe_camera_distance(f32::INFINITY), 18.0);
+        assert_eq!(safe_camera_distance(1.0), 4.0);
+        assert_eq!(safe_camera_distance(100.0), 60.0);
+    }
 
     #[test]
     fn camera_sits_above_ground_and_faces_target() {
