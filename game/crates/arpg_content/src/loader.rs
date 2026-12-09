@@ -154,7 +154,7 @@ mod tests {
 
     #[test]
     fn rejects_content_root_without_zones_directory() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures");
         assert!(matches!(
             load_content_directory(&root),
             Err(ContentError::MissingZonesDirectory(_))
