@@ -93,7 +93,11 @@ impl Plugin for CameraPlugin {
                 Update,
                 sync_camera_projection
                     .run_if(in_state(AppState::InWorld))
-                    .run_if(resource_changed::<CameraConfig>),
+                    .run_if(resource_changed::<CameraConfig>)
+                    // Projection/config changes run before the per-frame follow system.
+                    // This leaves follow_player_camera as the sole final writer of
+                    // the camera Transform for the frame.
+                    .before(follow_player_camera),
             )
             .add_systems(
                 Update,
