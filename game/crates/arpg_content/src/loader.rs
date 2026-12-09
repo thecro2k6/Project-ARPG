@@ -169,4 +169,22 @@ mod tests {
             Err(ContentError::InvalidRoot(_))
         ));
     }
+
+    #[test]
+    fn rejects_zones_directory_without_ron_files() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "project-arpg-empty-content-{}",
+            std::process::id()
+        ));
+        let zones = root.join("zones");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&zones)?;
+
+        let result = load_content_directory(&root);
+        let cleanup_result = fs::remove_dir_all(&root);
+
+        assert!(matches!(result, Err(ContentError::NoZoneFiles(_))));
+        cleanup_result?;
+        Ok(())
+    }
 }
