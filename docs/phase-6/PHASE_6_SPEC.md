@@ -1,6 +1,6 @@
 # Phase 6 Specification — Zones and Campaign Loop
 
-**Status:** Substantial source implementation present; independent audit and Rust/native acceptance validation pending (see `docs/PROJECT_STATUS.md` and `docs/AUDIT_FINDINGS.md`).  
+**Status:** Substantial source implementation present; R-032 remains partially open due to the player-spawn fail-closed gap (R-038). Rust/native acceptance validation pending (see `docs/PROJECT_STATUS.md` and `docs/AUDIT_FINDINGS.md`).  
 **Authoritative runtime:** `/game` (Rust `1.97.1`, Bevy `=0.20.1`, Pure-domain logic in `arpg_domain`, RON schemas & strict validation in `arpg_content`)  
 **Governing decisions:** `ADR-005`, `ADR-009`, `ADR-010`, `ADR-P028` through `ADR-P034`
 
@@ -53,6 +53,14 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 ### 2.2 Navigation Extensions (`arpg_domain::navigation`)
 - `NavGrid2d::is_world_walkable(&self, point: PlanarPoint) -> bool` — delegates to `is_world_point_clear`.
 - `NavGrid2d::clamp_or_find_nearest_walkable(&self, point: PlanarPoint) -> Option<PlanarPoint>` — returns `point` when walkable, or clamps to zone bounds and finds the nearest clear walkable position within `max_click_clamp_radius` (with deterministic fallback over walkable grid cells).
+
+### 2.4 Fail-closed runtime startup requirement
+
+- Required authored campaign content is authoritative. A baseline catalog retained only to construct Bevy resources is never a playable fallback.
+- Every system that creates or enables gameplay entities must independently respect campaign validity, including the player spawn system registered by `PlayerPlugin`. Ordering world setup before player spawning is not a substitute for a validity guard.
+- When `GameCampaignCatalog::is_valid()` is false, startup must not create a `Player`, spawn enemies, accept movement/attack/pickup/interaction/respawn commands, process campaign rewards, or perform zone reloads. Diagnostic UI/logging may remain available.
+- Add a headless regression test for invalid catalog startup (zero Player entities) and a positive control for valid catalog startup (exactly one Player). The guard and both cases must be executed before this requirement is considered verified.
+- **Current audit finding R-038:** `PlayerPlugin::spawn_player` is independently registered on `OnEnter(AppState::InWorld)` and currently lacks the campaign validity check. This requirement is therefore not yet satisfied. The production correction is deferred until the regression test can be run test-first on a Rust-enabled host.
 
 ### 2.3 Campaign, Zone, Encounter & Objective Model (`arpg_domain::campaign`)
 - **Zones & Topology:**
@@ -138,4 +146,11 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 - Runtime campaign entry points reject missing/invalid authored campaign content. The built-in baseline is retained only as an inert resource-construction placeholder.
 - Encounter state is reconciled against `PaidEnemyXpLedger` after startup/load so a fully defeated encounter cannot remain incomplete because its final clear event was not saved. Domain regression tests cover partial paid sets, full completion, and idempotent repeat reconciliation (source added; execution pending).
 - Ground drops follow ADR-P035: unclaimed drops are forfeited on zone departure, save load, or cross-zone recovery; the player receives a status warning. This does not provide persistent world-drop recovery.
-- Cargo/content validation and native checks remain **NOT RUN**; RON syntax and runtime behavior still require local verification.
+- Cargo/content validation and native checks remain **NOT RUN**; RON syntax and runtime behavior still require local verification. R-038 must be closed with a test-first player-spawn guard before Phase 6 can be considered implementation-complete.
+
+
+## 12. Audit addendum — fail-closed player creation (2026-12-10)
+
+Static review confirmed that world setup, input, enemy spawning, campaign tracking, interactions, zone reloads, and save/load reject an invalid campaign catalog. However, `PlayerPlugin` independently registers `spawn_player` on `OnEnter(AppState::InWorld)`, and that system currently has no `GameCampaignCatalog` guard. The player can therefore still be created when authored campaign content is invalid. This is tracked as **R-038 (High)** in `docs/AUDIT_FINDINGS.md`.
+
+Required closure: add a headless invalid-catalog startup regression test, observe it fail, add the guard, observe it pass, and run the workspace suite. This correction was not applied in the static-only environment because neither `cargo` nor `rustc` is installed. Phase 6 remains In Progress and unaccepted.
