@@ -3,7 +3,8 @@
 //!
 //! Per ADR-010, ADR-P022, ADR-P027, ADR-P028, and ADR-P034, persistence uses explicit
 //! versioned pure-domain DTOs rather than direct ECS-world serialization. Uncollected
-//! world drops are transient and are excluded from save files.
+//! world drops are deliberately transient: they are forfeited when leaving a zone, loading
+//! a save, or recovering through a zone reload; the runtime surfaces this policy to the player.
 
 use std::collections::BTreeSet;
 use std::fmt;
