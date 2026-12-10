@@ -23,6 +23,10 @@ This folder contains the authoritative project documentation.
 | [Phase 6 Specification](phase-6/PHASE_6_SPEC.md) | Three-zone campaign, objectives, encounters, checkpoints, SaveFileV4, and persistent campaign state |
 | [Phase 7 Specification](phase-7/PHASE_7_SPEC.md) | Three-phase boss, deterministic affix crafting, Echo replay, SaveFileV5, and anti-duplication contracts |
 
+## Active implementation plan
+
+- [Phase 7 Runtime Completion Plan](superpowers/plans/2026-12-11-phase-7-runtime-completion.md) — test-first corrections for R-038–R-041, then the Obsidian Warden and Echo replay runtime handoff.
+
 ## Licensing
 
 The repository-wide `LICENSE` defines the terms for original Project ARPG material. It permits strictly non-commercial use and non-commercial forks subject to attribution and explicit modification disclosure. Commercial use requires prior written permission. Third-party materials remain under their own licences.
