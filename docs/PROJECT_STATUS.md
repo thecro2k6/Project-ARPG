@@ -14,15 +14,15 @@
   - Expanded `arpg_domain` (zero Bevy dependencies) with Phase 5 modules:
     - `ids`: `PassiveNodeId` (`passive.*`) added alongside item/combat/zone IDs.
     - `attributes`: `AttributeId::{Might, Vitality, Agility}`, `Attributes` (`BASE_ATTRIBUTE_VALUE = 5`, `MAX_ATTRIBUTE_VALUE = 50`), and deterministic `ProgressionStatModifiers` (`Might`: `+1.5` flat strike + `+3%` strike damage; `Vitality`: `+8.0` max HP; `Agility`: `+2%` action speed + `+1.5%` move speed per allocated point).
-    - `passives`: `PassiveNodeDefinition`, `PassiveCatalog` (DFS cycle rejection, missing-prerequisite rejection, root-BFS reachability validation), `dependents_of`, `aggregate_modifiers`, and `baseline_phase5()` (`7`-node connected DAG).
+    - `passives`: `PassiveNodeDefinition`, `PassiveCatalog` (DFS cycle rejection, missing-prerequisite rejection, single weakly connected-component validation), `dependents_of`, `aggregate_modifiers`, and `baseline_phase5()` (`7`-node connected DAG).
     - `progression`: `CharacterProgression` (`MAX_CHARACTER_LEVEL = 10`, `xp_required_for_next_level(level) = 100 * level`, `+2` attribute points & `+1` passive point per level), atomic multi-level `award_xp` with Level-10 `xp = 0` cap clamp, `allocate_attribute` / `refund_attribute`, prerequisite-enforced `allocate_passive` / leaf-only `refund_passive`, `respec_all`, and `from_parts_validated` point-conservation validation.
     - `combat`: required `EnemyCombatConfig.xp_reward` (`1..=100_000`; `Ashen Stalker = 60 XP`, `Ashen Mauler = 110 XP`).
     - `stats`: `aggregate_character_stats_with_progression(base, progression, external, equipment, catalog)` combining Base + Attributes + Passives + External + Equipment cleanly (and keeping 0-damage Evade at `0.0`).
     - `save`: `SAVE_SCHEMA_VERSION = 2` (`SaveFileV2`, `SavedProgression`), explicit `migrate_v1_to_v2`, `parse_and_migrate_save_ron`, `to_save_file_v2`, and atomic `restore_from_save_ron` validating progression against `PassiveCatalog` alongside catalog items/affixes, bounded health (against effective max HP), and walkable `NavGrid2d` coordinates.
   - Extended `arpg_content` (`EnemyContentDefinition.xp_reward`, `PassiveNodeContentDefinition`, `passives/*.ron` directory loading & `PassiveCatalog` DAG validation) and `arpg_content_check` (reports `passives` count, verifies `assets/data` has `7` passives, and tests `tests/fixtures/invalid_passive`).
   - Authored Phase 5 RON assets under `game/assets/data/passives/*.ron` (`7` connected nodes: `battle_origin`, `heavy_impact`, `keen_edge`, `iron_constitution`, `unyielding_frame`, `fleet_footwork`, `combat_tempo`), updated `game/assets/data/enemies/{ashen_stalker,ashen_mauler}.ron`, and added/updated `tests/fixtures/{valid,invalid_enemy,invalid_passive}`.
-  - Extended `arpg_app` (`ProgressionPlugin` + `items.rs`, `input.rs`, `inventory_ui.rs`, `player.rs`, `app.rs`) with `GamePassiveCatalog` (explicit `load_error` without silent fallback for invalid authored passive files), `PlayerProgression`, `EnemyXpAwarded` (strictly once-per-enemy-death XP awards), `PlayerLevelUpMessage`, `ProgressionCommandRequest`, interactive `[P]` Character Progression UI + `Char [P]` HUD readout (`UiInputCapture` pointer/modal capture blocking world actions), live stat/combat/movement/max-HP updates without free HP heals, and `SaveFileV2` / `SaveFileV1`-migrating `[F5]`/`[F9]` persistence.
-  - Total source-level tests across `/game`: **136** (`73` in `arpg_domain`, `9` in `arpg_content`, `2` in `arpg_content_check`, `52` in `arpg_app` including `35` in `app.rs`, `1` in `progression.rs`, `1` in `items.rs`, and `15` module tests). All Rust tests are **source-level only and unexecuted**.
+  - Extended `arpg_app` (`ProgressionPlugin` + `items.rs`, `input.rs`, `inventory_ui.rs`, `player.rs`, `app.rs`) with `GamePassiveCatalog` (explicit `load_error` without silent fallback for invalid authored passive files), `PlayerProgression`, `EnemyXpAwarded` (strictly once-per-enemy-death XP awards), `PlayerLevelUpMessage`, `ProgressionCommandRequest`, interactive `[P]` Character Progression UI + `Char [P]` HUD readout (`UiInputCapture` pointer/modal capture blocking world actions), live stat/combat/movement/max-HP updates without free HP heals; save-time stat/health reconciliation before snapshots, and `SaveFileV2` / `SaveFileV1`-migrating `[F5]`/`[F9]` persistence.
+  - Total source-level tests across `/game`: **137** (`74` in `arpg_domain`, `9` in `arpg_content`, `2` in `arpg_content_check`, `52` in `arpg_app` including `35` in `app.rs`, `1` in `progression.rs`, `1` in `items.rs`, and `15` module tests). All Rust tests are **source-level only and unexecuted**.
 
 ## Decisions & persistence direction
 
@@ -42,7 +42,7 @@
 ## Audit findings carried forward
 
 - Static hygiene audit executed across all `39` Rust source files and `48` RON files on 2026-12-10 (`unsafe` = 0, `.unwrap()` = 0, `.expect()` = 0, `arpg_domain` Bevy code refs = 0, RON delimiter/cross-ref audit clean, missing `pub` item/field/enum docs = 0). Static checks do not substitute for `rustc`/`cargo` compilation, tests, Clippy, or native gameplay testing.
-- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`) and Phase 5 provisional progression curves/tuning (`R-022`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`) and Phase 5 audit findings (`R-022`–`R-025`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
 
 ## Current next milestone
 
