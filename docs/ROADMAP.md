@@ -68,6 +68,8 @@ Specification: [Phase 5](phase-5/PHASE_5_SPEC.md).
 
 Expected outcomes include zone transitions, encounter placement, persistence/loading policy, checkpoints, campaign objectives, and a representative end-to-end loop.
 
+Specification: [Phase 6](phase-6/PHASE_6_SPEC.md).
+
 ## Phase 7 — Bosses, crafting, and replay systems
 
 **Goal:** Add a small number of high-value depth systems after the core loop is stable.
