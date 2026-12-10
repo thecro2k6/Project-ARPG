@@ -4,7 +4,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::PathBuf;
 
+use arpg_domain::boss::BossError;
 use arpg_domain::campaign::{CampaignCatalog, CampaignError};
+use arpg_domain::crafting::CraftingError;
 use arpg_domain::item::ItemCatalog;
 use arpg_domain::passives::PassiveCatalog;
 
@@ -120,6 +122,10 @@ pub enum ValidationIssue {
         /// Specific domain validation diagnostic.
         reason: String,
     },
+    /// A Phase 7 boss definition or attack pattern failed validation.
+    InvalidBoss { path: PathBuf, id: String, reason: String },
+    /// A Phase 7 crafting recipe failed validation against the item/affix catalog.
+    InvalidRecipe { path: PathBuf, id: String, reason: String },
 }
 
 impl fmt::Display for ValidationIssue {
@@ -194,6 +200,8 @@ impl fmt::Display for ValidationIssue {
                 "{}: invalid campaign '{id}': {reason}",
                 path.display()
             ),
+            Self::InvalidBoss { path, id, reason } => write!(f, "{}: invalid boss '{id}': {reason}", path.display()),
+            Self::InvalidRecipe { path, id, reason } => write!(f, "{}: invalid crafting recipe '{id}': {reason}", path.display()),
         }
     }
 }
@@ -306,6 +314,32 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
         }
     }
     let item_catalog = ItemCatalog::new(unique_items, valid_affixes).unwrap_or_default();
+
+    for record in &bundle.bosses {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        check_common_header(&record.source_path, data.content_version, &id_str, &data.display_name, &mut seen_ids, &mut issues);
+        if let Err(err) = data.to_domain().validate() {
+            issues.push(ValidationIssue::InvalidBoss {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: err.to_string(),
+            });
+        }
+    }
+
+    for record in &bundle.recipes {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        check_common_header(&record.source_path, data.content_version, &id_str, &data.display_name, &mut seen_ids, &mut issues);
+        if let Err(err) = data.to_domain().validate(&item_catalog) {
+            issues.push(ValidationIssue::InvalidRecipe {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: err.to_string(),
+            });
+        }
+    }
 
     let mut known_loot_ids = BTreeSet::new();
     for record in &bundle.loot_tables {
