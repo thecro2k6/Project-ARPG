@@ -82,6 +82,24 @@ impl EquipmentState {
         Ok(())
     }
 
+    /// Replaces an equipped item while preserving its instance identity and slot compatibility.
+    pub fn replace_instance(
+        &mut self,
+        replacement: ItemInstance,
+        catalog: &ItemCatalog,
+    ) -> Result<EquipmentSlot, EquipmentError> {
+        let definition = catalog.item(&replacement.definition_id).ok_or(EquipmentError::MissingDefinition)?;
+        catalog.validate_instance(&replacement).map_err(EquipmentError::InvalidItem)?;
+        if replacement.quantity != 1 { return Err(EquipmentError::StackSizeMustBeOne); }
+        let slot = definition.equipment_slot().ok_or(EquipmentError::NotEquippable)?;
+        let current = self.get(slot).ok_or(EquipmentError::SlotEmpty(slot))?;
+        if current.instance_id != replacement.instance_id {
+            return Err(EquipmentError::DuplicateInstanceId(replacement.instance_id));
+        }
+        *self.slot_mut(slot) = Some(replacement);
+        Ok(slot)
+    }
+
     const fn slot_mut(&mut self, slot: EquipmentSlot) -> &mut Option<ItemInstance> {
         match slot {
             EquipmentSlot::Weapon => &mut self.weapon,
