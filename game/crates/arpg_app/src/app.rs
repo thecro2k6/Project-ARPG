@@ -58,7 +58,7 @@ pub fn build_headless_app() -> App {
     app
 }
 
-/// Builds a headless Bevy application running the full Phase 4 gameplay plugins
+/// Builds a headless Bevy application running the full Phase 5 gameplay plugins
 /// (`Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`) without
 /// requiring a GPU window or rendering backend.
 #[must_use]
