@@ -616,3 +616,13 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Finding:** The domain transaction and Bevy CraftingRequest processor are present, but the station entity/proximity interaction and UI sender are not yet implemented. The processor currently trusts that a request originated from an authorized station UI.
 - **Required before crafting UI ships:** Add authored station geometry and a server-side proximity/interaction state check in the request processor. Do not rely solely on the UI hiding the crafting button. Keep UI input capture active and prevent movement/attack input leakage.
 
+
+
+### R-036 — Echo completion could claim reward before loot generation succeeds
+
+- **Severity:** High — replay reward integrity.
+- **Finding:** The pure-domain completion method updated the completed-run counter and rewarded-run ledger without requiring reward generation to have succeeded. A future runtime that calls completion before rolling and staging loot could permanently consume the run's reward entitlement if loot generation fails.
+- **Correction:** Added ReplayState::complete_run_transactionally. It validates the active run, invokes a reward-preparation closure, stages the replay-state completion, and commits the state only after reward preparation succeeds. The prepared reward value is returned to the caller for commit. The closure contract explicitly requires temporary/staged output and forbids external side effects before success.
+- **Regression coverage:** Added source tests for reward-preparation failure leaving the active run and reward ledger unchanged, and successful staged reward preparation committing completion exactly once.
+- **Integration requirement:** The future Echo runtime must stage inventory, item-ID allocator, and any world-drop creation before calling this method, then commit the returned reward output only after the replay-state transaction succeeds. Do not use the legacy complete_run method for a reward path that can fail.
+- **Validation:** Tests are authored but **NOT RUN**; no compilation claim is made.
