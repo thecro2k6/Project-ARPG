@@ -329,14 +329,16 @@ impl SavedItemInstance {
             });
         }
 
-        ItemInstance::new(
+        let instance = ItemInstance::new(
             instance_id,
             def,
             self.rarity,
             self.quantity,
             rolled_modifiers,
         )
-        .map_err(SaveError::Item)
+        .map_err(SaveError::Item)?;
+        catalog.validate_instance(&instance).map_err(SaveError::Item)?;
+        Ok(instance)
     }
 }
 
