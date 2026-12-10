@@ -79,6 +79,7 @@ pub struct CraftingOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CraftingError {
     InvalidRecipe,
+    InvalidSequence,
     UnknownMaterial,
     NoEligibleAffixes(ItemCategory),
     InvalidTarget,
@@ -96,6 +97,7 @@ impl fmt::Display for CraftingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidRecipe => f.write_str("crafting recipe is invalid"),
+            Self::InvalidSequence => f.write_str("crafting sequence must be non-zero"),
             Self::UnknownMaterial => f.write_str("crafting material is missing from the item catalog"),
             Self::NoEligibleAffixes(category) => write!(f, "no eligible affixes for {category:?}"),
             Self::InvalidTarget => f.write_str("crafting target does not exist at the selected location"),
@@ -126,6 +128,7 @@ pub fn temper_equipment(
     crafting_sequence: u64,
 ) -> Result<CraftingOutcome, CraftingError> {
     recipe.validate(catalog)?;
+    if crafting_sequence == 0 { return Err(CraftingError::InvalidSequence); }
     let mut staged_inventory = inventory.clone();
     let mut staged_equipment = equipment.clone();
 
