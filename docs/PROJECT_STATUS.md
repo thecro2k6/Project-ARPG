@@ -60,7 +60,7 @@ Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010
 
 ### Corrections applied
 - Populated the previously zero-byte authored campaign manifest, all four objective definitions, and all three zone layouts. The Ashen Courtyard, Forgotten Ruins, and Obsidian Sanctum now have concrete RON layout, topology, and encounter data.
-- Repaired the valid content-check fixture's zone, campaign, and objective files so the positive fixture is no longer empty.
+- Repaired the valid content-check fixture's zone, campaign, and objective files; replaced zero-byte negative campaign/objective/transition fixtures with structural missing-zone, cyclic-objective, and blocked-arrival cases.
 - Added `GameCampaignCatalog::is_valid()`. Missing required content now produces a load error rather than reporting success with a baseline fallback.
 - Gated initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations on validated authored campaign content. The built-in baseline catalog is an inert resource-construction placeholder only.
 - Reconciled authored encounter spawn IDs against `PaidEnemyXpLedger` during campaign tracking. If all spawns are already paid but the encounter-clear event was not persisted, the clear event and only unconsumed campaign/objective rewards are applied.
