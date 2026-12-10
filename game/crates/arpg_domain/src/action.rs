@@ -68,6 +68,8 @@ pub enum ActionInterruptReason {
     Evade,
     /// Player requested a different offensive skill.
     SkillReplace,
+    /// Combatant took incoming hit damage while performing an action.
+    IncomingDamage,
     /// Combatant reached zero health.
     CombatantDied,
     /// External cancellation outside normal player input.
@@ -95,6 +97,9 @@ pub struct PhaseCancellationPolicy {
     pub skill_cancels_active: bool,
     /// Whether triggering another offensive skill cancels `Recovery`.
     pub skill_cancels_recovery: bool,
+    /// Whether incoming non-lethal hit damage interrupts `Windup`.
+    #[serde(default)]
+    pub damage_cancels_windup: bool,
 }
 
 impl PhaseCancellationPolicy {
@@ -113,18 +118,21 @@ impl PhaseCancellationPolicy {
                 ActionInterruptReason::PlayerMove => self.move_cancels_windup,
                 ActionInterruptReason::Evade => self.evade_cancels_windup,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_windup,
+                ActionInterruptReason::IncomingDamage => self.damage_cancels_windup,
                 ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
             },
             ActionPhase::Active => match reason {
                 ActionInterruptReason::PlayerMove => self.move_cancels_active,
                 ActionInterruptReason::Evade => self.evade_cancels_active,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_active,
+                ActionInterruptReason::IncomingDamage => false,
                 ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
             },
             ActionPhase::Recovery => match reason {
                 ActionInterruptReason::PlayerMove => self.move_cancels_recovery,
                 ActionInterruptReason::Evade => self.evade_cancels_recovery,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_recovery,
+                ActionInterruptReason::IncomingDamage => false,
                 ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
             },
         }
@@ -709,5 +717,54 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn incoming_damage_and_death_cancellation_never_resolve_cancelled_windup_later() {
+        let mut interruptible = basic_strike();
+        interruptible.lifecycle.cancellation.damage_cancels_windup = true;
+        let poise = heavy_strike();
+        let mut rt = ActionRuntime::new();
+
+        // Non-interruptible poise skill ignores IncomingDamage during Windup.
+        assert!(
+            rt.try_begin_action(
+                &poise.lifecycle,
+                None,
+                ActionInterruptReason::SkillReplace,
+                dummy_target()
+            )
+            .is_ok()
+        );
+        assert!(!rt.try_interrupt(Some(&poise.lifecycle), ActionInterruptReason::IncomingDamage));
+        assert_eq!(rt.phase(), ActionPhase::Windup);
+
+        // Death cancels anything immediately and never fires Active strike later.
+        assert!(rt.try_interrupt(Some(&poise.lifecycle), ActionInterruptReason::CombatantDied));
+        assert_eq!(rt.phase(), ActionPhase::Interrupted);
+        for _ in 0..30 {
+            let out = rt.tick(0.05, 1.0, Some(&poise.lifecycle));
+            assert!(!out.resolve_strike_window);
+        }
+
+        // Configurable damage_cancels_windup interrupts Windup cleanly without resolving later.
+        assert!(
+            rt.try_begin_action(
+                &interruptible.lifecycle,
+                None,
+                ActionInterruptReason::SkillReplace,
+                dummy_target()
+            )
+            .is_ok()
+        );
+        assert!(rt.try_interrupt(
+            Some(&interruptible.lifecycle),
+            ActionInterruptReason::IncomingDamage
+        ));
+        assert_eq!(rt.phase(), ActionPhase::Interrupted);
+        for _ in 0..20 {
+            let out = rt.tick(0.05, 1.0, Some(&interruptible.lifecycle));
+            assert!(!out.resolve_strike_window);
+        }
     }
 }

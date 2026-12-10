@@ -28,6 +28,7 @@
             skill_cancels_windup: false,
             skill_cancels_active: false,
             skill_cancels_recovery: false,
+            damage_cancels_windup: false,
         ),
         scales_with_action_speed: false,
         cooldown_starts_on_begin: true,

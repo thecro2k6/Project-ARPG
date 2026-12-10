@@ -1,5 +1,6 @@
 //! Phase 3 enemy archetype spawning, readable non-homing telegraph lifecycle, navigation, and combat.
 
+use arpg_domain::action::ActionInterruptReason;
 use arpg_domain::combat::{
     COMBATANT_BODY_RADIUS, EnemyAiState, EnemyCombatConfig, EnemyCombatRuntime, Health,
     needs_approach_retarget,
@@ -15,10 +16,10 @@ use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
-    ApproachTracker, AttackCueMessage, AttackCueState, CombatDamageMessage, CombatDeathMessage,
-    CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
-    DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog, HitFlashState,
-    TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
+    ActionAnticipationState, ApproachTracker, AttackCueMessage, AttackCueState,
+    CombatDamageMessage, CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
+    CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
+    HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
@@ -236,6 +237,7 @@ fn spawn_enemies(
                     health_bar_y: if is_mauler { 2.25 } else { 2.05 },
                     include_target_ring: true,
                     include_telegraph_visual: true,
+                    include_anticipation_visual: false,
                 },
             );
             commands.entity(enemy_entity).insert(visuals);
@@ -402,6 +404,7 @@ struct EnemyCombatWriters<'w> {
 
 fn resolve_enemy_combat(
     time: Res<Time>,
+    combat_catalog: Res<GameCombatCatalog>,
     mut combat_selection: ResMut<CombatTargetSelection>,
     mut writers: EnemyCombatWriters,
     mut player_query: Query<
@@ -411,6 +414,7 @@ fn resolve_enemy_combat(
             &mut PlayerMovementState,
             &mut CombatantHealth,
             &mut PlayerActionState,
+            &mut ActionAnticipationState,
         ),
         (With<Player>, Without<Enemy>),
     >,
@@ -434,6 +438,7 @@ fn resolve_enemy_combat(
         mut player_movement,
         mut player_health,
         mut player_action,
+        mut player_anticipation,
     )) = player_query.single_mut()
     else {
         return;
@@ -506,12 +511,29 @@ fn resolve_enemy_combat(
                     player_movement.state.stop();
                     player_action.runtime.reset_all();
                     player_action.active_evade = None;
+                    player_anticipation.active = false;
+                    player_anticipation.is_heavy = false;
                     combat_selection.selected_enemy = None;
                     writers.commands.entity(player_entity).insert(CombatantDead);
                     writers.death_events.write(CombatDeathMessage {
                         entity: player_entity,
                         despawn_on_finish: false,
                     });
+                } else if result.was_applied() {
+                    let active_spec = player_action
+                        .runtime
+                        .active_skill()
+                        .and_then(|id| combat_catalog.skills.get(id))
+                        .map(|def| &def.lifecycle);
+                    if player_action
+                        .runtime
+                        .try_interrupt(active_spec, ActionInterruptReason::IncomingDamage)
+                        .is_ok()
+                    {
+                        player_action.active_evade = None;
+                        player_anticipation.active = false;
+                        player_anticipation.is_heavy = false;
+                    }
                 }
             }
         }

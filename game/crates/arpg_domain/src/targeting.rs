@@ -427,4 +427,36 @@ mod tests {
             .is_err()
         );
     }
+
+    #[test]
+    fn directional_aim_precedence_and_optional_entity_range_validation() {
+        let actor = PlanarPoint::new(0.0, 0.0);
+        let cursor = Some(PlanarPoint::new(3.0, 0.0));
+        let selected = Some(PlanarPoint::new(0.0, 4.0));
+
+        // Explicit cursor overrides optional selected entity and fallback yaw.
+        let dir_cursor = resolve_aim_direction(actor, cursor, selected, 0.0);
+        assert!((dir_cursor.x - 1.0).abs() < 1e-5 && dir_cursor.z.abs() < 1e-5);
+
+        // Absent cursor falls back to optional selected entity before facing yaw.
+        let dir_selected = resolve_aim_direction(actor, None, selected, 0.0);
+        assert!(dir_selected.x.abs() < 1e-5 && (dir_selected.z - 1.0).abs() < 1e-5);
+
+        // Absent both falls back to actor facing yaw (0.0 -> -Z).
+        let dir_fallback = resolve_aim_direction(actor, None, None, 0.0);
+        assert!(dir_fallback.x.abs() < 1e-5 && (dir_fallback.z + 1.0).abs() < 1e-5);
+
+        // Previously selected entity moving out of melee sector before active window misses.
+        let sector = AreaShape::MeleeSector {
+            range: 2.1,
+            half_angle_radians: 55.0_f32.to_radians(),
+        };
+        assert!(!shape_hits_target(
+            actor,
+            direction_to_yaw(dir_selected),
+            PlanarPoint::new(0.0, 4.0),
+            0.35,
+            sector
+        ));
+    }
 }

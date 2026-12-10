@@ -19,10 +19,10 @@ use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
-    AttackCueMessage, AttackCueState, CombatDamageMessage, CombatDeathMessage,
-    CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
-    DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog, HitFlashState,
-    SkillEffectMessage, TargetableProxy, spawn_combatant_visuals,
+    ActionAnticipationState, AttackCueMessage, AttackCueState, CombatDamageMessage,
+    CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
+    CombatantVisualSpec, DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog,
+    HitFlashState, SkillEffectMessage, TargetableProxy, heavy_strike_id, spawn_combatant_visuals,
 };
 use crate::plugins::enemy::EnemyCombatState;
 use crate::plugins::input::{
@@ -122,6 +122,7 @@ fn spawn_player(
             },
             CombatantHealth { health },
             PlayerActionState::default(),
+            ActionAnticipationState::default(),
             HitFlashState::default(),
             AttackCueState::default(),
             DeathPresentationState::default(),
@@ -144,6 +145,7 @@ fn spawn_player(
                 health_bar_y: 2.05,
                 include_target_ring: false,
                 include_telegraph_visual: false,
+                include_anticipation_visual: true,
             },
         );
         commands.entity(player_entity).insert(visuals);
@@ -544,6 +546,7 @@ pub fn resolve_player_combat(
             &PlayerMovementModifiers,
             &mut PlayerMovementState,
             &mut PlayerActionState,
+            &mut ActionAnticipationState,
             &mut Transform,
         ),
         (With<Player>, Without<Enemy>),
@@ -565,6 +568,7 @@ pub fn resolve_player_combat(
         mods,
         mut player_movement,
         mut action_state,
+        mut anticipation,
         mut player_tf,
     )) = player_query.single_mut()
     else {
@@ -574,6 +578,8 @@ pub fn resolve_player_combat(
     if player_health.health.is_dead() {
         action_state.runtime.reset_all();
         action_state.active_evade = None;
+        anticipation.active = false;
+        anticipation.is_heavy = false;
         combat_selection.selected_enemy = None;
         return;
     }
@@ -591,6 +597,20 @@ pub fn resolve_player_combat(
         mods.modifiers.action_speed_multiplier,
         active_lifecycle,
     );
+
+    let current_phase = action_state.runtime.phase();
+    let current_skill = action_state.runtime.active_skill().cloned();
+    let is_windup_attack = current_phase == ActionPhase::Windup
+        && current_skill.as_ref().is_some_and(|id| {
+            combat_catalog.skills.get(id).is_some_and(|def| {
+                !matches!(
+                    def.lifecycle.active_movement,
+                    MovementPolicy::MovementProducing
+                )
+            })
+        });
+    anticipation.active = is_windup_attack;
+    anticipation.is_heavy = is_windup_attack && current_skill.as_ref() == Some(&heavy_strike_id());
 
     if (outcome.entered_recovery
         || outcome.completed

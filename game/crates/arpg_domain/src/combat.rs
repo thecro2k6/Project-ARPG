@@ -915,4 +915,87 @@ mod tests {
         ));
         Ok(())
     }
+
+    #[test]
+    fn simultaneous_enemies_and_dead_entity_restrictions() {
+        let stalker_cfg = EnemyCombatConfig::ashen_stalker();
+        let mauler_cfg = EnemyCombatConfig::ashen_mauler();
+        let player_pos = PlanarPoint::new(0.0, 0.0);
+
+        let mut stalker_rt =
+            EnemyCombatRuntime::new(PlanarPoint::new(-1.5, 0.0), stalker_cfg.attack_shape);
+        let mut mauler_rt =
+            EnemyCombatRuntime::new(PlanarPoint::new(1.5, 0.0), mauler_cfg.attack_shape);
+
+        let s_enter = stalker_rt.step_lifecycle(
+            0.02,
+            true,
+            PlanarPoint::new(-1.5, 0.0),
+            0.0,
+            true,
+            player_pos,
+            &stalker_cfg,
+        );
+        let m_enter = mauler_rt.step_lifecycle(
+            0.02,
+            true,
+            PlanarPoint::new(1.5, 0.0),
+            0.0,
+            true,
+            player_pos,
+            &mauler_cfg,
+        );
+        assert!(s_enter.entered_telegraph);
+        assert!(m_enter.entered_telegraph);
+
+        // Both telegraph simultaneously; Stalker resolves earlier (0.55s) than Mauler (0.85s).
+        let mut stalker_hit = false;
+        let mut mauler_hit = false;
+        for _ in 0..30 {
+            if stalker_rt
+                .step_lifecycle(
+                    0.05,
+                    true,
+                    PlanarPoint::new(-1.5, 0.0),
+                    0.0,
+                    true,
+                    player_pos,
+                    &stalker_cfg,
+                )
+                .resolve_strike
+                && stalker_rt.committed_strike_hits_target(player_pos, COMBATANT_BODY_RADIUS, false)
+            {
+                stalker_hit = true;
+            }
+            if mauler_rt
+                .step_lifecycle(
+                    0.05,
+                    true,
+                    PlanarPoint::new(1.5, 0.0),
+                    0.0,
+                    true,
+                    player_pos,
+                    &mauler_cfg,
+                )
+                .resolve_strike
+                && mauler_rt.committed_strike_hits_target(player_pos, COMBATANT_BODY_RADIUS, false)
+            {
+                mauler_hit = true;
+            }
+        }
+        assert!(stalker_hit && mauler_hit);
+
+        // Once player is dead, living enemies stop attacking and enter Idle/Returning.
+        let after_player_death = stalker_rt.step_lifecycle(
+            0.02,
+            true,
+            PlanarPoint::new(-1.5, 0.0),
+            0.0,
+            false,
+            player_pos,
+            &stalker_cfg,
+        );
+        assert!(!after_player_death.resolve_strike);
+        assert_eq!(after_player_death.state_after, EnemyAiState::Idle);
+    }
 }

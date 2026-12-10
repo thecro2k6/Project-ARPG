@@ -224,4 +224,27 @@ mod tests {
         assert!(edge_plan.end.x <= 32.0);
         Ok(())
     }
+
+    #[test]
+    fn evade_preserves_direction_stability_and_handles_blocked_start() -> Result<(), NavError> {
+        let grid = courtyard_grid()?;
+        let blocked_plan = compute_evade_plan(&grid, PlanarPoint::new(0.0, 0.0), PlanarPoint::new(1.0, 0.0), 4.2);
+        assert_eq!(blocked_plan.planned_distance, 0.0);
+
+        let start = PlanarPoint::new(-4.0, 4.0);
+        let dir = PlanarPoint::new(1.0, 1.0);
+        let plan = compute_evade_plan(&grid, start, dir, 4.2);
+        let mut rt = EvadeRuntime::from_plan(plan, 0.22, false);
+        let mut pos = start;
+        for _ in 0..10 {
+            let next = step_evade_runtime(&mut rt, pos, 0.02, &grid);
+            let dx = next.x - pos.x;
+            let dz = next.z - pos.z;
+            if dx * dx + dz * dz > 1e-8 {
+                assert!((dx - dz).abs() < 1e-4, "evade direction must remain stable");
+            }
+            pos = next;
+        }
+        Ok(())
+    }
 }

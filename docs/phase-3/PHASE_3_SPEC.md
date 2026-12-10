@@ -75,7 +75,7 @@ Every player action runs through `arpg_domain::action::ActionRuntime`:
   - `StationaryCommitted`: stops active click-to-move on entry and suppresses locomotion during that phase.
   - `MovementProducing`: action owns `NavGrid2d`-validated displacement (`Evade`).
 - **Cancellation matrix (`PhaseCancellationPolicy`):**
-  - Evaluated explicitly per phase (`windup`, `active`, `recovery`) against `ActionInterruptReason::{PlayerMove, Evade, SkillReplace, CombatantDied, ExternalCancel}`.
+  - Evaluated explicitly per phase (`windup`, `active`, `recovery`) against `ActionInterruptReason::{PlayerMove, Evade, SkillReplace, IncomingDamage, CombatantDied, ExternalCancel}` (with explicit `damage_cancels_windup: false` on all Phase 3 baseline skills).
 
 ---
 
@@ -88,7 +88,7 @@ All tuning values are **provisional** and authored in validated RON files under 
 | `skill.basic_strike` | `Directional`, `MeleeSector(range: 2.1m, half_angle: 55 deg)` | `0.16 / 0.08 / 0.22 / 0.0` | `12.0` | Windup & Active: `StationaryCommitted`; Recovery: `MovementReduced(0.55)` | `Evade` cancels Windup & Recovery; `PlayerMove` cancels Recovery |
 | `skill.heavy_strike` | `Directional`, `MeleeCapsule(range: 2.7m, half_width: 0.75m)` | `0.42 / 0.10 / 0.38 / 1.40` | `28.0` | All phases: `StationaryCommitted` | High commitment: `Evade` cancels Windup & Recovery; `PlayerMove` cannot cancel any phase |
 | `skill.area_burst` | `GroundTargeted(max_range: 7.5m)`, `Circle(radius: 2.2m)` | `0.28 / 0.10 / 0.28 / 2.60` | `22.0` | Windup & Active: `StationaryCommitted`; Recovery: `MovementReduced(0.45)` | `Evade` cancels Windup & Recovery; `PlayerMove` cancels Recovery |
-| `skill.evade` | `Directional`, `Circle(radius: 0.01m)` (utility) | `0.02 / 0.22 / 0.14 / 1.10` | `0.0` | Windup & Recovery: `StationaryCommitted`; Active: `MovementProducing` (`4.2m`, `grants_invulnerability: false`) | Non-cancellable during Evade (except death) |
+| `skill.evade` | `Directional`, `Circle(radius: 0.05m)` (utility) | `0.02 / 0.22 / 0.14 / 1.10` | `0.0` | Windup & Recovery: `StationaryCommitted`; Active: `MovementProducing` (`4.2m`, `grants_invulnerability: false`) | Non-cancellable during Evade (except death) |
 
 ---
 

@@ -147,12 +147,12 @@ The following is a static source inventory, not a claim that the application has
 - `game/crates/arpg_content_check/src/main.rs`: CLI validator for zones, skills, and enemy archetypes.
 - `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: `Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`.
 - `game/crates/arpg_app/src/plugins/world.rs`: 64 m × 64 m test courtyard, obstacle footprints, walkable player spawn, and headless construction support.
-- `game/crates/arpg_app/src/plugins/combat.rs`: RON-loaded `GameCombatCatalog`, combatant health/dead markers, informational target selection, `SkillEffectMessage`, `AreaBurstCueState`/`AreaBurstCueMarker`, `EnemyTelegraphState`/`EnemyTelegraphVisual`, event-driven flash/cue/death timers, and health bars.
-- `game/crates/arpg_app/src/plugins/player.rs`: player entity, `PlayerActionState`, explicit skill/Evade activation & cancellation, `MovementPolicy` locomotion coexistence, and spatial strike resolution.
-- `game/crates/arpg_app/src/plugins/enemy.rs`: two courtyard enemy variants (`Ashen Stalker`, `Ashen Mauler`), `EnemyCombatState`, non-homing committed telegraphs, grid chase/return navigation, and spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/combat.rs`: RON-loaded `GameCombatCatalog`, combatant health/dead markers, informational target selection, `SkillEffectMessage`, `ActionAnticipationState`/`PlayerAnticipationVisual`, `EvadeCueState`/`EvadeTrailMarker`, `AreaBurstCueState`/`AreaBurstCueMarker`, `EnemyTelegraphState`/`EnemyTelegraphVisual`, event-driven flash/cue/death timers, and health bars.
+- `game/crates/arpg_app/src/plugins/player.rs`: player entity, `PlayerActionState`, explicit skill/Evade activation & cancellation, `ActionAnticipationState` wind-up sync, `MovementPolicy` locomotion coexistence, and spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/enemy.rs`: two courtyard enemy variants (`Ashen Stalker`, `Ashen Mauler`), `EnemyCombatState`, non-homing committed telegraphs, grid chase/return navigation, `IncomingDamage` interruption evaluation on player hits, and spatial strike resolution.
 - `game/crates/arpg_app/src/plugins/input.rs`: enemy proxy ray picking (`LmbCaptureMode`), move-only left-button press/hold/release ground targeting, `CursorWorldAim`, `ActionBindings`, and `PlayerActionRequest`.
 - `game/crates/arpg_app/src/plugins/camera.rs`: fixed-angle camera follow, edge clamping, projection synchronization and ordering.
-- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and 19 Phase 1 + Phase 3 headless integration tests.
+- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and 21 Phase 1 + Phase 3 headless integration tests.
 - Root React/Three.js files: workbench/prototype only; not the authoritative implementation of runtime navigation or gameplay.
 
 ## 5. Validation debt — mandatory evidence still outstanding
@@ -260,6 +260,6 @@ This ledger supplements those documents; it does not replace phase specification
 
 ## 12. Phase 3 action-combat source implementation — 2026-12-09
 
-- Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (82 total source-level tests across `/game`: 39 domain, 7 content, 2 CLI, 34 app).
+- Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (88 total source-level tests across `/game`: 43 domain, 7 content, 2 CLI, 36 app).
 - Container validation performed: static grep/layout hygiene checks only (no `unsafe`, no `unwrap(`/`expect(`, zero Bevy imports in `arpg_domain`, root workbench preserved, no `.github` workflows, no hand-authored `Cargo.lock`).
 - **Validation remains NOT RUN / NOT VERIFIED:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual smoke tests.

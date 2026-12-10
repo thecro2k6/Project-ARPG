@@ -28,6 +28,9 @@ const HEALTH_BAR_WIDTH: f32 = 0.96;
 /// Provisional duration in seconds for the ground-targeted Area Burst ring cue.
 const AREA_BURST_CUE_DURATION_SECS: f32 = 0.24;
 
+/// Provisional duration in seconds for the Defensive Evade trail cue.
+const EVADE_CUE_DURATION_SECS: f32 = 0.24;
+
 /// Parses a compile-time static [`SkillId`] literal cleanly without `unwrap()`/`expect()`.
 #[must_use]
 pub fn static_skill_id(raw: &str) -> SkillId {
@@ -350,6 +353,38 @@ pub struct AreaBurstCueState {
 #[derive(Component, Debug)]
 pub struct AreaBurstCueMarker;
 
+/// Resource tracking the active world-space dash/trail feedback cue for Defensive Evade.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct EvadeCueState {
+    /// `true` while the Evade dash trail visual is visible.
+    pub active: bool,
+    /// Remaining visual duration in seconds.
+    pub remaining: f32,
+    /// World-space planar start point of the Evade step.
+    pub origin: Vec3,
+    /// World-space planar end point of the Evade step.
+    pub end: Vec3,
+    /// Committed Evade facing yaw in radians.
+    pub facing_yaw: f32,
+}
+
+/// Marker component for the world-space Defensive Evade dash trail entity.
+#[derive(Component, Debug)]
+pub struct EvadeTrailMarker;
+
+/// Phase-driven player wind-up anticipation feedback state (usable in both headless and graphical apps).
+#[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ActionAnticipationState {
+    /// `true` while the player is winding up an active non-Evade skill.
+    pub active: bool,
+    /// `true` when the active wind-up is the heavier committed strike (`skill.heavy_strike`).
+    pub is_heavy: bool,
+}
+
+/// Marker on the player's child wind-up anticipation ring entity.
+#[derive(Component, Debug)]
+pub struct PlayerAnticipationVisual;
+
 /// Event-driven death presentation timer state (usable in both headless and graphical apps).
 #[derive(Component, Debug, Default, Clone, Copy)]
 pub struct DeathPresentationState {
@@ -378,6 +413,8 @@ pub struct CombatantVisualLinks {
     pub target_ring_entity: Option<Entity>,
     /// Optional ground telegraph footprint shown while an enemy is `Telegraphing`.
     pub telegraph_entity: Option<Entity>,
+    /// Optional ground anticipation ring shown while the player is winding up a skill.
+    pub anticipation_entity: Option<Entity>,
     /// Resting material handle for the combatant body.
     pub base_material: Handle<StandardMaterial>,
     /// Bright hit-flash material handle shown briefly after taking damage.
@@ -433,6 +470,8 @@ pub struct CombatantVisualSpec {
     pub include_target_ring: bool,
     /// Whether to spawn a ground telegraph indicator child mesh (for enemies).
     pub include_telegraph_visual: bool,
+    /// Whether to spawn a ground wind-up anticipation ring child mesh (for player).
+    pub include_anticipation_visual: bool,
 }
 
 /// Spawns lightweight child meshes, floating health bar, attack cue, selection ring,
@@ -593,6 +632,30 @@ pub fn spawn_combatant_visuals(
         None
     };
 
+    let anticipation_entity = if spec.include_anticipation_visual {
+        let anticipation_material = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.98, 0.74, 0.22, 0.72),
+            emissive: LinearRgba::rgb(1.7, 1.05, 0.22),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        });
+        Some(
+            commands
+                .spawn((
+                    PlayerAnticipationVisual,
+                    Mesh3d(meshes.add(Cylinder::new(spec.body_radius + 0.42, 0.04))),
+                    MeshMaterial3d(anticipation_material),
+                    Transform::from_xyz(0.0, 0.035, 0.0),
+                    Visibility::Hidden,
+                    ChildOf(owner),
+                ))
+                .id(),
+        )
+    } else {
+        None
+    };
+
     CombatantVisualLinks {
         body_entity,
         bar_anchor_entity,
@@ -600,6 +663,7 @@ pub fn spawn_combatant_visuals(
         attack_cue_entity,
         target_ring_entity,
         telegraph_entity,
+        anticipation_entity,
         base_material,
         flash_material,
         dead_material,
@@ -615,12 +679,16 @@ impl Plugin for CombatPlugin {
         app.init_resource::<GameCombatCatalog>()
             .init_resource::<CombatTargetSelection>()
             .init_resource::<AreaBurstCueState>()
+            .init_resource::<EvadeCueState>()
             .add_message::<EnemySelectRequest>()
             .add_message::<CombatDamageMessage>()
             .add_message::<AttackCueMessage>()
             .add_message::<SkillEffectMessage>()
             .add_message::<CombatDeathMessage>()
-            .add_systems(OnEnter(AppState::InWorld), spawn_area_burst_cue_marker)
+            .add_systems(
+                OnEnter(AppState::InWorld),
+                (spawn_area_burst_cue_marker, spawn_evade_trail_marker),
+            )
             .add_systems(
                 Update,
                 (
@@ -628,6 +696,7 @@ impl Plugin for CombatPlugin {
                     tick_combat_feedback_timers,
                     sync_combatant_body_visuals,
                     sync_health_bars_and_cues,
+                    sync_player_anticipation,
                     sync_enemy_telegraphs_and_area_burst,
                 )
                     .chain()
@@ -666,6 +735,36 @@ fn spawn_area_burst_cue_marker(
     }
 }
 
+fn spawn_evade_trail_marker(
+    mut commands: Commands,
+    meshes: Option<ResMut<Assets<Mesh>>>,
+    materials: Option<ResMut<Assets<StandardMaterial>>>,
+) {
+    if let (Some(mut meshes), Some(mut materials)) = (meshes, materials) {
+        let mat = materials.add(StandardMaterial {
+            base_color: Color::srgba(0.32, 0.84, 0.98, 0.72),
+            emissive: LinearRgba::rgb(0.45, 1.35, 1.9),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        });
+        commands.spawn((
+            EvadeTrailMarker,
+            Mesh3d(meshes.add(Cuboid::new(1.0, 0.04, 1.0))),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(0.0, 0.035, 0.0),
+            Visibility::Hidden,
+        ));
+    } else {
+        commands.spawn((
+            EvadeTrailMarker,
+            Transform::from_xyz(0.0, 0.035, 0.0),
+            GlobalTransform::default(),
+            Visibility::Hidden,
+        ));
+    }
+}
+
 #[derive(SystemParam)]
 struct CombatFeedbackEvents<'w, 's> {
     damage_events: MessageReader<'w, 's, CombatDamageMessage>,
@@ -677,6 +776,7 @@ struct CombatFeedbackEvents<'w, 's> {
 fn process_combat_feedback_events(
     mut events: CombatFeedbackEvents,
     mut area_burst_cue: ResMut<AreaBurstCueState>,
+    mut evade_cue: ResMut<EvadeCueState>,
     mut flash_query: Query<&mut HitFlashState>,
     mut cue_query: Query<&mut AttackCueState>,
     mut death_query: Query<&mut DeathPresentationState>,
@@ -691,16 +791,20 @@ fn process_combat_feedback_events(
     let heavy_id = heavy_strike_id();
     let burst_id = area_burst_id();
     for event in events.skill_effects.read() {
-        if event.skill_id == burst_id
+        if event.is_evade {
+            evade_cue.active = true;
+            evade_cue.remaining = EVADE_CUE_DURATION_SECS;
+            evade_cue.origin = Vec3::new(event.origin.x, 0.0, event.origin.z);
+            evade_cue.end = Vec3::new(event.target_point.x, 0.0, event.target_point.z);
+            evade_cue.facing_yaw = event.facing_yaw;
+        } else if event.skill_id == burst_id
             && let AreaShape::Circle { radius } = event.shape
         {
             area_burst_cue.active = true;
             area_burst_cue.remaining = AREA_BURST_CUE_DURATION_SECS;
             area_burst_cue.center = Vec3::new(event.origin.x, 0.0, event.origin.z);
             area_burst_cue.radius = radius;
-        } else if !event.is_evade
-            && let Ok(mut cue) = cue_query.get_mut(event.actor)
-        {
+        } else if let Ok(mut cue) = cue_query.get_mut(event.actor) {
             cue.cue_scale = if event.skill_id == heavy_id {
                 Vec3::new(1.45, 1.35, 1.55)
             } else {
@@ -733,6 +837,7 @@ fn tick_combat_feedback_timers(
     time: Res<Time>,
     mut selection: ResMut<CombatTargetSelection>,
     mut area_burst_cue: ResMut<AreaBurstCueState>,
+    mut evade_cue: ResMut<EvadeCueState>,
     mut combatant_query: Query<(
         Entity,
         &mut HitFlashState,
@@ -749,6 +854,13 @@ fn tick_combat_feedback_timers(
         area_burst_cue.remaining = (area_burst_cue.remaining - dt).max(0.0);
         if area_burst_cue.remaining <= 0.0 {
             area_burst_cue.active = false;
+        }
+    }
+
+    if evade_cue.active {
+        evade_cue.remaining = (evade_cue.remaining - dt).max(0.0);
+        if evade_cue.remaining <= 0.0 {
+            evade_cue.active = false;
         }
     }
 
@@ -923,12 +1035,53 @@ fn sync_health_bars_and_cues(
     }
 }
 
+fn sync_player_anticipation(
+    players: Query<(
+        &CombatantHealth,
+        &ActionAnticipationState,
+        &DeathPresentationState,
+        &CombatantVisualLinks,
+    )>,
+    mut anticipation_visuals: Query<
+        (&mut Transform, &mut Visibility),
+        (With<PlayerAnticipationVisual>, Without<CombatantHealth>),
+    >,
+) {
+    for (health, anticipation, death, visuals) in &players {
+        let Some(anticipation_entity) = visuals.anticipation_entity else {
+            continue;
+        };
+        let Ok((mut tf, mut vis)) = anticipation_visuals.get_mut(anticipation_entity) else {
+            continue;
+        };
+        let alive = health.health.is_alive() && !death.active && !death.completed;
+        if alive && anticipation.active {
+            let scale = if anticipation.is_heavy { 1.45 } else { 1.0 };
+            tf.scale = Vec3::new(scale, 1.0, scale);
+            *vis = Visibility::Visible;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+}
+
 fn sync_enemy_telegraphs_and_area_burst(
     area_burst_cue: Res<AreaBurstCueState>,
+    evade_cue: Res<EvadeCueState>,
     mut burst_marker_query: Query<
         (&mut Transform, &mut Visibility),
         (
             With<AreaBurstCueMarker>,
+            Without<EvadeTrailMarker>,
+            Without<EnemyTelegraphVisual>,
+            Without<CombatantHealth>,
+        ),
+    >,
+    mut evade_marker_query: Query<
+        (&mut Transform, &mut Visibility),
+        (
+            With<EvadeTrailMarker>,
+            Without<AreaBurstCueMarker>,
             Without<EnemyTelegraphVisual>,
             Without<CombatantHealth>,
         ),
@@ -944,6 +1097,7 @@ fn sync_enemy_telegraphs_and_area_burst(
         (
             With<EnemyTelegraphVisual>,
             Without<AreaBurstCueMarker>,
+            Without<EvadeTrailMarker>,
             Without<CombatantHealth>,
         ),
     >,
@@ -957,6 +1111,21 @@ fn sync_enemy_telegraphs_and_area_burst(
             *burst_vis = Visibility::Visible;
         } else {
             *burst_vis = Visibility::Hidden;
+        }
+    }
+
+    if let Ok((mut evade_tf, mut evade_vis)) = evade_marker_query.single_mut() {
+        if evade_cue.active {
+            let mid = (evade_cue.origin + evade_cue.end) * 0.5;
+            let delta_x = evade_cue.end.x - evade_cue.origin.x;
+            let delta_z = evade_cue.end.z - evade_cue.origin.z;
+            let length = (delta_x * delta_x + delta_z * delta_z).sqrt().max(0.45);
+            evade_tf.translation = Vec3::new(mid.x, 0.035, mid.z);
+            evade_tf.rotation = Quat::from_rotation_y(evade_cue.facing_yaw);
+            evade_tf.scale = Vec3::new(0.55, 1.0, length);
+            *evade_vis = Visibility::Visible;
+        } else {
+            *evade_vis = Visibility::Hidden;
         }
     }
 

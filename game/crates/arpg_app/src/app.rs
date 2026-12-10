@@ -96,10 +96,10 @@ mod tests {
         CameraConfig, CameraFollowConfig, CameraTarget, MainCamera, compute_camera_transform,
     };
     use crate::plugins::combat::{
-        AreaBurstCueState, AttackCueState, CombatTargetSelection, CombatantDead, CombatantHealth,
-        DeathPresentationState, Enemy, EnemySelectRequest, EnemyTelegraphState, HitFlashState,
-        TargetableProxy, area_burst_id, ashen_mauler_id, ashen_stalker_id, basic_strike_id,
-        evade_id, heavy_strike_id,
+        ActionAnticipationState, AreaBurstCueState, AttackCueState, CombatTargetSelection,
+        CombatantDead, CombatantHealth, DeathPresentationState, Enemy, EnemySelectRequest,
+        EnemyTelegraphState, EvadeCueState, HitFlashState, TargetableProxy, area_burst_id,
+        ashen_mauler_id, ashen_stalker_id, basic_strike_id, evade_id, heavy_strike_id,
     };
     use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyCombatState, EnemyMovementState};
     use crate::plugins::input::{
@@ -1159,5 +1159,130 @@ mod tests {
             stalker_state,
             Some(EnemyAiState::Idle | EnemyAiState::Returning)
         ));
+    }
+
+    #[test]
+    fn evade_and_windup_anticipation_visual_feedback_activate_and_expire() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, stalker, Vec3::new(-25.0, 0.0, -25.0));
+        teleport_enemy(&mut app, mauler, Vec3::new(25.0, 0.0, -25.0));
+
+        // 1. Trigger Basic Strike and confirm non-heavy anticipation activates then clears.
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 6.0)),
+        });
+        app.update();
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&ActionAnticipationState, With<Player>>();
+            let Ok(anticipation) = q.single(app.world()) else {
+                panic!("expected ActionAnticipationState on Player");
+            };
+            assert!(anticipation.active);
+            assert!(!anticipation.is_heavy);
+        }
+        for _ in 0..40 {
+            app.update();
+        }
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&ActionAnticipationState, With<Player>>();
+            let Ok(anticipation) = q.single(app.world()) else {
+                panic!("expected ActionAnticipationState on Player");
+            };
+            assert!(!anticipation.active);
+        }
+
+        // 2. Trigger Heavy Strike and confirm heavy anticipation flag, then cancel with Evade.
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, 6.0)),
+        });
+        app.update();
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&ActionAnticipationState, With<Player>>();
+            let Ok(anticipation) = q.single(app.world()) else {
+                panic!("expected ActionAnticipationState on Player");
+            };
+            assert!(anticipation.active);
+            assert!(anticipation.is_heavy);
+        }
+
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 3.5)),
+        });
+        app.update();
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&ActionAnticipationState, With<Player>>();
+            let Ok(anticipation) = q.single(app.world()) else {
+                panic!("expected ActionAnticipationState on Player");
+            };
+            assert!(!anticipation.active);
+            assert!(!anticipation.is_heavy);
+        }
+        // Evade has a 0.02s windup before entering Active on frame 2 at 60 Hz.
+        app.update();
+        let evade_cue = *app.world().resource::<EvadeCueState>();
+        assert!(evade_cue.active);
+        assert!(evade_cue.end.x > evade_cue.origin.x + 3.0);
+
+        for _ in 0..25 {
+            app.update();
+        }
+        assert!(!app.world().resource::<EvadeCueState>().active);
+    }
+
+    #[test]
+    fn simultaneous_stalker_and_mauler_engage_and_area_burst_hits_both() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+
+        // Position both variants within immediate melee trigger distance of player spawn (0, 3.5).
+        teleport_enemy(&mut app, stalker, Vec3::new(-0.9, 0.0, 4.9));
+        teleport_enemy(&mut app, mauler, Vec3::new(0.9, 0.0, 4.9));
+
+        app.update();
+        assert_eq!(
+            app.world().get::<EnemyAiState>(stalker).copied(),
+            Some(EnemyAiState::Telegraphing)
+        );
+        assert_eq!(
+            app.world().get::<EnemyAiState>(mauler).copied(),
+            Some(EnemyAiState::Telegraphing)
+        );
+
+        // Evade cleanly out (+X, 4.2m) of both non-homing telegraphs simultaneously.
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(10.0, 3.5)),
+        });
+        for _ in 0..55 {
+            app.update();
+        }
+        assert_eq!(player_health_current(&mut app), PLAYER_MAX_HEALTH);
+
+        // Cast Area Burst onto both enemies simultaneously without selecting either.
+        teleport_enemy(&mut app, stalker, Vec3::new(4.0, 0.0, 4.5));
+        teleport_enemy(&mut app, mauler, Vec3::new(5.1, 0.0, 4.4));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: area_burst_id(),
+            cursor_world_aim: Some(PlanarPoint::new(4.5, 4.5)),
+        });
+        for _ in 0..45 {
+            app.update();
+        }
+        assert_eq!(entity_health(&app, stalker), 28.0);
+        assert_eq!(entity_health(&app, mauler), 53.0);
     }
 }

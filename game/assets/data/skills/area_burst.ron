@@ -30,6 +30,7 @@
             skill_cancels_windup: false,
             skill_cancels_active: false,
             skill_cancels_recovery: true,
+            damage_cancels_windup: false,
         ),
         scales_with_action_speed: true,
         cooldown_starts_on_begin: false,
