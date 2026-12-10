@@ -1143,15 +1143,31 @@ pub(crate) fn process_save_load_requests(
 fn process_crafting_requests(
     mut requests: MessageReader<CraftingRequest>,
     catalog: Res<GameItemCatalog>,
+    campaign_catalog: Res<GameCampaignCatalog>,
+    campaign: Res<CampaignRuntime>,
     mut sequence: ResMut<CraftingSequence>,
     mut panel_state: ResMut<InventoryPanelState>,
-    mut player_query: Query<(&mut PlayerInventory, &mut PlayerEquipment, &CombatantHealth), With<Player>>,
+    mut player_query: Query<(&Transform, &mut PlayerInventory, &mut PlayerEquipment, &CombatantHealth), With<Player>>,
 ) {
-    let Ok((mut inventory, mut equipment, health)) = player_query.single_mut() else {
+    let Ok((player_transform, mut inventory, mut equipment, health)) = player_query.single_mut() else {
         requests.clear();
         return;
     };
     for request in requests.read() {
+        if !campaign_catalog.is_valid()
+            || campaign.state.current_zone.as_str() != "zone.phase0_test_ground"
+            || !campaign.state.completed_objectives.iter().any(|id| id.as_str() == "obj.clear_courtyard")
+        {
+            panel_state.status_message = "Crafting is locked until the courtyard objective is complete.".to_owned();
+            continue;
+        }
+        let station = campaign_catalog.catalog.zone(&campaign.state.current_zone)
+            .and_then(|zone| zone.location_triggers.iter().find(|trigger| trigger.id.as_str() == "loc.crafting_anvil"));
+        let player_pos = PlanarPoint::new(player_transform.translation.x, player_transform.translation.z);
+        if !station.is_some_and(|station| player_pos.distance(station.position) <= station.trigger_radius) {
+            panel_state.status_message = "Crafting request rejected: move within the Wayfarer's Anvil interaction radius.".to_owned();
+            continue;
+        }
         if health.health.is_dead() {
             panel_state.status_message = "Crafting unavailable while dead.".to_owned();
             continue;
