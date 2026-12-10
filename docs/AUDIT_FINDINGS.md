@@ -6,14 +6,14 @@
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
 **Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
-**Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-042 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
+**Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-043 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
 **Phase state:** Phase 0 through Phase 7 remain unaccepted (**In progress** / awaiting source corrections where identified, Cargo/content validation, and native verification).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
 ## 1. Executive outcome
 
-The Rust workspace under /game contains implementations and source-level tests across Phases 1–7: navigation/movement, explicit action combat, item/inventory/equipment, progression, multi-zone campaign, and Phase 7 boss/crafting/replay domain foundations. This audit is static source inspection only. It found R-038 and three additional defects or test-contract inconsistencies (R-039–R-042); none of the new findings has been patched without the required test-first execution environment.
+The Rust workspace under /game contains implementations and source-level tests across Phases 1–7: navigation/movement, explicit action combat, item/inventory/equipment, progression, multi-zone campaign, and Phase 7 boss/crafting/replay domain foundations. This audit is static source inspection only. It found R-038 and three additional defects or test-contract inconsistencies (R-039–R-043); none of the new findings has been patched without the required test-first execution environment.
 
 The root React 19 / TypeScript / Vite / Three.js application remains a prototype/workbench. The Bevy runtime under `/game` is authoritative. The two scenes are not geometrically or behaviorally equivalent; that is intentional and must not be mistaken for a defect or parity claim.
 
@@ -713,7 +713,7 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - 44 Rust source files across the four workspace crates.
 - 166 source-level test definitions: arpg_domain 96, arpg_app 58, arpg_content 10, arpg_content_check 2. These are source counts, not executed results.
 - 37 production RON files under game/assets/data; 39 RON fixture files under game/tests/fixtures.
-- R-038 remains High and open. R-039–R-042 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
+- R-038 remains High and open. R-039–R-043 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
 
 ### Phase 7 implementation preparation
 
@@ -731,3 +731,15 @@ The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design aut
 - **Required correction:** Add invalid_version to the fails_on_invalid_fixtures directory list and assert the CLI rejects it. No production behavior change is required.
 - **Status:** Open — test-matrix update pending.
 - **Validation:** Static fixture/test-list comparison only; tests NOT RUN.
+
+
+### R-043 — Boss definition validation does not enforce the minimum three distinct attacks
+
+- **Severity:** Medium — boss content contract / encounter identity.
+- **Affected file:** game/crates/arpg_domain/src/boss.rs:85–110.
+- **Evidence:** BossDefinition::validate rejects an empty attack list and requires at least one attack assigned to each of the three phases, but it does not require at least three distinct BossAttackId values. A single attack definition assigned to PhaseOne, PhaseTwo, and PhaseThree passes the current structural checks.
+- **Impact:** Authored boss content can pass domain/content validation while violating the approved Phase 7 requirement for at least three distinct readable attacks. A boss could repeat one pattern across all phases while appearing valid to the content checker.
+- **Required correction:** Require at least three unique attack definitions, in addition to existing phase coverage and duplicate-ID checks. Keep phase-specific availability validation.
+- **Required tests:** A boss with one attack shared across all phases must fail; two attacks must fail; three unique attacks with phase coverage must pass.
+- **Status:** Open — source correction deferred pending TDD and Rust execution.
+- **Validation:** Static inspection only; tests NOT RUN.
