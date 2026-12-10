@@ -1,7 +1,7 @@
 # Project Status
 
 **As of:** 2026-12-10  
-**Current milestone:** Phase 5 — Character Progression implemented in `/game` source (**In progress**, awaiting Cargo and native PC validation; Phase 0, Phase 1, Phase 2, Phase 3, and Phase 4 validation also remain pending).
+**Current milestone:** Phase 6 — Zones and Campaign Loop implemented substantially in `/game` source (**In progress**, static audit and Rust/native validation outstanding; Phase 0–5 acceptance validation remains pending).
 
 ## Confirmed
 
@@ -51,4 +51,37 @@ When a Rust-enabled PC is available, run `cargo generate-lockfile`, formatting, 
 ## Status update rule
 
 Update this file when a milestone starts, changes state, or is accepted. A milestone may be marked complete only when its acceptance criteria have been demonstrated and the completion evidence is recorded. Use these states consistently: **Not started**, **In progress**, **Blocked**, **Accepted**.
+
+
+
+## Phase 6 — Zones and Campaign Loop (source implementation; audit pending)
+
+Latest observed implementation commit: `7c167b6c790f08f935010b3aa38022f64a54344f` (2026-12-10).
+
+The latest `main` contains a substantial Phase 6 implementation:
+- Pure-domain campaign model in `arpg_domain::campaign`, including stable campaign, transition, checkpoint, location, objective, encounter and reward IDs; zone topology; objective prerequisite DAG; encounter state; campaign events; reward idempotency; checkpoint recovery.
+- RON-authored campaign manifest, four objective definitions, and three zone layouts: Ashen Courtyard, Forgotten Ruins and Obsidian Sanctum.
+- Content loading and cross-reference validation in `arpg_content`; CLI summary and invalid fixtures in `arpg_content_check`.
+- Bevy campaign plugin with explicit `[E]` transitions/checkpoints, zone-scoped entity replacement, navigation rebuild, player/camera repositioning, objective event tracking, death recovery and campaign HUD.
+- `SaveFileV4` with campaign state and V1/V2/V3 migration paths; restoration validates against the campaign catalog and destination-zone navigation grid.
+- Phase 5 paid enemy XP ledger is retained and integrated with encounter spawn suppression.
+
+This is a source-level implementation assessment, not acceptance. Google AI Studio's latest commit did not update `docs/PROJECT_STATUS.md` or `docs/AUDIT_FINDINGS.md`; this entry records the observed state. The Phase 6 specification was created and claims source implementation, but a full independent audit and PC validation are still required.
+
+### Phase 6 validation status
+- `cargo generate-lockfile`: **NOT RUN**
+- `cargo fmt --all --check`: **NOT RUN**
+- `cargo check --workspace`: **NOT RUN**
+- `cargo test --workspace`: **NOT RUN**
+- `cargo clippy --workspace --all-targets`: **NOT RUN**
+- `cargo run -p arpg_content_check -- assets/data`: **NOT RUN**
+- Native three-zone transition, encounter revisit, checkpoint death recovery, save/restart/load and reward anti-duplication tests: **NOT VERIFIED**
+
+### Phase 6 audit items still open
+- Verify runtime fail-closed behavior when authored campaign content is invalid; `GameCampaignCatalog` currently stores a load error but also constructs a built-in baseline catalog, so every runtime entry point must be checked to ensure it cannot proceed using that fallback.
+- Verify encounter reward persistence and loot idempotency independently from XP idempotency, including partial encounter clears and zone revisits.
+- Verify save restoration and zone reload ordering, especially that no encounter can spawn or award before restored campaign and paid-XP ledgers are applied.
+- Verify visual environment geometry corresponds to authored obstacle footprints and all interactables are reachable in native play.
+- Verify death recovery clears all transient combat/action state and resets surviving encounter enemies without duplicating rewards.
+- Review migration behavior for legacy V1/V2/V3 saves and campaign progression reconstruction against actual authored definitions.
 
