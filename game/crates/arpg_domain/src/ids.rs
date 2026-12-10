@@ -175,6 +175,138 @@ define_namespaced_id!(
     "Strongly typed identifier for a data-driven enemy archetype."
 );
 
+define_namespaced_id!(
+    ItemDefinitionId,
+    "item",
+    "Strongly typed identifier for a data-driven item base definition."
+);
+
+define_namespaced_id!(
+    ModId,
+    "mod",
+    "Strongly typed identifier for a data-driven item modifier/affix."
+);
+
+define_namespaced_id!(
+    LootTableId,
+    "loot",
+    "Strongly typed identifier for a deterministic loot table."
+);
+
+/// Error returned when constructing or incrementing a runtime [`ItemInstanceId`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstanceIdError {
+    /// Runtime item instance IDs must be strictly greater than zero.
+    ZeroNotAllowed,
+    /// Monotonic [`ItemInstanceIdGenerator`] reached `u64::MAX` and cannot overflow.
+    Exhausted,
+}
+
+impl fmt::Display for InstanceIdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ZeroNotAllowed => write!(f, "item instance ID must be non-zero"),
+            Self::Exhausted => write!(f, "item instance ID generator exhausted"),
+        }
+    }
+}
+
+impl std::error::Error for InstanceIdError {}
+
+/// Unique non-zero runtime and save-persistent identity for a specific item instance.
+///
+/// Distinct from [`ItemDefinitionId`] (shared catalog template) and engine ECS entities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub struct ItemInstanceId(u64);
+
+impl ItemInstanceId {
+    /// Constructs a validated non-zero [`ItemInstanceId`].
+    pub const fn new(raw: u64) -> Result<Self, InstanceIdError> {
+        if raw == 0 {
+            Err(InstanceIdError::ZeroNotAllowed)
+        } else {
+            Ok(Self(raw))
+        }
+    }
+
+    /// Returns the underlying non-zero `u64` value.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl fmt::Display for ItemInstanceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "#{}", self.0)
+    }
+}
+
+impl TryFrom<u64> for ItemInstanceId {
+    type Error = InstanceIdError;
+
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<ItemInstanceId> for u64 {
+    fn from(value: ItemInstanceId) -> Self {
+        value.0
+    }
+}
+
+/// Monotonic generator issuing unique non-zero [`ItemInstanceId`] values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemInstanceIdGenerator {
+    next_id: u64,
+}
+
+impl Default for ItemInstanceIdGenerator {
+    fn default() -> Self {
+        Self { next_id: 1 }
+    }
+}
+
+impl ItemInstanceIdGenerator {
+    /// Creates a generator starting from `next_id` (must be `>= 1`).
+    pub const fn from_next_id(next_id: u64) -> Result<Self, InstanceIdError> {
+        if next_id == 0 {
+            Err(InstanceIdError::ZeroNotAllowed)
+        } else {
+            Ok(Self { next_id })
+        }
+    }
+
+    /// Returns the next ID that will be allocated.
+    #[must_use]
+    pub const fn peek_next(self) -> u64 {
+        self.next_id
+    }
+
+    /// Issues the next unique [`ItemInstanceId`] and increments the monotonic counter.
+    pub fn allocate(&mut self) -> Result<ItemInstanceId, InstanceIdError> {
+        let issued = ItemInstanceId::new(self.next_id)?;
+        let Some(next) = self.next_id.checked_add(1) else {
+            return Err(InstanceIdError::Exhausted);
+        };
+        self.next_id = next;
+        Ok(issued)
+    }
+
+    /// Ensures the generator will not re-issue `existing` or any smaller ID after loading a save.
+    pub fn advance_past(&mut self, existing: ItemInstanceId) -> Result<(), InstanceIdError> {
+        if self.next_id <= existing.get() {
+            let Some(next) = existing.get().checked_add(1) else {
+                return Err(InstanceIdError::Exhausted);
+            };
+            self.next_id = next;
+        }
+        Ok(())
+    }
+}
+
 fn validate_raw_id(raw: &str) -> Result<(), IdError> {
     if raw.is_empty() {
         return Err(IdError::Empty);
@@ -252,6 +384,40 @@ mod tests {
         let enemy = EnemyArchetypeId::parse("enemy.ashen_stalker")?;
         assert_eq!(enemy.as_str(), "enemy.ashen_stalker");
         assert!(EnemyArchetypeId::parse("skill.ashen_stalker").is_err());
+
+        let item = ItemDefinitionId::parse("item.iron_cleaver")?;
+        assert_eq!(item.as_str(), "item.iron_cleaver");
+        assert!(ItemDefinitionId::parse("mod.iron_cleaver").is_err());
+
+        let modifier = ModId::parse("mod.of_brutality")?;
+        assert_eq!(modifier.as_str(), "mod.of_brutality");
+        assert!(ModId::parse("item.of_brutality").is_err());
+
+        let loot = LootTableId::parse("loot.ashen_stalker")?;
+        assert_eq!(loot.as_str(), "loot.ashen_stalker");
+        assert!(LootTableId::parse("enemy.ashen_stalker").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn item_instance_ids_reject_zero_and_increment_monotonically() -> Result<(), InstanceIdError> {
+        assert_eq!(ItemInstanceId::new(0), Err(InstanceIdError::ZeroNotAllowed));
+        assert_eq!(
+            ItemInstanceIdGenerator::from_next_id(0),
+            Err(InstanceIdError::ZeroNotAllowed)
+        );
+
+        let mut generator = ItemInstanceIdGenerator::default();
+        let a = generator.allocate()?;
+        let b = generator.allocate()?;
+        assert_eq!(a.get(), 1);
+        assert_eq!(b.get(), 2);
+        assert_ne!(a, b);
+
+        generator.advance_past(ItemInstanceId::new(10)?)?;
+        assert_eq!(generator.peek_next(), 11);
+        let c = generator.allocate()?;
+        assert_eq!(c.get(), 11);
         Ok(())
     }
 }

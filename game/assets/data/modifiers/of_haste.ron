@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.of_haste",
+    display_name: "of Haste",
+    allowed_categories: [Weapon, Trinket],
+    modifier: (
+        stat: ActionSpeedPercent,
+        value: 0.12,
+    ),
+    weight: 30,
+)

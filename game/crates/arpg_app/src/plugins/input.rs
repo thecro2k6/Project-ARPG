@@ -13,6 +13,10 @@ use crate::plugins::combat::{
     CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy, area_burst_id,
     basic_strike_id, evade_id, heavy_strike_id,
 };
+use crate::plugins::items::{
+    InventoryPanelState, PickupInteractRequest, SaveLoadRequest, UiInputCapture, WorldPickup,
+    WorldPickupProxy,
+};
 use crate::plugins::player::Player;
 use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
 use crate::states::AppState;
@@ -21,7 +25,7 @@ use crate::states::AppState;
 /// parallel or extreme near-horizon intersections.
 const MIN_RAY_PLANE_DOT: f32 = 1e-4;
 
-/// Configurable mouse and keyboard bindings for Phase 3 combat skills and Evade.
+/// Configurable mouse and keyboard bindings for Phase 3/4 combat, pickups, UI, and saves.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionBindings {
     /// Mouse button binding for Basic Strike (default: `MouseButton::Right`).
@@ -34,6 +38,14 @@ pub struct ActionBindings {
     pub area_burst_key: KeyCode,
     /// Keyboard binding for Defensive Evade (default: `KeyCode::Space`).
     pub evade_key: KeyCode,
+    /// Keyboard binding to pick up the nearest nearby world drop (default: `KeyCode::KeyF`).
+    pub pickup_key: KeyCode,
+    /// Keyboard binding to toggle the Inventory & Equipment panel (default: `KeyCode::KeyI`).
+    pub toggle_inventory_key: KeyCode,
+    /// Keyboard binding to save character inventory/equipment/health state (default: `KeyCode::F5`).
+    pub save_key: KeyCode,
+    /// Keyboard binding to load saved state (default: `KeyCode::F9`).
+    pub load_key: KeyCode,
 }
 
 impl Default for ActionBindings {
@@ -44,6 +56,10 @@ impl Default for ActionBindings {
             heavy_strike_key: KeyCode::KeyQ,
             area_burst_key: KeyCode::KeyW,
             evade_key: KeyCode::Space,
+            pickup_key: KeyCode::KeyF,
+            toggle_inventory_key: KeyCode::KeyI,
+            save_key: KeyCode::F5,
+            load_key: KeyCode::F9,
         }
     }
 }
@@ -103,7 +119,7 @@ pub struct GroundSelection {
 #[derive(Component, Debug)]
 pub struct ClickMarker;
 
-/// Tracks whether the active left mouse button press captured an enemy click or ground movement.
+/// Tracks whether the active left mouse button press captured an enemy, pickup, or ground movement.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum LmbCaptureMode {
     /// Left mouse button is idle or did not hit a valid target/ground on press.
@@ -111,6 +127,8 @@ pub enum LmbCaptureMode {
     Idle,
     /// Left mouse press selected an enemy; holding must not emit ground movement commands.
     EnemyClick,
+    /// Left mouse press clicked a world pickup; holding must not emit stray ground movement.
+    WorldPickupClick,
     /// Left mouse press started ground movement; holding continuously samples ground coordinates.
     GroundMove,
 }
@@ -237,6 +255,14 @@ pub fn pick_nearest_enemy_hit<I>(ray: Ray3d, candidates: I) -> Option<Entity>
 where
     I: IntoIterator<Item = (Entity, Vec3, f32)>,
 {
+    pick_nearest_proxy_with_distance(ray, candidates).map(|(entity, _)| entity)
+}
+
+#[must_use]
+fn pick_nearest_proxy_with_distance<I>(ray: Ray3d, candidates: I) -> Option<(Entity, f32)>
+where
+    I: IntoIterator<Item = (Entity, Vec3, f32)>,
+{
     if !ray.origin.is_finite() || !ray.direction.is_finite() {
         return None;
     }
@@ -267,7 +293,7 @@ where
         }
     }
 
-    best.map(|(entity, _)| entity)
+    best
 }
 
 #[derive(SystemParam)]
@@ -297,6 +323,12 @@ struct InputPickQueries<'w, 's> {
         ),
         (With<Enemy>, Without<CombatantDead>, Without<Player>),
     >,
+    pickup_query: Query<
+        'w,
+        's,
+        (Entity, &'static GlobalTransform, &'static WorldPickupProxy),
+        (With<WorldPickup>, Without<Enemy>, Without<Player>),
+    >,
 }
 
 #[derive(SystemParam)]
@@ -305,6 +337,8 @@ struct InputWriters<'w> {
     move_requests: MessageWriter<'w, GroundMoveRequest>,
     click_messages: MessageWriter<'w, GroundClickMessage>,
     action_requests: MessageWriter<'w, PlayerActionRequest>,
+    pickup_requests: MessageWriter<'w, PickupInteractRequest>,
+    save_requests: MessageWriter<'w, SaveLoadRequest>,
 }
 
 fn spawn_click_marker(
@@ -397,20 +431,49 @@ where
     PointerRayOutcome::Ignored
 }
 
-fn handle_ground_click(
+/// Samples cursor raycasts, UI input capture, global Phase 4 shortcuts, and world actions.
+#[derive(SystemParam)]
+pub(crate) struct InputStateParams<'w> {
+    bindings: Res<'w, ActionBindings>,
+    cursor_aim: ResMut<'w, CursorWorldAim>,
+    pointer_state: ResMut<'w, PointerActionState>,
+    panel_state: ResMut<'w, InventoryPanelState>,
+    ui_capture: Res<'w, UiInputCapture>,
+}
+
+pub(crate) fn handle_ground_click(
     buttons: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
-    bindings: Res<ActionBindings>,
-    mut cursor_aim: ResMut<CursorWorldAim>,
-    mut pointer_state: ResMut<PointerActionState>,
+    mut state: InputStateParams,
     queries: InputPickQueries,
     mut writers: InputWriters,
 ) {
+    // Allow UI toggle and Save/Load shortcuts regardless of whether panel is open.
+    if keys.just_pressed(state.bindings.toggle_inventory_key) {
+        state.panel_state.is_open = !state.panel_state.is_open;
+    }
+    if keys.just_pressed(state.bindings.save_key) {
+        writers.save_requests.write(SaveLoadRequest::Save);
+    }
+    if keys.just_pressed(state.bindings.load_key) {
+        writers.save_requests.write(SaveLoadRequest::Load);
+    }
+
     if let Ok(player_health) = queries.player_query.single()
         && player_health.health.is_dead()
     {
-        pointer_state.mode = LmbCaptureMode::Idle;
-        cursor_aim.world_position = None;
+        state.pointer_state.mode = LmbCaptureMode::Idle;
+        state.cursor_aim.world_position = None;
+        return;
+    }
+
+    if state
+        .ui_capture
+        .blocks_world_input(state.panel_state.is_open)
+    {
+        if classify_move_button(&buttons).is_none() {
+            state.pointer_state.mode = LmbCaptureMode::Idle;
+        }
         return;
     }
 
@@ -427,81 +490,144 @@ fn handle_ground_click(
             let local_pos = ground_transform.affine().inverse().transform_point3(*hit);
             is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT)
         });
-        cursor_aim.world_position = bounded_hit;
+        state.cursor_aim.world_position = bounded_hit;
         Some((ray, ground_transform))
     } else {
         None
     };
 
     if let Some(is_held) = classify_move_button(&buttons) {
-        if !(is_held && pointer_state.mode == LmbCaptureMode::EnemyClick)
-            && let Some((ray, ground_transform)) = maybe_ray
+        if !matches!(
+            (is_held, state.pointer_state.mode),
+            (
+                true,
+                LmbCaptureMode::EnemyClick | LmbCaptureMode::WorldPickupClick
+            )
+        ) && let Some((ray, ground_transform)) = maybe_ray
         {
-            let candidates = queries
-                .enemy_query
-                .iter()
-                .filter(|(_, _, _, health)| health.health.is_alive())
-                .map(|(entity, global_tf, proxy, _)| {
-                    (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
-                });
+            let enemy_hit = if !is_held {
+                let candidates = queries
+                    .enemy_query
+                    .iter()
+                    .filter(|(_, _, _, health)| health.health.is_alive())
+                    .map(|(entity, global_tf, proxy, _)| {
+                        (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+                    });
+                pick_nearest_proxy_with_distance(ray, candidates)
+            } else {
+                None
+            };
 
-            match evaluate_pointer_ray(
-                ray,
-                is_held,
-                &mut pointer_state,
-                ground_transform,
-                candidates,
-            ) {
-                PointerRayOutcome::SelectedEnemy(enemy) => {
-                    writers.enemy_requests.write(EnemySelectRequest { enemy });
-                }
-                PointerRayOutcome::MoveGround {
-                    world_position,
-                    is_held,
-                } => {
-                    if !is_held {
-                        info!(
-                            "Ground clicked at ({:.2}, {:.2}, {:.2})",
-                            world_position.x, world_position.y, world_position.z
-                        );
-                        writers
-                            .click_messages
-                            .write(GroundClickMessage { world_position });
-                    }
-                    writers.move_requests.write(GroundMoveRequest {
-                        world_position,
-                        is_held,
+            let pickup_hit = if !is_held {
+                let pickup_candidates =
+                    queries
+                        .pickup_query
+                        .iter()
+                        .map(|(entity, global_tf, proxy)| {
+                            (
+                                entity,
+                                global_tf.translation() + proxy.local_offset,
+                                proxy.radius,
+                            )
+                        });
+                pick_nearest_proxy_with_distance(ray, pickup_candidates)
+            } else {
+                None
+            };
+
+            match (enemy_hit, pickup_hit) {
+                (Some((enemy, enemy_t)), Some((pickup, pickup_t)))
+                    if pickup_t + 1e-4 < enemy_t =>
+                {
+                    let _ = enemy;
+                    state.pointer_state.mode = LmbCaptureMode::WorldPickupClick;
+                    writers.pickup_requests.write(PickupInteractRequest {
+                        target: Some(pickup),
+                        approach_if_far: true,
                     });
                 }
-                PointerRayOutcome::Ignored => {}
+                (None, Some((pickup, _))) => {
+                    state.pointer_state.mode = LmbCaptureMode::WorldPickupClick;
+                    writers.pickup_requests.write(PickupInteractRequest {
+                        target: Some(pickup),
+                        approach_if_far: true,
+                    });
+                }
+                _ => {
+                    let candidates = queries
+                        .enemy_query
+                        .iter()
+                        .filter(|(_, _, _, health)| health.health.is_alive())
+                        .map(|(entity, global_tf, proxy, _)| {
+                            (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+                        });
+
+                    match evaluate_pointer_ray(
+                        ray,
+                        is_held,
+                        &mut state.pointer_state,
+                        ground_transform,
+                        candidates,
+                    ) {
+                        PointerRayOutcome::SelectedEnemy(enemy) => {
+                            writers.enemy_requests.write(EnemySelectRequest { enemy });
+                        }
+                        PointerRayOutcome::MoveGround {
+                            world_position,
+                            is_held,
+                        } => {
+                            if !is_held {
+                                info!(
+                                    "Ground clicked at ({:.2}, {:.2}, {:.2})",
+                                    world_position.x, world_position.y, world_position.z
+                                );
+                                writers
+                                    .click_messages
+                                    .write(GroundClickMessage { world_position });
+                            }
+                            writers.move_requests.write(GroundMoveRequest {
+                                world_position,
+                                is_held,
+                            });
+                        }
+                        PointerRayOutcome::Ignored => {}
+                    }
+                }
             }
         }
     } else {
-        pointer_state.mode = LmbCaptureMode::Idle;
+        state.pointer_state.mode = LmbCaptureMode::Idle;
     }
 
-    let aim_planar = cursor_aim.planar();
-    if buttons.just_pressed(bindings.basic_strike_mouse)
-        || keys.just_pressed(bindings.basic_strike_key)
+    if keys.just_pressed(state.bindings.pickup_key) {
+        writers.pickup_requests.write(PickupInteractRequest {
+            target: None,
+            approach_if_far: false,
+        });
+    }
+
+    let aim_planar = state.cursor_aim.planar();
+    if buttons.just_pressed(state.bindings.basic_strike_mouse)
+        || keys.just_pressed(state.bindings.basic_strike_key)
     {
         writers.action_requests.write(PlayerActionRequest {
             skill_id: basic_strike_id(),
             cursor_world_aim: aim_planar,
         });
     }
-    if keys.just_pressed(bindings.heavy_strike_key) {
+    if keys.just_pressed(state.bindings.heavy_strike_key) {
         writers.action_requests.write(PlayerActionRequest {
             skill_id: heavy_strike_id(),
             cursor_world_aim: aim_planar,
         });
     }
-    if keys.just_pressed(bindings.area_burst_key) {
+    if keys.just_pressed(state.bindings.area_burst_key) {
         writers.action_requests.write(PlayerActionRequest {
             skill_id: area_burst_id(),
             cursor_world_aim: aim_planar,
         });
     }
-    if keys.just_pressed(bindings.evade_key) {
+    if keys.just_pressed(state.bindings.evade_key) {
         writers.action_requests.write(PlayerActionRequest {
             skill_id: evade_id(),
             cursor_world_aim: aim_planar,

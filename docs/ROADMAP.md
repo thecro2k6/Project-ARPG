@@ -1,7 +1,7 @@
 # Development Roadmap
 
 **Status:** Directional roadmap; phase details are refined before implementation  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 The roadmap is ordered to reduce risk: establish a buildable foundation, prove movement and combat, then expand content and progression. A phase is complete only when its acceptance criteria pass and its documentation is updated.
 
@@ -51,6 +51,8 @@ Specification: [Phase 3](phase-3/PHASE_3_SPEC.md).
 **Goal:** Establish the item lifecycle from drop to evaluation, pickup, inventory, and equipment.
 
 Expected outcomes include stable item identity, item definitions, inventory/equipment rules, loot generation constraints, UI interaction, and save/load coverage.
+
+Specification: [Phase 4](phase-4/PHASE_4_SPEC.md).
 
 ## Phase 5 — Character progression
 

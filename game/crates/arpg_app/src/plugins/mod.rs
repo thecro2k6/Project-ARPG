@@ -7,6 +7,8 @@ pub mod combat;
 pub mod core;
 pub mod enemy;
 pub mod input;
+pub mod inventory_ui;
+pub mod items;
 pub mod player;
 pub mod world;
 
@@ -15,6 +17,8 @@ pub use combat::CombatPlugin;
 pub use core::CorePlugin;
 pub use enemy::EnemyPlugin;
 pub use input::InputPlugin;
+pub use inventory_ui::InventoryUiPlugin;
+pub use items::ItemsPlugin;
 pub use player::PlayerPlugin;
 pub use world::WorldPlugin;
 

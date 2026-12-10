@@ -1,12 +1,12 @@
-# Engineering Audit Findings — Phase 0 / Phase 1 / Phase 2 / Phase 3
+# Engineering Audit Findings — Phase 0 through Phase 4
 
 **Audit date:** 2026-12-10  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 3 source/documentation implementation completed; Rust toolchain and native runtime validation not available.  
-**Phase state:** Phase 0, Phase 1, Phase 2, and Phase 3 remain unaccepted (**In progress** / awaiting Cargo & native validation).
+**Audit state:** Phase 4 source/documentation implementation completed; Rust toolchain and native runtime validation not available.  
+**Phase state:** Phase 0 through Phase 4 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -132,28 +132,40 @@ Native testing must assess immediate retargeting, stop distance, reversal behavi
 
 - Player skill timings/damages/cooldowns (`Basic Strike` 12 dmg / `0.16s` windup, `Heavy Strike` 28 dmg / `0.42s` windup / `1.40s` cooldown, `Area Burst` 22 dmg / `2.2m` radius / `2.60s` cooldown), `Evade` (`4.2m`, `grants_invulnerability: false`, `1.10s` cooldown), and enemy telegraph/damage parameters (`Ashen Stalker` / `Ashen Mauler`) are provisional vertical-slice values authored in `assets/data/*.ron` and awaiting native play-feel verification.
 
+### R-018 — Phase 4 loot weights, item stats, and UI ergonomics remain provisional
+
+- Loot drop weights (`ashen_stalker`, `ashen_mauler`), item implicit values, rolled modifier magnitudes, `PICKUP_INTERACT_RANGE = 2.5 m`, and the Bevy UI panel layout (`InventoryUiPlugin`) are initial vertical-slice defaults authored in `assets/data/*.ron` and `arpg_app` awaiting native visual, readability, and progression feel validation.
+
 ## 4. Current source architecture and implementation inventory
 
 The following is a static source inventory, not a claim that the application has compiled or run:
 
-- `game/crates/arpg_domain/src/ids.rs`: `ZoneId`, `SkillId` (`skill.<name>`), and `EnemyArchetypeId` (`enemy.<name>`).
+- `game/crates/arpg_domain/src/ids.rs`: `ZoneId`, `SkillId` (`skill.<name>`), `EnemyArchetypeId` (`enemy.<name>`), `ItemDefinitionId` (`item.<name>`), `ModId` (`mod.<name>`), `LootTableId` (`loot.<name>`), `ItemInstanceId(u64)`, and `ItemInstanceIdGenerator`.
 - `game/crates/arpg_domain/src/navigation.rs`: Bevy-independent 2D grid navigation, obstacle footprints/inflation, connected-component reachability, deterministic integer-cost A*, supercover line-of-sight and path string-pulling, bounded destination resolution.
 - `game/crates/arpg_domain/src/movement.rs`: Bevy-independent movement configuration/modifiers/state, scalar forward speed, direction-change projection, held-cursor retarget behavior, distance-budget waypoint traversal, braking and arrival handling.
 - `game/crates/arpg_domain/src/targeting.rs`: `TargetingMode`, `AreaShape::{MeleeSector, MeleeCapsule, Circle}`, directional/ground-target aim resolution, and spatial hit validation (`shape_hits_target`).
 - `game/crates/arpg_domain/src/evade.rs`: `EvadeSpec` (with explicit `grants_invulnerability: false`), grid-stepped `compute_evade_plan`, and `step_evade_runtime`.
 - `game/crates/arpg_domain/src/action.rs`: `ActionPhase`, `MovementPolicy`, `PhaseCancellationPolicy`, `ActionSpec`, and `ActionRuntime` with single-resolution active window and per-skill cooldowns.
 - `game/crates/arpg_domain/src/skills.rs`: `SkillDefinition`, `SkillCatalog`, and Phase 3 baseline skill constructors.
-- `game/crates/arpg_domain/src/combat.rs`: Bevy-independent validated `Health`, flat `DamageResult`, `EnemyAiState` (`Idle`, `Chasing`, `Telegraphing`, `Attacking`, `Recovery`, `Returning`, `Dead`), `EnemyCombatConfig`, `EnemyCombatRuntime`, approach retarget helpers, and `ray_sphere_intersection`.
-- `game/crates/arpg_content/src/`: RON schemas (`ZoneMetadata`, `SkillContentDefinition`, `EnemyContentDefinition`), directory loader, and cross-bundle schema/domain validation.
-- `game/crates/arpg_content_check/src/main.rs`: CLI validator for zones, skills, and enemy archetypes.
+- `game/crates/arpg_domain/src/combat.rs`: Bevy-independent validated `Health` (including `reconcile_max_health`), flat `DamageResult`, `EnemyAiState` (`Idle`, `Chasing`, `Telegraphing`, `Attacking`, `Recovery`, `Returning`, `Dead`), `EnemyCombatConfig` (including optional `loot_table_id`), `EnemyCombatRuntime`, approach retarget helpers, and `ray_sphere_intersection`.
+- `game/crates/arpg_domain/src/item.rs`: `EquipmentSlot`, `ItemCategory`, `ItemRarity`, `StatId`, `StatModifier`, `AffixDefinition`, `ItemDefinition`, `ItemInstance`, and `ItemCatalog`.
+- `game/crates/arpg_domain/src/inventory.rs`: Fixed `20`-slot `Inventory` with duplicate instance ID protection, slot move/merge/split, and atomic validation.
+- `game/crates/arpg_domain/src/equipment.rs`: `EquipmentState`, atomic `equip_from_inventory` (swap on occupied slot even with full bag), `unequip_to_inventory`, and `compare_item_with_equipped`.
+- `game/crates/arpg_domain/src/stats.rs`: `BaseCharacterStats`, `ExternalStatModifiers`, `CharacterStatsBreakdown`, `aggregate_character_stats`, and `compute_effective_skill_damage`.
+- `game/crates/arpg_domain/src/loot.rs`: Pure-Rust SplitMix64 `DeterministicRng`, `LootTable`, `LootTableCatalog`, and `roll_loot_table`.
+- `game/crates/arpg_domain/src/save.rs`: Versioned `SAVE_SCHEMA_VERSION = 1` `SaveFileV1`, migration hook, and atomic `restore_from_save_file` validation.
+- `game/crates/arpg_content/src/`: RON schemas (`ZoneMetadata`, `SkillContentDefinition`, `EnemyContentDefinition`, `ModifierContentDefinition`, `ItemContentDefinition`, `LootTableContentDefinition`), directory loader, and cross-bundle validation.
+- `game/crates/arpg_content_check/src/main.rs`: CLI validator for zones, skills, enemy archetypes, modifiers, items, and loot tables.
 - `game/crates/arpg_app/src/plugins/core.rs`: ordered gameplay sets: `Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`.
 - `game/crates/arpg_app/src/plugins/world.rs`: 64 m × 64 m test courtyard, obstacle footprints, walkable player spawn, and headless construction support.
-- `game/crates/arpg_app/src/plugins/combat.rs`: RON-loaded `GameCombatCatalog`, combatant health/dead markers, informational target selection, `SkillEffectMessage`, `ActionAnticipationState`/`PlayerAnticipationVisual`, `EvadeCueState`/`EvadeTrailMarker`, `AreaBurstCueState`/`AreaBurstCueMarker`, `EnemyTelegraphState`/`EnemyTelegraphVisual`, event-driven flash/cue/death timers, and health bars.
-- `game/crates/arpg_app/src/plugins/player.rs`: player entity, `PlayerActionState`, explicit skill/Evade activation & cancellation, `ActionAnticipationState` wind-up sync, `MovementPolicy` locomotion coexistence, and spatial strike resolution.
-- `game/crates/arpg_app/src/plugins/enemy.rs`: two courtyard enemy variants (`Ashen Stalker`, `Ashen Mauler`), `EnemyCombatState`, non-homing committed telegraphs, grid chase/return navigation, `IncomingDamage` interruption evaluation on player hits, and spatial strike resolution.
-- `game/crates/arpg_app/src/plugins/input.rs`: enemy proxy ray picking (`LmbCaptureMode`), move-only left-button press/hold/release ground targeting, `CursorWorldAim`, `ActionBindings`, and `PlayerActionRequest`.
+- `game/crates/arpg_app/src/plugins/combat.rs`: RON-loaded `GameCombatCatalog`, combatant health/dead markers, informational target selection, `SkillEffectMessage`, visual feedback timers, and health bars.
+- `game/crates/arpg_app/src/plugins/player.rs`: player entity, Phase 4 equipment/inventory/stat components, pickup click-approach navigation, `PlayerActionState`, explicit skill/Evade activation & cancellation, and effective-stat-scaled spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/enemy.rs`: two courtyard enemy variants (`Ashen Stalker`, `Ashen Mauler`) with `EnemyDropMeta`, non-homing committed telegraphs, grid chase/return navigation, `IncomingDamage` interruption evaluation, and spatial strike resolution.
+- `game/crates/arpg_app/src/plugins/items.rs`: RON-loaded `GameItemCatalog`, `EncounterLootSeed`, deterministic loot spawning on enemy death (`EnemyLootDropped`), interactive `WorldPickup`, `PickupInteractRequest`, `EquipmentCommandRequest`, `SaveLoadRequest` (`SaveFileV1` RON), and `sync_player_effective_stats`.
+- `game/crates/arpg_app/src/plugins/inventory_ui.rs`: Minimal dark-fantasy HUD bar + `[I]` 20-slot inventory/3-slot equipment/comparison/save/load panel with `UiInputCapture` pointer blocking (`InventoryUiPlugin::headless()` supported).
+- `game/crates/arpg_app/src/plugins/input.rs`: enemy and pickup proxy ray picking (`LmbCaptureMode`), move-only LMB ground targeting, `CursorWorldAim`, `ActionBindings` (combat + `F`/`I`/`F5`/`F9`), and UI world-input suppression.
 - `game/crates/arpg_app/src/plugins/camera.rs`: fixed-angle camera follow, edge clamping, projection synchronization and ordering.
-- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and 21 Phase 1 + Phase 3 headless integration tests.
+- `game/crates/arpg_app/src/app.rs`: headless gameplay app construction and 30 Phase 1–4 headless integration tests.
 - Root React/Three.js files: workbench/prototype only; not the authoritative implementation of runtime navigation or gameplay.
 
 ## 5. Validation debt — mandatory evidence still outstanding
@@ -173,6 +185,7 @@ At the time of this update, no Rust toolchain was available in the working conta
 | Phase 1 manual movement/camera smoke test | NOT VERIFIED |
 | Phase 2 manual combat smoke test | NOT VERIFIED |
 | Phase 3 manual action-combat smoke test | NOT VERIFIED |
+| Phase 4 manual loot, pickup, equip, UI & save/load smoke test | NOT VERIFIED |
 
 ### Required PC validation sequence
 
@@ -188,7 +201,7 @@ cargo run -p arpg_content_check -- assets/data
 cargo run -p arpg_app
 ```
 
-Then perform the Phase 0, Phase 1, Phase 2, and Phase 3 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
+Then perform the Phase 0 through Phase 4 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
 
 ## 6. Acceptance and workflow guardrails
 
@@ -310,7 +323,7 @@ This ledger supplements those documents; it does not replace phase specification
 - **Severity:** High — provenance/licensing and developer workflow risk.
 - **Finding:** The root workbench exported an embedded Phase 0-only Rust scaffold rather than the current `/game` tree. Its embedded Cargo manifest and `LICENSE` template still declared MIT/Apache-2.0 terms, while the live repository now uses the custom non-commercial licence. The archive also omitted Phase 3 source and the root licence referenced by `game/LICENSE`.
 - **Correction:** Removed the ZIP export action from the workbench. The repository explorer now identifies its embedded files as a legacy Phase 0 snapshot and links to canonical `/game`. Corrected the stale embedded Cargo licence identifier and removed the embedded permissive dual-licence text. Updated the AI workflow and architecture documentation to prohibit use of the snapshot as current implementation source.
-- **Status:** Corrected at source level. Root workbench lint/build NOT RUN after the UI changes. The snapshot itself remains historical and intentionally incomplete; export must remain disabled unless a complete canonical sync and validation are implemented.
+- **Status:** Corrected at source level (subsequently restored the missing `Download` icon import in `src/components/RepoExplorerView.tsx`; root `npm run lint` and `npm run build` pass). The snapshot itself remains historical and intentionally incomplete; export must remain disabled unless a complete canonical sync and validation are implemented.
 
 ### R-015 — Workbench RON validator accepted duplicate struct fields
 
@@ -337,7 +350,7 @@ This ledger supplements those documents; it does not replace phase specification
 
 - Source-level tests present: **91 total** (46 domain, 7 content, 2 CLI, 36 app). These are test definitions, not passing test results.
 - `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native Bevy launch/manual testing: **NOT RUN / NOT VERIFIED**.
-- Root `npm run lint` and `npm run build`: passed before this audit, but **NOT RUN after** the 2026-12-10 workbench changes.
+- Root `npm run lint` (`tsc --noEmit`) and `npm run build`: **PASSED** on 2026-12-10 after restoring the missing `Download` icon import in `src/components/RepoExplorerView.tsx`.
 - Phase 0 through Phase 3 remain **In progress / unaccepted** until their own acceptance evidence is recorded.
 
 ### Residual engineering risks
@@ -349,4 +362,10 @@ This ledger supplements those documents; it does not replace phase specification
 - Determinism, performance, frame-time behavior, and gameplay feel have not been profiled or validated in the native runtime.
 - Runtime content loading has a documented built-in-default fallback path; production policy for missing/invalid required content should be revisited before content scale grows.
 - The root workbench's historical embedded file snapshot is not synchronized with the canonical game. Export remains disabled.
+
+## 15. Phase 4 equipment, inventory, loot, UI & save/load source implementation — 2026-12-10
+
+- Implemented Phase 4 (`docs/phase-4/PHASE_4_SPEC.md`, `ADR-P017` through `ADR-P022`) across `arpg_domain` (`item`, `inventory`, `equipment`, `stats`, `loot`, `save`, `ids`, `combat`), `arpg_content`, `arpg_content_check`, `arpg_app` (`items`, `inventory_ui`, `input`, `player`, `enemy`, `app`), `game/assets/data/{modifiers,items,loot_tables,enemies}`, and `game/tests/fixtures/{valid,invalid_item,invalid_loot}`.
+- Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **115 total source-level `#[test]` functions** (60 domain, 8 content, 2 CLI, 45 app), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
+- **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–4 smoke tests. Phase 4 remains **In progress / unaccepted** until verified on a Rust-enabled PC.
 

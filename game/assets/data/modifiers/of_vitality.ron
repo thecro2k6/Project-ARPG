@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.of_vitality",
+    display_name: "of Vitality",
+    allowed_categories: [Armor, Trinket],
+    modifier: (
+        stat: MaxHealthBonus,
+        value: 25.0,
+    ),
+    weight: 45,
+)

@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.tattered_brigandine",
+    display_name: "Tattered Brigandine",
+    category: Armor,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 20.0,
+        ),
+    ],
+)

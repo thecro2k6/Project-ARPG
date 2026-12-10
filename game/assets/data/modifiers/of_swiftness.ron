@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.of_swiftness",
+    display_name: "of Swiftness",
+    allowed_categories: [Armor, Trinket],
+    modifier: (
+        stat: MovementSpeedPercent,
+        value: 0.10,
+    ),
+    weight: 35,
+)

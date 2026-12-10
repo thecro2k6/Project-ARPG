@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 
-use crate::definitions::{EnemyContentDefinition, SkillContentDefinition, ZoneMetadata};
+use crate::definitions::{
+    EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
+    ModifierContentDefinition, SkillContentDefinition, ZoneMetadata,
+};
 
 /// A deserialized content record paired with its source path.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,6 +29,12 @@ pub struct ContentBundle {
     pub skills: Vec<LoadedRecord<SkillContentDefinition>>,
     /// Loaded enemy combat/telegraph archetype definitions.
     pub enemies: Vec<LoadedRecord<EnemyContentDefinition>>,
+    /// Loaded rolled item modifier definitions.
+    pub modifiers: Vec<LoadedRecord<ModifierContentDefinition>>,
+    /// Loaded base item definitions.
+    pub items: Vec<LoadedRecord<ItemContentDefinition>>,
+    /// Loaded deterministic enemy loot tables.
+    pub loot_tables: Vec<LoadedRecord<LootTableContentDefinition>>,
 }
 
 /// Errors encountered while reading or deserializing content definitions.
@@ -41,6 +50,12 @@ pub enum ContentError {
     NoSkillFiles(PathBuf),
     /// An existing enemies directory contains no RON files.
     NoEnemyFiles(PathBuf),
+    /// An existing modifiers directory contains no RON files.
+    NoModifierFiles(PathBuf),
+    /// An existing items directory contains no RON files.
+    NoItemFiles(PathBuf),
+    /// An existing loot_tables directory contains no RON files.
+    NoLootTableFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -87,6 +102,21 @@ impl fmt::Display for ContentError {
                 "enemies directory '{}' contains no RON files",
                 path.display()
             ),
+            Self::NoModifierFiles(path) => write!(
+                f,
+                "modifiers directory '{}' contains no RON files",
+                path.display()
+            ),
+            Self::NoItemFiles(path) => write!(
+                f,
+                "items directory '{}' contains no RON files",
+                path.display()
+            ),
+            Self::NoLootTableFiles(path) => write!(
+                f,
+                "loot_tables directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -104,7 +134,10 @@ impl std::error::Error for ContentError {
             | Self::MissingZonesDirectory(_)
             | Self::NoZoneFiles(_)
             | Self::NoSkillFiles(_)
-            | Self::NoEnemyFiles(_) => None,
+            | Self::NoEnemyFiles(_)
+            | Self::NoModifierFiles(_)
+            | Self::NoItemFiles(_)
+            | Self::NoLootTableFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -146,6 +179,33 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
             return Err(ContentError::NoEnemyFiles(enemies_dir));
         }
         bundle.enemies = parse_ron_records(&enemy_files)?;
+    }
+
+    let modifiers_dir = root.join("modifiers");
+    if modifiers_dir.is_dir() {
+        let mod_files = collect_ron_files(&modifiers_dir)?;
+        if mod_files.is_empty() {
+            return Err(ContentError::NoModifierFiles(modifiers_dir));
+        }
+        bundle.modifiers = parse_ron_records(&mod_files)?;
+    }
+
+    let items_dir = root.join("items");
+    if items_dir.is_dir() {
+        let item_files = collect_ron_files(&items_dir)?;
+        if item_files.is_empty() {
+            return Err(ContentError::NoItemFiles(items_dir));
+        }
+        bundle.items = parse_ron_records(&item_files)?;
+    }
+
+    let loot_dir = root.join("loot_tables");
+    if loot_dir.is_dir() {
+        let loot_files = collect_ron_files(&loot_dir)?;
+        if loot_files.is_empty() {
+            return Err(ContentError::NoLootTableFiles(loot_dir));
+        }
+        bundle.loot_tables = parse_ron_records(&loot_files)?;
     }
 
     Ok(bundle)
@@ -237,12 +297,15 @@ mod tests {
     }
 
     #[test]
-    fn loads_full_assets_data_directory_including_skills_and_enemies() -> Result<(), ContentError> {
+    fn loads_full_assets_data_directory_including_phase4_content() -> Result<(), ContentError> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let bundle = load_content_directory(&root)?;
         assert_eq!(bundle.zones.len(), 2);
         assert_eq!(bundle.skills.len(), 4);
         assert_eq!(bundle.enemies.len(), 2);
+        assert_eq!(bundle.modifiers.len(), 5);
+        assert_eq!(bundle.items.len(), 6);
+        assert_eq!(bundle.loot_tables.len(), 2);
         Ok(())
     }
 }

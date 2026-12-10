@@ -1,0 +1,21 @@
+(
+    content_version: 1,
+    id: "loot.fixture_table",
+    display_name: "Fixture Loot Table",
+    no_drop_weight: 10,
+    min_rolls: 1,
+    max_rolls: 1,
+    entries: [
+        (
+            item_id: "item.fixture_blade",
+            weight: 40,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (
+                normal: 60,
+                magic: 40,
+                rare: 0,
+            ),
+        ),
+    ],
+)

@@ -17,4 +17,5 @@
         range: 2.4,
         half_width: 0.85,
     ),
+    loot_table_id: Some("loot.ashen_mauler"),
 )

@@ -7,7 +7,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::EnemyArchetypeId;
+use crate::ids::{EnemyArchetypeId, LootTableId};
 use crate::navigation::{NavGrid2d, PlanarPoint};
 use crate::targeting::{AreaShape, shape_hits_target, yaw_toward_point};
 
@@ -141,6 +141,43 @@ impl Health {
         self.current > 0.0
     }
 
+    /// Constructs a validated health pool from explicit `(current, maximum)` parts.
+    ///
+    /// Rejects non-finite bounds, non-positive `maximum`, negative `current`, and `current > maximum`.
+    pub fn from_parts(current: f32, maximum: f32) -> Result<Self, CombatError> {
+        if !maximum.is_finite() || maximum <= 0.0 {
+            return Err(CombatError::InvalidMaxHealth(
+                "max_health must be finite and greater than zero",
+            ));
+        }
+        if !current.is_finite() || current < 0.0 || current > maximum {
+            return Err(CombatError::InvalidMaxHealth(
+                "current health must be finite and within 0.0..=max_health",
+            ));
+        }
+        Ok(Self { current, maximum })
+    }
+
+    /// Updates maximum health cleanly without granting silent healing on gear equip.
+    ///
+    /// - Rejects non-finite or non-positive `new_max` without mutating state.
+    /// - Dead combatants stay at `0.0` current health.
+    /// - Living combatants keep their current health clamped to `<= new_max`.
+    pub fn reconcile_max_health(&mut self, new_max: f32) -> Result<(), CombatError> {
+        if !new_max.is_finite() || new_max <= 0.0 {
+            return Err(CombatError::InvalidMaxHealth(
+                "max_health must be finite and greater than zero",
+            ));
+        }
+        self.maximum = new_max;
+        if self.current <= 0.0 || !self.current.is_finite() {
+            self.current = 0.0;
+        } else {
+            self.current = self.current.min(new_max);
+        }
+        Ok(())
+    }
+
     /// Returns `true` when health has reached zero.
     #[must_use]
     pub const fn is_dead(&self) -> bool {
@@ -243,6 +280,8 @@ pub struct EnemyCombatConfig {
     pub cooldown_seconds: f32,
     /// Spatial attack geometry locked on entering `Telegraphing`.
     pub attack_shape: AreaShape,
+    /// Optional deterministic loot table rolled once on enemy death.
+    pub loot_table_id: Option<LootTableId>,
 }
 
 impl EnemyCombatConfig {
@@ -333,6 +372,7 @@ impl EnemyCombatConfig {
                 range: 1.9,
                 half_angle_radians: 55.0_f32.to_radians(),
             },
+            loot_table_id: Some(static_loot_id("loot.ashen_stalker")),
         }
     }
 
@@ -357,6 +397,7 @@ impl EnemyCombatConfig {
                 range: 2.4,
                 half_width: 0.85,
             },
+            loot_table_id: Some(static_loot_id("loot.ashen_mauler")),
         }
     }
 }
@@ -365,6 +406,13 @@ fn static_enemy_id(raw: &str) -> EnemyArchetypeId {
     match EnemyArchetypeId::parse(raw) {
         Ok(id) => id,
         Err(err) => panic!("invalid built-in enemy ID '{raw}': {err}"),
+    }
+}
+
+fn static_loot_id(raw: &str) -> LootTableId {
+    match LootTableId::parse(raw) {
+        Ok(id) => id,
+        Err(err) => panic!("invalid built-in loot table ID '{raw}': {err}"),
     }
 }
 
@@ -997,5 +1045,28 @@ mod tests {
         );
         assert!(!after_player_death.resolve_strike);
         assert_eq!(after_player_death.state_after, EnemyAiState::Idle);
+    }
+
+    #[test]
+    fn reconcile_max_health_never_heals_and_clamps_shrinking_cap() -> Result<(), CombatError> {
+        let mut health = Health::from_parts(75.0, 100.0)?;
+        health.reconcile_max_health(140.0)?;
+        assert_eq!(health.maximum(), 140.0);
+        assert_eq!(health.current(), 75.0);
+
+        health.reconcile_max_health(60.0)?;
+        assert_eq!(health.maximum(), 60.0);
+        assert_eq!(health.current(), 60.0);
+
+        assert!(health.reconcile_max_health(0.0).is_err());
+        assert!(health.reconcile_max_health(f32::NAN).is_err());
+        assert_eq!(health.maximum(), 60.0);
+        assert_eq!(health.current(), 60.0);
+
+        let mut dead = Health::from_parts(0.0, 100.0)?;
+        dead.reconcile_max_health(130.0)?;
+        assert_eq!(dead.current(), 0.0);
+        assert_eq!(dead.maximum(), 130.0);
+        Ok(())
     }
 }

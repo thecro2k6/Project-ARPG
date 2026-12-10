@@ -26,7 +26,7 @@ The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](gam
 
 ## Current project status
 
-The current milestone is **Phase 3 — PoE2-Inspired Action Combat and Skill Foundation**. Phase 0, Phase 1, Phase 2, and Phase 3 Rust/Bevy source implementations are in place under `/game` (pure domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, and enemy telegraph combat in `arpg_domain`; RON skill/enemy/zone validation in `arpg_content`; plus explicit player skills, non-auto-attack selection, Evade, enemy telegraphs, and smoothed camera follow in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 4 — Equipment, Inventory & Loot**. Phase 0, Phase 1, Phase 2, Phase 3, and Phase 4 Rust/Bevy source implementations are in place under `/game` (pure-domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, enemy telegraph combat, items/modifiers, 20-slot inventory, 3-slot equipment, character stat aggregation, deterministic loot generation, and versioned save/load DTOs in `arpg_domain`; RON zone/skill/enemy/modifier/item/loot-table validation in `arpg_content`; plus explicit player skills, Evade, enemy telegraphs, deterministic enemy drops, interactive pickups, dark-fantasy HUD & inventory/equipment UI, live stat integration, and RON save/load in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -40,7 +40,8 @@ The current milestone is **Phase 3 — PoE2-Inspired Action Combat and Skill Fou
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
 9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — implementation-ready scope, technical design, sequence, and acceptance criteria.
 10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
-11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and acceptance criteria.
+11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
+12. [Phase 4 Specification](docs/phase-4/PHASE_4_SPEC.md) — Equipment, inventory, deterministic loot, comparison UI, stat integration, and versioned save/load.
 
 ## Repository layout
 
@@ -54,6 +55,7 @@ The current milestone is **Phase 3 — PoE2-Inspired Action Combat and Skill Fou
 │   ├── phase-1/
 │   ├── phase-2/
 │   ├── phase-3/
+│   ├── phase-4/
 │   └── ...
 └── game/                   # Rust/Bevy game workspace
     ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
@@ -68,13 +70,16 @@ The current milestone is **Phase 3 — PoE2-Inspired Action Combat and Skill Fou
     ├── assets/data/
     │   ├── zones/
     │   ├── skills/
-    │   └── enemies/
+    │   ├── enemies/
+    │   ├── modifiers/
+    │   ├── items/
+    │   └── loot_tables/
     └── tests/fixtures/
 ```
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Phase 0 through Phase 3 currently have detailed implementation specifications. Phases 4 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+Phase 0 through Phase 4 currently have detailed implementation specifications. Phases 5 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
 
 ## Source-of-truth rules
 

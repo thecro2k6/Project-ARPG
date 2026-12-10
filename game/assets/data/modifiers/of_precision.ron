@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.of_precision",
+    display_name: "of Precision",
+    allowed_categories: [Weapon, Trinket],
+    modifier: (
+        stat: PercentStrikeDamage,
+        value: 0.15,
+    ),
+    weight: 35,
+)

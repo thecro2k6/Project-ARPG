@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.of_brutality",
+    display_name: "of Brutality",
+    allowed_categories: [Weapon, Trinket],
+    modifier: (
+        stat: FlatStrikeDamage,
+        value: 3.0,
+    ),
+    weight: 40,
+)

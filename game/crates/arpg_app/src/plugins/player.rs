@@ -10,6 +10,7 @@ use arpg_domain::movement::{
     direction_to_yaw,
 };
 use arpg_domain::navigation::PlanarPoint;
+use arpg_domain::stats::compute_effective_skill_damage;
 use arpg_domain::targeting::{
     TargetingMode, normalize_planar, resolve_aim_direction, resolve_ground_target,
     shape_hits_target, yaw_to_direction,
@@ -27,6 +28,10 @@ use crate::plugins::combat::{
 use crate::plugins::enemy::EnemyCombatState;
 use crate::plugins::input::{
     CursorWorldAim, GroundMoveRequest, GroundSelection, PlayerActionRequest,
+};
+use crate::plugins::items::{
+    PICKUP_INTERACT_RANGE, PickupInteractRequest, PlayerBaseStats, PlayerEffectiveStats,
+    PlayerEquipment, PlayerInventory, PlayerPickupApproach, WorldPickup,
 };
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
@@ -130,6 +135,11 @@ fn spawn_player(
                 state: PlanarMovementState::new(planar_spawn, 0.0),
             },
             CombatantHealth { health },
+            PlayerInventory::default(),
+            PlayerEquipment::default(),
+            PlayerBaseStats::default(),
+            PlayerEffectiveStats::default(),
+            PlayerPickupApproach::default(),
             PlayerActionState::default(),
             ActionAnticipationState::default(),
             HitFlashState::default(),
@@ -166,6 +176,7 @@ struct PlayerNavParams<'w, 's> {
     move_requests: MessageReader<'w, 's, GroundMoveRequest>,
     enemy_requests: MessageReader<'w, 's, EnemySelectRequest>,
     action_requests: MessageReader<'w, 's, PlayerActionRequest>,
+    pickup_requests: MessageReader<'w, 's, PickupInteractRequest>,
     nav_world: Res<'w, NavWorld>,
     combat_catalog: Res<'w, GameCombatCatalog>,
     cursor_aim: Res<'w, CursorWorldAim>,
@@ -183,14 +194,16 @@ fn handle_player_navigation(
             &PlayerMovementConfig,
             &CombatantHealth,
             &mut PlayerActionState,
+            &mut PlayerPickupApproach,
             &mut Transform,
         ),
-        (With<Player>, Without<Enemy>),
+        (With<Player>, Without<Enemy>, Without<WorldPickup>),
     >,
     enemy_query: Query<
         (&Transform, &CombatantHealth),
         (With<Enemy>, Without<CombatantDead>, Without<Player>),
     >,
+    pickup_query: Query<&Transform, (With<WorldPickup>, Without<Player>, Without<Enemy>)>,
 ) {
     let Ok((
         player_entity,
@@ -198,12 +211,14 @@ fn handle_player_navigation(
         movement_cfg,
         player_health,
         mut action_state,
+        mut pickup_approach,
         mut player_tf,
     )) = player_query.single_mut()
     else {
         params.move_requests.clear();
         params.enemy_requests.clear();
         params.action_requests.clear();
+        params.pickup_requests.clear();
         return;
     };
 
@@ -211,13 +226,60 @@ fn handle_player_navigation(
         params.move_requests.clear();
         params.enemy_requests.clear();
         params.action_requests.clear();
+        params.pickup_requests.clear();
         params.combat_selection.selected_enemy = None;
         params.ground_selection.last_world_position = None;
         action_state.runtime.reset_all();
         action_state.pending_active_resolution = false;
         action_state.active_evade = None;
+        pickup_approach.target = None;
         movement.state.stop();
         return;
+    }
+
+    // 0. If the player clicked a distant world pickup, navigate toward it until within pickup range.
+    for request in params.pickup_requests.read() {
+        if let Some(target_entity) = request.target
+            && request.approach_if_far
+            && let Ok(pickup_tf) = pickup_query.get(target_entity)
+        {
+            let active_spec = action_state
+                .runtime
+                .active_skill()
+                .and_then(|id| params.combat_catalog.skills.get(id))
+                .map(|def| &def.lifecycle);
+            let active_policy = active_spec
+                .map(|spec| spec.movement_for_phase(action_state.runtime.phase()))
+                .unwrap_or(MovementPolicy::FullyMobile);
+
+            if action_state.runtime.is_busy() {
+                if action_state
+                    .runtime
+                    .can_interrupt(active_spec, ActionInterruptReason::PlayerMove)
+                {
+                    let _ = action_state
+                        .runtime
+                        .try_interrupt(active_spec, ActionInterruptReason::PlayerMove);
+                    action_state.pending_active_resolution = false;
+                    action_state.active_evade = None;
+                } else if matches!(
+                    active_policy,
+                    MovementPolicy::StationaryCommitted | MovementPolicy::MovementProducing
+                ) {
+                    continue;
+                }
+            }
+
+            let pickup_pos = PlanarPoint::new(pickup_tf.translation.x, pickup_tf.translation.z);
+            if movement.state.position.distance(pickup_pos) > PICKUP_INTERACT_RANGE {
+                let _ = movement.state.retarget_with_grid(
+                    params.nav_world.grid(),
+                    pickup_pos,
+                    &movement_cfg.config,
+                    false,
+                );
+            }
+        }
     }
 
     // 1. Enemy click selects/inspects target ONLY: never emits movement or auto-attacks.
@@ -226,6 +288,7 @@ fn handle_player_navigation(
             && enemy_health.health.is_alive()
         {
             params.combat_selection.selected_enemy = Some(request.enemy);
+            pickup_approach.target = None;
         }
     }
 
@@ -241,6 +304,7 @@ fn handle_player_navigation(
 
     // 2. Process explicit ground click/hold movement subject to active action policy.
     for request in params.move_requests.read() {
+        pickup_approach.target = None;
         let active_spec = action_state
             .runtime
             .active_skill()
@@ -364,6 +428,7 @@ fn handle_player_navigation(
             interrupt_reason,
             committed,
         ) {
+            pickup_approach.target = None;
             action_state.pending_active_resolution = start_outcome.resolve_strike_window;
             action_state.active_evade = None;
             movement.state.facing_yaw = facing_yaw;
@@ -576,6 +641,7 @@ pub fn resolve_player_combat(
             Entity,
             &CombatantHealth,
             &PlayerMovementModifiers,
+            &PlayerEffectiveStats,
             &mut PlayerMovementState,
             &mut PlayerActionState,
             &mut ActionAnticipationState,
@@ -598,6 +664,7 @@ pub fn resolve_player_combat(
         player_entity,
         player_health,
         mods,
+        effective_stats,
         mut player_movement,
         mut action_state,
         mut anticipation,
@@ -751,7 +818,9 @@ pub fn resolve_player_combat(
                 continue;
             }
 
-            let result = enemy_health.health.apply_damage(skill.damage);
+            let effective_damage =
+                compute_effective_skill_damage(skill.damage, &effective_stats.breakdown);
+            let result = enemy_health.health.apply_damage(effective_damage);
             if result.was_applied() {
                 writers.damage_events.write(CombatDamageMessage {
                     target: enemy_entity,

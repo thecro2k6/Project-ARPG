@@ -61,16 +61,15 @@ Prefer data-driven definitions for items, enemies, skills, zones, and other tuna
 
 ## 7. Explicitly undecided
 
-The following are open design decisions, not omissions to be filled by implementation agents:
+The Phase 4 equipment, inventory, and loot vertical slice establishes `Weapon`, `Armor`, and `Trinket` slots, `Normal`/`Magic`/`Rare` rarities, a bounded `5` stat modifiers (`FlatStrikeDamage`, `PercentStrikeDamage`, `MaxHealthBonus`, `MovementSpeedPercent`, `ActionSpeedPercent`), a fixed `20`-slot inventory, deterministic weighted loot tables, and explicit comparison/equip/save flows in [Phase 4 Specification](phase-4/PHASE_4_SPEC.md).
+
+The following remain open design decisions for future phases, not omissions to be filled by implementation agents:
 - Setting, narrative premise, factions, and world lore.
 - Character classes or classless starting model.
-- Attributes, resources, damage and defense model.
-- Skill acquisition, skill customization, and support mechanics.
-- Item slots, rarity, affixes, crafting, and loot distribution.
-- Passive progression structure.
-- Enemy families, AI archetypes, bosses, and encounter density.
-- Zone count, campaign length, difficulty model, and endgame.
-- UI/UX, accessibility, controller support, and localization.
-- Audio identity and final art direction details.
+- Leveling, XP, passive trees, and broader defense matrices (armour/evasion/resistances/ailments).
+- Skill acquisition, skill customization, and support gems.
+- Expanded item slots (helm, boots, gloves, belt, amulet), vendor economy, stash tabs, crafting/rerolling, and loot filters.
+- Enemy families, bosses, and multi-zone campaign pacing.
+- Controller/WASD movement alternatives, localization, audio identity, and final art direction details.
 
 Open decisions should be resolved just in time for the phase that needs them. Avoid prematurely designing systems that are many milestones away.

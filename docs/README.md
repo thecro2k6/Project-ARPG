@@ -18,6 +18,7 @@ This folder contains the authoritative project documentation.
 | [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
 | [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
 | [Phase 3 Specification](phase-3/PHASE_3_SPEC.md) | PoE2-inspired action combat, skills, spatial targeting, Evade, enemy telegraphs, and RON combat schemas |
+| [Phase 4 Specification](phase-4/PHASE_4_SPEC.md) | Equipment, fixed 20-slot inventory, deterministic loot tables, comparison UI, stat sync, and versioned save/load |
 
 ## Licensing
 
@@ -25,7 +26,7 @@ The repository-wide `LICENSE` defines the terms for original Project ARPG materi
 
 ## Phase planning policy
 
-The roadmap documents every planned phase with its goal and expected outcomes. **Phase 0, Phase 1, Phase 2, and the active Phase 3 have detailed implementation specifications.** Phase 4 onward intentionally remains at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
+The roadmap documents every planned phase with its goal and expected outcomes. **Phase 0 through Phase 4 have detailed implementation specifications.** Phase 5 onward intentionally remains at roadmap level: do not create detailed implementation plans, technical designs, or phase-specific acceptance criteria until that phase is approaching and the preceding work provides the necessary design context.
 
 A later phase may begin when its prerequisites are sufficiently defined. Pending PC-only validation does not by itself block implementation of a later phase, but no phase may be marked accepted without its own required evidence.
 

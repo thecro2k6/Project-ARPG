@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.oak_maul",
+    display_name: "Oak Maul",
+    category: Weapon,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: FlatStrikeDamage,
+            value: 6.0,
+        ),
+    ],
+)

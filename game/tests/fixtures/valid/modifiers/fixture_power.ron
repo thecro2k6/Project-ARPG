@@ -1,0 +1,11 @@
+(
+    content_version: 1,
+    id: "mod.fixture_power",
+    display_name: "of Power",
+    allowed_categories: [Weapon, Trinket],
+    modifier: (
+        stat: FlatStrikeDamage,
+        value: 2.0,
+    ),
+    weight: 25,
+)

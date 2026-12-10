@@ -5,9 +5,15 @@
 
 pub mod action;
 pub mod combat;
+pub mod equipment;
 pub mod evade;
 pub mod ids;
+pub mod inventory;
+pub mod item;
+pub mod loot;
 pub mod movement;
 pub mod navigation;
+pub mod save;
 pub mod skills;
+pub mod stats;
 pub mod targeting;

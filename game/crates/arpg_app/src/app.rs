@@ -9,7 +9,8 @@ use bevy::transform::TransformPlugin;
 use bevy::window::WindowResolution;
 
 use crate::plugins::{
-    CameraPlugin, CombatPlugin, CorePlugin, EnemyPlugin, InputPlugin, PlayerPlugin, WorldPlugin,
+    CameraPlugin, CombatPlugin, CorePlugin, EnemyPlugin, InputPlugin, InventoryUiPlugin,
+    ItemsPlugin, PlayerPlugin, WorldPlugin,
 };
 
 /// Builds the full graphical Bevy application for Project ARPG.
@@ -21,7 +22,7 @@ pub fn build_app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Project ARPG — Phase 3".to_owned(),
+                    title: "Project ARPG — Phase 4".to_owned(),
                     resolution: WindowResolution::new(1920, 1080),
                     ..default()
                 }),
@@ -41,6 +42,8 @@ pub fn build_app() -> App {
         InputPlugin::default(),
         PlayerPlugin,
         EnemyPlugin,
+        ItemsPlugin,
+        InventoryUiPlugin::default(),
     ));
 
     app
@@ -54,7 +57,7 @@ pub fn build_headless_app() -> App {
     app
 }
 
-/// Builds a headless Bevy application running the full Phase 3 gameplay plugins
+/// Builds a headless Bevy application running the full Phase 4 gameplay plugins
 /// (`Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`) without
 /// requiring a GPU window or rendering backend.
 #[must_use]
@@ -72,6 +75,8 @@ pub fn build_headless_gameplay_app() -> App {
         InputPlugin::headless(),
         PlayerPlugin,
         EnemyPlugin,
+        ItemsPlugin,
+        InventoryUiPlugin::headless(),
     ));
     app
 }
@@ -87,6 +92,9 @@ mod tests {
 
     use arpg_domain::action::ActionPhase;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
+    use arpg_domain::ids::ItemDefinitionId;
+    use arpg_domain::inventory::INVENTORY_CAPACITY;
+    use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
     use bevy::time::TimeUpdateStrategy;
@@ -105,6 +113,12 @@ mod tests {
     use crate::plugins::input::{
         ClickMarker, CursorWorldAim, GroundMoveRequest, GroundSelection, LmbCaptureMode,
         PlayerActionRequest, PointerActionState, PointerRayOutcome, evaluate_pointer_ray,
+    };
+    use crate::plugins::items::{
+        EncounterLootSeed, EnemyLootDropped, EquipmentCommandRequest, GameItemCatalog,
+        InventoryPanelState, ItemIdCounter, PickupInteractRequest, PlayerEffectiveStats,
+        PlayerEquipment, PlayerInventory, SaveFileConfig, SaveLoadRequest, UiInputCapture,
+        WorldPickup, spawn_world_pickup,
     };
     use crate::plugins::player::{
         Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
@@ -1284,5 +1298,669 @@ mod tests {
         }
         assert_eq!(entity_health(&app, stalker), 28.0);
         assert_eq!(entity_health(&app, mauler), 53.0);
+    }
+
+    fn world_pickup_entities(app: &mut App) -> Vec<Entity> {
+        let mut query = app.world_mut().query_filtered::<Entity, With<WorldPickup>>();
+        let mut list: Vec<Entity> = query.iter(app.world()).collect();
+        list.sort_by_key(|e| e.to_bits());
+        list
+    }
+
+    fn make_catalog_item(app: &mut App, def_slug: &str, rarity: ItemRarity) -> ItemInstance {
+        let Ok(def_id) = ItemDefinitionId::new(def_slug) else {
+            panic!("invalid test item id {def_slug}");
+        };
+        let def = {
+            let catalog = app.world().resource::<GameItemCatalog>();
+            let Some(found) = catalog.items.item(&def_id) else {
+                panic!("missing catalog item {def_slug}");
+            };
+            found.clone()
+        };
+        let instance_id = app
+            .world_mut()
+            .resource_mut::<ItemIdCounter>()
+            .generator
+            .next_id();
+        let rolled_mods = if rarity == ItemRarity::Normal {
+            Vec::new()
+        } else {
+            let catalog = app.world().resource::<GameItemCatalog>();
+            let eligible = catalog.items.eligible_affixes(def.category);
+            eligible
+                .into_iter()
+                .take(rarity.rolled_mod_count())
+                .map(|affix| arpg_domain::item::RolledModifier {
+                    mod_id: affix.id.clone(),
+                    display_name: affix.display_name.clone(),
+                    modifier: affix.modifier.clone(),
+                })
+                .collect()
+        };
+        let Ok(instance) = ItemInstance::new(instance_id, &def, rarity, 1, rolled_mods) else {
+            panic!("failed building test item {def_slug}");
+        };
+        instance
+    }
+
+    fn spawn_pickup_at(app: &mut App, pos: PlanarPoint, instance: ItemInstance) -> Entity {
+        let mut entity = Entity::PLACEHOLDER;
+        app.world_mut().commands().queue(move |world: &mut World| {
+            let transform = Transform::from_xyz(pos.x, 0.0, pos.z);
+            let id = world
+                .spawn((
+                    WorldPickup { instance },
+                    crate::plugins::items::WorldPickupProxy {
+                        local_offset: Vec3::new(0.0, 0.28, 0.0),
+                        radius: 0.55,
+                    },
+                    transform,
+                    GlobalTransform::from(transform),
+                    Visibility::Visible,
+                ))
+                .id();
+            entity = id;
+        });
+        let _ = spawn_world_pickup; // keep import exercised in test builds
+        app.update();
+        entity
+    }
+
+    fn player_inventory_count(app: &mut App) -> usize {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<&PlayerInventory, With<Player>>();
+        let Ok(inv) = q.single(app.world()) else {
+            panic!("expected single PlayerInventory");
+        };
+        inv.inventory.used_slots()
+    }
+
+    fn player_effective_breakdown(
+        app: &mut App,
+    ) -> arpg_domain::stats::CharacterStatsBreakdown {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<&PlayerEffectiveStats, With<Player>>();
+        let Ok(stats) = q.single(app.world()) else {
+            panic!("expected single PlayerEffectiveStats");
+        };
+        stats.breakdown
+    }
+
+    #[test]
+    fn enemy_defeat_spawns_deterministic_walkable_loot_strictly_once() {
+        let mut app = setup_in_world_gameplay_app();
+        app.insert_resource(EncounterLootSeed { seed: 0xDEAD_BEEF });
+
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, -4.5));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+
+        // Defeat stalker via Heavy Strike (28) + two Basic Strikes (12 + 12 = 52 >= 50).
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+        });
+        for _ in 0..55 {
+            app.update();
+        }
+        for _ in 0..2 {
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: basic_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..30 {
+                app.update();
+            }
+        }
+
+        assert!(app.world().get::<CombatantDead>(stalker).is_some());
+        assert!(app.world().get::<EnemyLootDropped>(stalker).is_some());
+
+        let drops_after_death = world_pickup_entities(&mut app);
+        assert!(
+            !drops_after_death.is_empty(),
+            "defeating Ashen Stalker should spawn deterministic loot"
+        );
+        for drop_entity in &drops_after_death {
+            let Some(tf) = app.world().get::<Transform>(*drop_entity) else {
+                panic!("expected Transform on WorldPickup");
+            };
+            let planar = PlanarPoint::new(tf.translation.x, tf.translation.z);
+            assert!(
+                app.world().resource::<NavWorld>().grid().is_world_point_clear(planar),
+                "dropped item at ({:.2}, {:.2}) must sit on walkable courtyard ground",
+                planar.x,
+                planar.z
+            );
+        }
+
+        // Advance more frames (past death presentation despawn) — drops must not duplicate.
+        for _ in 0..50 {
+            app.update();
+        }
+        assert_eq!(
+            world_pickup_entities(&mut app).len(),
+            drops_after_death.len(),
+            "loot table must roll strictly once per enemy death"
+        );
+    }
+
+    #[test]
+    fn deterministic_encounter_seed_produces_identical_drop_across_runs() {
+        let collect_first_drop = |seed: u64| {
+            let mut app = setup_in_world_gameplay_app();
+            app.insert_resource(EncounterLootSeed { seed });
+            let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+            let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+            teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -24.0));
+            teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, -4.5));
+            teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: heavy_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..55 {
+                app.update();
+            }
+            for _ in 0..2 {
+                app.world_mut().write_message(PlayerActionRequest {
+                    skill_id: basic_strike_id(),
+                    cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+                });
+                for _ in 0..30 {
+                    app.update();
+                }
+            }
+            let drops = world_pickup_entities(&mut app);
+            drops
+                .into_iter()
+                .filter_map(|e| app.world().get::<WorldPickup>(e).map(|w| w.instance.clone()))
+                .collect::<Vec<_>>()
+        };
+
+        let run_a = collect_first_drop(0xCAFE_1234);
+        let run_b = collect_first_drop(0xCAFE_1234);
+        assert!(!run_a.is_empty());
+        assert_eq!(run_a, run_b);
+    }
+
+    #[test]
+    fn intentional_pickup_adds_item_despawns_world_drop_and_prevents_double_pickup() {
+        let mut app = setup_in_world_gameplay_app();
+        let spawn = app.world().resource::<NavWorld>().spawn_position();
+        let cleaver = make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Magic);
+        let pickup_entity = spawn_pickup_at(
+            &mut app,
+            PlanarPoint::new(spawn.x + 1.0, spawn.z),
+            cleaver.clone(),
+        );
+
+        assert_eq!(player_inventory_count(&mut app), 0);
+        assert_eq!(world_pickup_entities(&mut app), vec![pickup_entity]);
+
+        // Duplicate pickup requests in the same frame + across frames only yield 1 item.
+        app.world_mut().write_message(PickupInteractRequest {
+            target: None,
+            approach_if_far: false,
+        });
+        app.world_mut().write_message(PickupInteractRequest {
+            target: Some(pickup_entity),
+            approach_if_far: false,
+        });
+        app.update();
+        app.update();
+
+        assert_eq!(player_inventory_count(&mut app), 1);
+        assert!(world_pickup_entities(&mut app).is_empty());
+        assert!(app.world().get_entity(pickup_entity).is_err());
+
+        // Subsequent [F] pickup fails cleanly with zero duplicate items.
+        app.world_mut().write_message(PickupInteractRequest {
+            target: None,
+            approach_if_far: false,
+        });
+        app.update();
+        assert_eq!(player_inventory_count(&mut app), 1);
+    }
+
+    #[test]
+    fn clicking_distant_pickup_approaches_and_collects_when_entering_range() {
+        let mut app = setup_in_world_gameplay_app();
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(-24.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
+
+        let spawn = app.world().resource::<NavWorld>().spawn_position();
+        let ring = make_catalog_item(&mut app, "item.ashen_band", ItemRarity::Normal);
+        let pickup = spawn_pickup_at(
+            &mut app,
+            PlanarPoint::new(spawn.x + 5.0, spawn.z),
+            ring,
+        );
+
+        app.world_mut().write_message(PickupInteractRequest {
+            target: Some(pickup),
+            approach_if_far: true,
+        });
+
+        for _ in 0..120 {
+            app.update();
+            if player_inventory_count(&mut app) == 1 {
+                break;
+            }
+        }
+
+        assert_eq!(player_inventory_count(&mut app), 1);
+        assert!(app.world().get_entity(pickup).is_err());
+    }
+
+    #[test]
+    fn full_inventory_rejects_pickup_and_preserves_world_drop() {
+        let mut app = setup_in_world_gameplay_app();
+        let spawn = app.world().resource::<NavWorld>().spawn_position();
+
+        // Fill all 20 inventory slots with distinct items.
+        let mut items = Vec::with_capacity(INVENTORY_CAPACITY);
+        for _ in 0..INVENTORY_CAPACITY {
+            items.push(make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Normal));
+        }
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            for item in items {
+                let Ok(_) = inv.inventory.add_item(item, &catalog) else {
+                    panic!("expected room in test inventory");
+                };
+            }
+        }
+        assert_eq!(player_inventory_count(&mut app), INVENTORY_CAPACITY);
+
+        let extra = make_catalog_item(&mut app, "item.oak_maul", ItemRarity::Rare);
+        let pickup = spawn_pickup_at(&mut app, PlanarPoint::new(spawn.x + 0.8, spawn.z), extra);
+
+        app.world_mut().write_message(PickupInteractRequest {
+            target: Some(pickup),
+            approach_if_far: false,
+        });
+        app.update();
+
+        assert_eq!(player_inventory_count(&mut app), INVENTORY_CAPACITY);
+        assert!(
+            app.world().get_entity(pickup).is_ok(),
+            "world drop must remain intact when inventory is full"
+        );
+        let status = &app.world().resource::<InventoryPanelState>().status_message;
+        assert!(
+            status.contains("Cannot pick up"),
+            "unexpected status message: {status}"
+        );
+    }
+
+    #[test]
+    fn equipping_gear_updates_effective_stats_health_max_without_healing_and_combat_damage() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(-24.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, -4.5));
+
+        // Injure player to 75/100 HP first so we verify equipping max-HP armor does not silently heal.
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut CombatantHealth, With<Player>>();
+            let Ok(mut hp) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player CombatantHealth");
+            };
+            hp.health.apply_damage(25.0);
+        }
+
+        let oak_maul = make_catalog_item(&mut app, "item.oak_maul", ItemRarity::Normal); // +8 flat, +10% strike
+        let warden = make_catalog_item(&mut app, "item.warden_hauberk", ItemRarity::Normal); // +50 max HP
+        let band = make_catalog_item(&mut app, "item.ashen_band", ItemRarity::Normal); // +12% action speed, +5% move
+
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(oak_maul, &catalog) else {
+                panic!("add oak_maul");
+            };
+            let Ok(_) = inv.inventory.add_item(warden, &catalog) else {
+                panic!("add warden");
+            };
+            let Ok(_) = inv.inventory.add_item(band, &catalog) else {
+                panic!("add band");
+            };
+        }
+
+        for slot in 0..3 {
+            app.world_mut()
+                .write_message(EquipmentCommandRequest::EquipFromInventory {
+                    inventory_slot: slot,
+                });
+        }
+        app.update();
+
+        let stats = player_effective_breakdown(&mut app);
+        assert_eq!(stats.flat_strike_damage, 8.0);
+        assert!((stats.damage_multiplier - 1.10).abs() < 1e-4);
+        assert_eq!(stats.max_health, 150.0);
+        assert!((stats.movement_speed_multiplier - 1.05).abs() < 1e-4);
+        assert!((stats.action_speed_multiplier - 1.12).abs() < 1e-4);
+
+        // Max HP rose to 150, current HP stayed at 75.0 (no silent heal).
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&CombatantHealth, &PlayerMovementModifiers), With<Player>>();
+            let Ok((hp, mods)) = q.single(app.world()) else {
+                panic!("expected Player health & mods");
+            };
+            assert_eq!(hp.health.maximum(), 150.0);
+            assert_eq!(hp.health.current(), 75.0);
+            assert!((mods.modifiers.movement_speed_multiplier - 1.05).abs() < 1e-4);
+            assert!((mods.modifiers.action_speed_multiplier - 1.12).abs() < 1e-4);
+        }
+
+        // Verify equipped gear increases actual Basic Strike damage: (12 + 8) * 1.10 = 22 damage -> Stalker 50 -> 28 HP.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+        });
+        for _ in 0..25 {
+            app.update();
+        }
+        assert!(
+            (entity_health(&app, stalker) - 28.0).abs() < 1e-3,
+            "expected Stalker at 28.0 HP after boosted strike (got {})",
+            entity_health(&app, stalker)
+        );
+    }
+
+    #[test]
+    fn replacing_equipped_item_on_full_bag_swaps_atomically_and_failed_ops_do_not_drop_or_mutate() {
+        let mut app = setup_in_world_gameplay_app();
+        let first_weapon = make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Normal);
+        let first_id = first_weapon.instance_id;
+        let second_weapon = make_catalog_item(&mut app, "item.oak_maul", ItemRarity::Magic);
+        let second_id = second_weapon.instance_id;
+        let supply = make_catalog_item(&mut app, "item.ashen_shard", ItemRarity::Normal);
+
+        // Put first_weapon in bag slot 0 and equip it.
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(first_weapon, &catalog) else {
+                panic!("add first_weapon");
+            };
+        }
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
+        app.update();
+
+        // Fill all 20 inventory slots: slot 0 gets second_weapon, slot 1 gets non-equippable Supply, slots 2..20 filled.
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut extras = Vec::new();
+            for _ in 2..INVENTORY_CAPACITY {
+                extras.push(make_catalog_item(&mut app, "item.tattered_brigandine", ItemRarity::Normal));
+            }
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(second_weapon, &catalog) else {
+                panic!("add second_weapon");
+            };
+            let Ok(_) = inv.inventory.add_item(supply, &catalog) else {
+                panic!("add supply");
+            };
+            for extra in extras {
+                let Ok(_) = inv.inventory.add_item(extra, &catalog) else {
+                    panic!("fill bag");
+                };
+            }
+            assert_eq!(inv.inventory.used_slots(), INVENTORY_CAPACITY);
+        }
+
+        // Swap second_weapon into Weapon slot even with 20/20 slots used -> first_weapon returns to slot 0!
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
+        app.update();
+
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&PlayerInventory, &PlayerEquipment), With<Player>>();
+            let Ok((inv, eq)) = q.single(app.world()) else {
+                panic!("expected Player inventory & equipment");
+            };
+            assert_eq!(
+                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                Some(second_id)
+            );
+            assert_eq!(
+                inv.inventory.slot(0).map(|i| i.instance_id),
+                Some(first_id)
+            );
+        }
+
+        // Failed equip (non-equippable Supply at slot 1) & failed unequip (full bag) must not mutate or spawn drops.
+        let snapshot_before = {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&PlayerInventory, &PlayerEquipment), With<Player>>();
+            let Ok((inv, eq)) = q.single(app.world()) else {
+                panic!("expected Player");
+            };
+            (inv.clone(), eq.clone())
+        };
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 1 });
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::UnequipToInventory {
+                slot: EquipmentSlot::Weapon,
+            });
+        app.update();
+
+        assert!(world_pickup_entities(&mut app).is_empty());
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&PlayerInventory, &PlayerEquipment), With<Player>>();
+            let Ok((inv, eq)) = q.single(app.world()) else {
+                panic!("expected Player");
+            };
+            assert_eq!(inv, &snapshot_before.0);
+            assert_eq!(eq, &snapshot_before.1);
+        }
+    }
+
+    #[test]
+    fn open_inventory_ui_or_pointer_capture_blocks_world_movement_and_skills() {
+        let mut app = setup_in_world_gameplay_app();
+        let spawn = app.world().resource::<NavWorld>().spawn_position();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(-24.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
+
+        // Open inventory modal and simulate LMB + Space press while UI is open.
+        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        {
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.press(MouseButton::Left);
+        }
+        {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::Space);
+        }
+        app.update();
+
+        assert_eq!(
+            player_translation(&mut app),
+            Vec3::new(spawn.x, 0.0, spawn.z)
+        );
+        assert_eq!(player_phase(&mut app), MovementPhase::Idle);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        // Close panel, but set pointer_over_ui = true (hovering HUD strip); actions stay blocked.
+        app.world_mut().resource_mut::<InventoryPanelState>().is_open = false;
+        app.world_mut().resource_mut::<UiInputCapture>().pointer_over_ui = true;
+        app.update();
+        assert_eq!(player_phase(&mut app), MovementPhase::Idle);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        // Release UI capture -> Space Evade works again!
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        app.world_mut().resource_mut::<UiInputCapture>().pointer_over_ui = false;
+        app.update();
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        assert_ne!(player_action_phase(&mut app), ActionPhase::Idle);
+    }
+
+    #[test]
+    fn versioned_save_and_load_roundtrip_and_invalid_save_rejection_are_atomic() {
+        let mut app = setup_in_world_gameplay_app();
+        let save_path = std::env::temp_dir().join(format!(
+            "project_arpg_phase4_save_test_{}.ron",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&save_path);
+        app.insert_resource(SaveFileConfig {
+            path: save_path.clone(),
+        });
+
+        let cleaver = make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Normal);
+        let cleaver_id = cleaver.instance_id;
+        let hauberk = make_catalog_item(&mut app, "item.warden_hauberk", ItemRarity::Rare);
+        let hauberk_id = hauberk.instance_id;
+
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(cleaver, &catalog) else {
+                panic!("add cleaver");
+            };
+            let Ok(_) = inv.inventory.add_item(hauberk, &catalog) else {
+                panic!("add hauberk");
+            };
+        }
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 1 });
+        teleport_player(&mut app, Vec3::new(2.0, 0.0, 5.0));
+        app.update();
+
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut CombatantHealth, With<Player>>();
+            let Ok(mut hp) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player CombatantHealth");
+            };
+            hp.health.apply_damage(15.0);
+        }
+
+        // Save snapshot.
+        app.world_mut().write_message(SaveLoadRequest::Save);
+        app.update();
+        assert!(save_path.is_file(), "expected save file to be written");
+
+        // Mutate state + drop a transient pickup, then load snapshot back.
+        let shard = make_catalog_item(&mut app, "item.ashen_shard", ItemRarity::Normal);
+        let _ = spawn_pickup_at(&mut app, PlanarPoint::new(0.0, 4.0), shard);
+        teleport_player(&mut app, Vec3::new(-4.0, 0.0, 7.0));
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::UnequipToInventory {
+                slot: EquipmentSlot::Armor,
+            });
+        app.update();
+
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+
+        assert!(world_pickup_entities(&mut app).is_empty());
+        assert_eq!(player_translation(&mut app), Vec3::new(2.0, 0.0, 5.0));
+        {
+            let mut q = app.world_mut().query_filtered::<(
+                &PlayerInventory,
+                &PlayerEquipment,
+                &PlayerEffectiveStats,
+                &CombatantHealth,
+            ), With<Player>>();
+            let Ok((inv, eq, stats, hp)) = q.single(app.world()) else {
+                panic!("expected Player state after Load");
+            };
+            assert_eq!(inv.inventory.slot(0).map(|i| i.instance_id), Some(cleaver_id));
+            assert_eq!(
+                eq.equipment.get(EquipmentSlot::Armor).map(|i| i.instance_id),
+                Some(hauberk_id)
+            );
+            assert!(stats.breakdown.max_health >= 150.0);
+            assert_eq!(hp.health.current(), 85.0);
+        }
+
+        // Overwrite save file with corrupt RON and verify Load rejects cleanly without mutating player state.
+        let Ok(()) = std::fs::write(&save_path, "(schema_version: 999, invalid_field: true)") else {
+            panic!("failed writing corrupt save test file");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+
+        let status = &app.world().resource::<InventoryPanelState>().status_message;
+        assert!(
+            status.contains("Load failed") || status.contains("Load rejected"),
+            "unexpected status after corrupt save load: {status}"
+        );
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&PlayerEquipment, With<Player>>();
+            let Ok(eq) = q.single(app.world()) else {
+                panic!("expected PlayerEquipment");
+            };
+            assert_eq!(
+                eq.equipment.get(EquipmentSlot::Armor).map(|i| i.instance_id),
+                Some(hauberk_id),
+                "corrupt load must not clobber existing state"
+            );
+        }
+
+        let _ = std::fs::remove_file(&save_path);
     }
 }

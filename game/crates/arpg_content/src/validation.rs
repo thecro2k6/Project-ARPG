@@ -1,8 +1,10 @@
 //! Cross-definition content validation rules.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::PathBuf;
+
+use arpg_domain::item::ItemCatalog;
 
 use crate::definitions::CURRENT_CONTENT_VERSION;
 use crate::loader::ContentBundle;
@@ -44,11 +46,38 @@ pub enum ValidationIssue {
         /// Specific domain validation diagnostic.
         reason: String,
     },
-    /// An enemy archetype definition failed domain validation.
+    /// An enemy archetype definition failed domain validation or referenced a missing loot table.
     InvalidEnemy {
         /// File path of the offending enemy record.
         path: PathBuf,
         /// Enemy archetype identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
+    /// A modifier definition failed domain validation.
+    InvalidModifier {
+        /// File path of the offending modifier record.
+        path: PathBuf,
+        /// Modifier identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
+    /// An item definition failed domain validation.
+    InvalidItem {
+        /// File path of the offending item record.
+        path: PathBuf,
+        /// Item identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
+    /// A loot table definition failed domain validation or referenced missing items.
+    InvalidLootTable {
+        /// File path of the offending loot table record.
+        path: PathBuf,
+        /// Loot table identifier.
         id: String,
         /// Specific domain validation diagnostic.
         reason: String,
@@ -92,11 +121,26 @@ impl fmt::Display for ValidationIssue {
                 "{}: invalid enemy archetype '{id}': {reason}",
                 path.display()
             ),
+            Self::InvalidModifier { path, id, reason } => write!(
+                f,
+                "{}: invalid modifier '{id}': {reason}",
+                path.display()
+            ),
+            Self::InvalidItem { path, id, reason } => write!(
+                f,
+                "{}: invalid item '{id}': {reason}",
+                path.display()
+            ),
+            Self::InvalidLootTable { path, id, reason } => write!(
+                f,
+                "{}: invalid loot table '{id}': {reason}",
+                path.display()
+            ),
         }
     }
 }
 
-/// Validates all zone, skill, and enemy records inside `bundle`, returning any detected issues.
+/// Validates all zone, skill, enemy, modifier, item, and loot table records inside `bundle`.
 #[must_use]
 pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
@@ -135,6 +179,81 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
         }
     }
 
+    let mut valid_items = Vec::new();
+    for record in &bundle.modifiers {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
+        let domain = data.to_domain();
+        if let Err(err) = domain.validate() {
+            issues.push(ValidationIssue::InvalidModifier {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: err.to_string(),
+            });
+        }
+    }
+
+    for record in &bundle.items {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
+        let domain = data.to_domain();
+        match domain.validate() {
+            Ok(()) => valid_items.push(domain),
+            Err(err) => issues.push(ValidationIssue::InvalidItem {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: err.to_string(),
+            }),
+        }
+    }
+
+    let mut unique_items = Vec::new();
+    let mut seen_item_ids = BTreeSet::new();
+    for item in valid_items {
+        if seen_item_ids.insert(item.id.clone()) {
+            unique_items.push(item);
+        }
+    }
+    let item_catalog = ItemCatalog::new(unique_items, Vec::new()).unwrap_or_default();
+
+    let mut known_loot_ids = BTreeSet::new();
+    for record in &bundle.loot_tables {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        known_loot_ids.insert(data.id.clone());
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
+        if let Err(err) = data.to_domain().validate(&item_catalog) {
+            issues.push(ValidationIssue::InvalidLootTable {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: err.to_string(),
+            });
+        }
+    }
+
     for record in &bundle.enemies {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
@@ -146,11 +265,21 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
             &mut seen_ids,
             &mut issues,
         );
-        if let Err(err) = data.to_domain().validate() {
+        let domain = data.to_domain();
+        if let Err(err) = domain.validate() {
             issues.push(ValidationIssue::InvalidEnemy {
                 path: record.source_path.clone(),
                 id: id_str,
                 reason: err.to_string(),
+            });
+        }
+        if let Some(loot_id) = &domain.loot_table_id
+            && !known_loot_ids.contains(loot_id)
+        {
+            issues.push(ValidationIssue::InvalidEnemy {
+                path: record.source_path.clone(),
+                id: id_str,
+                reason: format!("references unknown loot_table_id '{loot_id}'"),
             });
         }
     }
@@ -194,18 +323,25 @@ fn check_common_header(
 
 #[cfg(test)]
 mod tests {
-    use arpg_domain::ids::{IdError, ZoneId};
-    use arpg_domain::skills::basic_strike;
     use arpg_domain::combat::EnemyCombatConfig;
+    use arpg_domain::ids::{IdError, ItemDefinitionId, LootTableId, ModId, ZoneId};
+    use arpg_domain::item::{ItemCategory, StatId, StatModifier};
+    use arpg_domain::loot::{LootEntry, RarityWeights};
+    use arpg_domain::skills::basic_strike;
 
     use super::*;
-    use crate::definitions::{EnemyContentDefinition, SkillContentDefinition, ZoneMetadata};
+    use crate::definitions::{
+        EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
+        ModifierContentDefinition, SkillContentDefinition, ZoneMetadata,
+    };
     use crate::loader::LoadedRecord;
 
     #[test]
-    fn accepts_valid_unique_zones_skills_and_enemies() -> Result<(), IdError> {
+    fn accepts_valid_unique_zones_skills_enemies_items_modifiers_and_loot() -> Result<(), IdError> {
         let skill = basic_strike();
-        let enemy = EnemyCombatConfig::ashen_stalker();
+        let mut enemy = EnemyCombatConfig::ashen_stalker();
+        enemy.loot_table_id = Some(LootTableId::parse("loot.alpha")?);
+
         let bundle = ContentBundle {
             zones: vec![LoadedRecord {
                 source_path: PathBuf::from("zones/a.ron"),
@@ -248,6 +384,57 @@ mod tests {
                     recovery_seconds: enemy.recovery_seconds,
                     cooldown_seconds: enemy.cooldown_seconds,
                     attack_shape: enemy.attack_shape,
+                    loot_table_id: enemy.loot_table_id,
+                },
+            }],
+            modifiers: vec![LoadedRecord {
+                source_path: PathBuf::from("modifiers/of_brutality.ron"),
+                data: ModifierContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: ModId::parse("mod.of_brutality")?,
+                    display_name: "of Brutality".to_owned(),
+                    allowed_categories: vec![ItemCategory::Weapon],
+                    modifier: StatModifier {
+                        stat: StatId::FlatStrikeDamage,
+                        value: 3.0,
+                    },
+                    weight: 40,
+                },
+            }],
+            items: vec![LoadedRecord {
+                source_path: PathBuf::from("items/iron_cleaver.ron"),
+                data: ItemContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: ItemDefinitionId::parse("item.iron_cleaver")?,
+                    display_name: "Iron Cleaver".to_owned(),
+                    category: ItemCategory::Weapon,
+                    max_stack: 1,
+                    implicit_modifiers: vec![StatModifier {
+                        stat: StatId::FlatStrikeDamage,
+                        value: 4.0,
+                    }],
+                },
+            }],
+            loot_tables: vec![LoadedRecord {
+                source_path: PathBuf::from("loot_tables/alpha.ron"),
+                data: LootTableContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: LootTableId::parse("loot.alpha")?,
+                    display_name: "Alpha Drops".to_owned(),
+                    no_drop_weight: 10,
+                    min_rolls: 1,
+                    max_rolls: 1,
+                    entries: vec![LootEntry {
+                        item_id: ItemDefinitionId::parse("item.iron_cleaver")?,
+                        weight: 50,
+                        min_quantity: 1,
+                        max_quantity: 1,
+                        rarity_weights: RarityWeights {
+                            normal: 50,
+                            magic: 50,
+                            rare: 0,
+                        },
+                    }],
                 },
             }],
         };
@@ -262,6 +449,7 @@ mod tests {
         bad_skill.damage = -10.0;
         let mut bad_enemy = EnemyCombatConfig::ashen_stalker();
         bad_enemy.leash_radius = 2.0;
+        bad_enemy.loot_table_id = None;
 
         let bundle = ContentBundle {
             zones: Vec::new(),
@@ -298,14 +486,84 @@ mod tests {
                     recovery_seconds: bad_enemy.recovery_seconds,
                     cooldown_seconds: bad_enemy.cooldown_seconds,
                     attack_shape: bad_enemy.attack_shape,
+                    loot_table_id: None,
                 },
             }],
+            modifiers: Vec::new(),
+            items: Vec::new(),
+            loot_tables: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
         assert_eq!(issues.len(), 2);
         assert!(matches!(issues[0], ValidationIssue::InvalidSkill { .. }));
         assert!(matches!(issues[1], ValidationIssue::InvalidEnemy { .. }));
+        Ok(())
+    }
+
+    #[test]
+    fn detects_invalid_item_modifier_and_dangling_loot_references() -> Result<(), IdError> {
+        let bundle = ContentBundle {
+            zones: Vec::new(),
+            skills: Vec::new(),
+            enemies: Vec::new(),
+            modifiers: vec![LoadedRecord {
+                source_path: PathBuf::from("modifiers/bad.ron"),
+                data: ModifierContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: ModId::parse("mod.bad")?,
+                    display_name: "Bad Mod".to_owned(),
+                    allowed_categories: vec![ItemCategory::Supply],
+                    modifier: StatModifier {
+                        stat: StatId::FlatStrikeDamage,
+                        value: 1.0,
+                    },
+                    weight: 10,
+                },
+            }],
+            items: vec![LoadedRecord {
+                source_path: PathBuf::from("items/bad.ron"),
+                data: ItemContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: ItemDefinitionId::parse("item.bad")?,
+                    display_name: "Bad Sword".to_owned(),
+                    category: ItemCategory::Weapon,
+                    max_stack: 5,
+                    implicit_modifiers: Vec::new(),
+                },
+            }],
+            loot_tables: vec![LoadedRecord {
+                source_path: PathBuf::from("loot_tables/bad.ron"),
+                data: LootTableContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: LootTableId::parse("loot.bad")?,
+                    display_name: "Bad Table".to_owned(),
+                    no_drop_weight: 0,
+                    min_rolls: 1,
+                    max_rolls: 1,
+                    entries: vec![LootEntry {
+                        item_id: ItemDefinitionId::parse("item.missing")?,
+                        weight: 10,
+                        min_quantity: 1,
+                        max_quantity: 1,
+                        rarity_weights: RarityWeights {
+                            normal: 100,
+                            magic: 0,
+                            rare: 0,
+                        },
+                    }],
+                },
+            }],
+        };
+
+        let issues = validate_bundle(&bundle);
+        assert_eq!(issues.len(), 3);
+        assert!(matches!(issues[0], ValidationIssue::InvalidModifier { .. }));
+        assert!(matches!(issues[1], ValidationIssue::InvalidItem { .. }));
+        assert!(matches!(
+            issues[2],
+            ValidationIssue::InvalidLootTable { .. }
+        ));
         Ok(())
     }
 
@@ -332,6 +590,9 @@ mod tests {
             ],
             skills: Vec::new(),
             enemies: Vec::new(),
+            modifiers: Vec::new(),
+            items: Vec::new(),
+            loot_tables: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);

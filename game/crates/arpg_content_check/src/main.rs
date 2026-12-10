@@ -15,6 +15,9 @@ struct CheckSummary {
     zones: usize,
     skills: usize,
     enemies: usize,
+    modifiers: usize,
+    items: usize,
+    loot_tables: usize,
 }
 
 fn run_check(root: &Path) -> Result<CheckSummary, String> {
@@ -26,6 +29,9 @@ fn run_check(root: &Path) -> Result<CheckSummary, String> {
             zones: bundle.zones.len(),
             skills: bundle.skills.len(),
             enemies: bundle.enemies.len(),
+            modifiers: bundle.modifiers.len(),
+            items: bundle.items.len(),
+            loot_tables: bundle.loot_tables.len(),
         });
     }
 
@@ -45,10 +51,13 @@ fn main() -> ExitCode {
     match run_check(&target) {
         Ok(summary) => {
             println!(
-                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s) checked in '{}').",
+                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s), {} modifier(s), {} item(s), {} loot table(s) checked in '{}').",
                 summary.zones,
                 summary.skills,
                 summary.enemies,
+                summary.modifiers,
+                summary.items,
+                summary.loot_tables,
                 target.display()
             );
             ExitCode::SUCCESS
@@ -67,7 +76,11 @@ mod tests {
     #[test]
     fn passes_on_valid_fixture_and_assets_directories() {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/valid");
-        assert!(run_check(&fixture).is_ok());
+        let Ok(fixture_summary) = run_check(&fixture) else {
+            panic!("valid fixture must validate cleanly");
+        };
+        assert!(fixture_summary.items >= 1);
+        assert!(fixture_summary.loot_tables >= 1);
 
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let Ok(summary) = run_check(&assets) else {
@@ -76,11 +89,20 @@ mod tests {
         assert_eq!(summary.zones, 2);
         assert_eq!(summary.skills, 4);
         assert_eq!(summary.enemies, 2);
+        assert_eq!(summary.modifiers, 5);
+        assert_eq!(summary.items, 6);
+        assert_eq!(summary.loot_tables, 2);
     }
 
     #[test]
     fn fails_on_invalid_fixtures() {
-        for invalid_dir in ["invalid_duplicate", "invalid_skill", "invalid_enemy"] {
+        for invalid_dir in [
+            "invalid_duplicate",
+            "invalid_skill",
+            "invalid_enemy",
+            "invalid_item",
+            "invalid_loot",
+        ] {
             let path = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../tests/fixtures")
                 .join(invalid_dir);

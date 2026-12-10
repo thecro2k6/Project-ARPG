@@ -1,0 +1,8 @@
+(
+    content_version: 1,
+    id: "item.ashen_shard",
+    display_name: "Ashen Shard",
+    category: Supply,
+    max_stack: 10,
+    implicit_modifiers: [],
+)

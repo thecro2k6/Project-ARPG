@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, FileCode, Search } from 'lucide-react';
+import { Check, Copy, Download, FileCode, Search } from 'lucide-react';
 import { PHASE0_REPO_FILES, REPO_CATEGORIES } from '../data/phase0RepoFiles';
 import type { RepoCategory, RepoFile } from '../types/arpg';
 

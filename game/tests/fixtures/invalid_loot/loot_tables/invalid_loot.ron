@@ -1,0 +1,21 @@
+(
+    content_version: 1,
+    id: "loot.missing_item_table",
+    display_name: "Broken Loot Table",
+    no_drop_weight: 0,
+    min_rolls: 1,
+    max_rolls: 1,
+    entries: [
+        (
+            item_id: "item.nonexistent_sword",
+            weight: 20,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (
+                normal: 100,
+                magic: 0,
+                rare: 0,
+            ),
+        ),
+    ],
+)

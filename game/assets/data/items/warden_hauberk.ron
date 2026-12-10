@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.warden_hauberk",
+    display_name: "Warden Hauberk",
+    category: Armor,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 35.0,
+        ),
+    ],
+)

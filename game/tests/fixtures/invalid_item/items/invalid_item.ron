@@ -1,0 +1,8 @@
+(
+    content_version: 1,
+    id: "item.invalid_stack_weapon",
+    display_name: "Stacking Weapon",
+    category: Weapon,
+    max_stack: 5,
+    implicit_modifiers: [],
+)

@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.iron_cleaver",
+    display_name: "Iron Cleaver",
+    category: Weapon,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: FlatStrikeDamage,
+            value: 4.0,
+        ),
+    ],
+)

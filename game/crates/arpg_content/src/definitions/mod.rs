@@ -3,7 +3,9 @@
 use arpg_domain::action::ActionSpec;
 use arpg_domain::combat::EnemyCombatConfig;
 use arpg_domain::evade::EvadeSpec;
-use arpg_domain::ids::{EnemyArchetypeId, SkillId, ZoneId};
+use arpg_domain::ids::{EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId, SkillId, ZoneId};
+use arpg_domain::item::{AffixDefinition, ItemCategory, ItemDefinition, StatModifier};
+use arpg_domain::loot::{LootEntry, LootTable};
 use arpg_domain::skills::SkillDefinition;
 use arpg_domain::targeting::{AreaShape, TargetingMode};
 use serde::{Deserialize, Serialize};
@@ -65,7 +67,7 @@ impl SkillContentDefinition {
     }
 }
 
-/// Versioned RON schema for Phase 3 enemy combat and telegraph archetypes.
+/// Versioned RON schema for Phase 3/4 enemy combat, telegraph, and loot archetypes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnemyContentDefinition {
     /// Content schema version of this definition file.
@@ -98,6 +100,9 @@ pub struct EnemyContentDefinition {
     pub cooldown_seconds: f32,
     /// Spatial attack geometry locked on entering `Telegraphing`.
     pub attack_shape: AreaShape,
+    /// Optional deterministic loot table dropped once upon defeat.
+    #[serde(default)]
+    pub loot_table_id: Option<LootTableId>,
 }
 
 impl EnemyContentDefinition {
@@ -119,6 +124,103 @@ impl EnemyContentDefinition {
             recovery_seconds: self.recovery_seconds,
             cooldown_seconds: self.cooldown_seconds,
             attack_shape: self.attack_shape,
+            loot_table_id: self.loot_table_id.clone(),
+        }
+    }
+}
+
+/// Versioned RON schema for Phase 4 rolled item modifiers/affixes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModifierContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable modifier identifier (`mod.<name>`).
+    pub id: ModId,
+    /// Human-readable affix name.
+    pub display_name: String,
+    /// Equippable categories eligible to roll this modifier.
+    pub allowed_categories: Vec<ItemCategory>,
+    /// Stat bonus applied when present on an item.
+    pub modifier: StatModifier,
+    /// Relative roll weight (`> 0`).
+    pub weight: u32,
+}
+
+impl ModifierContentDefinition {
+    /// Converts this RON record into a pure-domain [`AffixDefinition`].
+    #[must_use]
+    pub fn to_domain(&self) -> AffixDefinition {
+        AffixDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            allowed_categories: self.allowed_categories.clone(),
+            modifier: self.modifier,
+            weight: self.weight,
+        }
+    }
+}
+
+/// Versioned RON schema for Phase 4 base item definitions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable item identifier (`item.<name>`).
+    pub id: ItemDefinitionId,
+    /// Human-readable item name.
+    pub display_name: String,
+    /// Category governing equipment slot compatibility.
+    pub category: ItemCategory,
+    /// Maximum stack count (`1` for equipment, `>= 1` for stackables).
+    pub max_stack: u32,
+    /// Base implicit stat modifiers on every instance of this item.
+    #[serde(default)]
+    pub implicit_modifiers: Vec<StatModifier>,
+}
+
+impl ItemContentDefinition {
+    /// Converts this RON record into a pure-domain [`ItemDefinition`].
+    #[must_use]
+    pub fn to_domain(&self) -> ItemDefinition {
+        ItemDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            category: self.category,
+            max_stack: self.max_stack,
+            implicit_modifiers: self.implicit_modifiers.clone(),
+        }
+    }
+}
+
+/// Versioned RON schema for Phase 4 deterministic enemy loot tables.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LootTableContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable loot table identifier (`loot.<name>`).
+    pub id: LootTableId,
+    /// Human-readable loot table label.
+    pub display_name: String,
+    /// Explicit empty-drop weight (`>= 0`).
+    pub no_drop_weight: u32,
+    /// Minimum rolls per trigger (`>= 1`).
+    pub min_rolls: u8,
+    /// Maximum rolls per trigger (`>= min_rolls`).
+    pub max_rolls: u8,
+    /// Weighted item drop entries.
+    pub entries: Vec<LootEntry>,
+}
+
+impl LootTableContentDefinition {
+    /// Converts this RON record into a pure-domain [`LootTable`].
+    #[must_use]
+    pub fn to_domain(&self) -> LootTable {
+        LootTable {
+            id: self.id.clone(),
+            no_drop_weight: self.no_drop_weight,
+            min_rolls: self.min_rolls,
+            max_rolls: self.max_rolls,
+            entries: self.entries.clone(),
         }
     }
 }

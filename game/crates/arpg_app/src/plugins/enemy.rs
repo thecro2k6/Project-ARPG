@@ -99,6 +99,13 @@ pub struct EnemyCombatState {
     pub runtime: EnemyCombatRuntime,
 }
 
+/// Deterministic encounter spawn index used for reproducible Phase 4 loot seeds.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnemyDropMeta {
+    /// Zero-based slot index from [`EnemyEncounterConfig`].
+    pub spawn_index: u32,
+}
+
 /// Spawns Phase 3 courtyard enemy variants and runs AI telegraph, navigation, movement, and combat systems.
 pub struct EnemyPlugin;
 
@@ -130,7 +137,7 @@ fn spawn_enemies(
 ) {
     let mauler_id = ashen_mauler_id();
 
-    for slot in &encounter.slots {
+    for (spawn_idx, slot) in encounter.slots.iter().enumerate() {
         let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
             error!(
                 "Skipping enemy spawn: missing archetype '{}' in GameCombatCatalog",
@@ -187,6 +194,9 @@ fn spawn_enemies(
                     config: cfg.clone(),
                 },
                 EnemyCombatState { runtime },
+                EnemyDropMeta {
+                    spawn_index: spawn_idx as u32,
+                },
                 transform,
                 GlobalTransform::from(transform),
                 Visibility::Visible,

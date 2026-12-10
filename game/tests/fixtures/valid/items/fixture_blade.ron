@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.fixture_blade",
+    display_name: "Fixture Blade",
+    category: Weapon,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: FlatStrikeDamage,
+            value: 3.0,
+        ),
+    ],
+)

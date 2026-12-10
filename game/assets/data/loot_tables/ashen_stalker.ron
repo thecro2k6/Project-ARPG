@@ -1,0 +1,54 @@
+(
+    content_version: 1,
+    id: "loot.ashen_stalker",
+    display_name: "Ashen Stalker Drops",
+    no_drop_weight: 20,
+    min_rolls: 1,
+    max_rolls: 2,
+    entries: [
+        (
+            item_id: "item.iron_cleaver",
+            weight: 35,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (
+                normal: 30,
+                magic: 50,
+                rare: 20,
+            ),
+        ),
+        (
+            item_id: "item.tattered_brigandine",
+            weight: 30,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (
+                normal: 35,
+                magic: 45,
+                rare: 20,
+            ),
+        ),
+        (
+            item_id: "item.ashen_band",
+            weight: 20,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (
+                normal: 25,
+                magic: 55,
+                rare: 20,
+            ),
+        ),
+        (
+            item_id: "item.ashen_shard",
+            weight: 25,
+            min_quantity: 1,
+            max_quantity: 3,
+            rarity_weights: (
+                normal: 100,
+                magic: 0,
+                rare: 0,
+            ),
+        ),
+    ],
+)

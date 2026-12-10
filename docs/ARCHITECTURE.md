@@ -16,7 +16,7 @@ The embedded repository explorer under `src/data/` is a frozen Phase 0 bootstrap
 
 ## 2. Rust workspace under `/game`
 
-The implemented Phase 0 workspace layout is:
+The implemented workspace layout is:
 
 ```text
 game/
@@ -25,7 +25,7 @@ game/
 ├── README.md               # Game build, run, and platform prerequisites
 ├── LICENSE
 ├── crates/
-│   ├── arpg_app/           # Bevy application, Core/Camera/World/Input plugins
+│   ├── arpg_app/           # Bevy application, plugins, combat, loot/pickup/UI, save/load orchestration
 │   ├── arpg_domain/        # Pure Rust IDs & rules (no Bevy dependency)
 │   ├── arpg_content/       # RON schemas, loader, and bundle validation
 │   └── arpg_content_check/ # CLI RON validation binary
@@ -33,7 +33,10 @@ game/
 │   └── data/
 │       ├── zones/          # RON zone metadata definitions
 │       ├── skills/         # Phase 3 RON skill definitions
-│       └── enemies/        # Phase 3 RON enemy archetype definitions
+│       ├── enemies/        # Phase 3/4 RON enemy archetype definitions
+│       ├── modifiers/      # Phase 4 RON item modifier definitions
+│       ├── items/          # Phase 4 RON item base definitions
+│       └── loot_tables/    # Phase 4 RON deterministic loot table definitions
 └── tests/
     └── fixtures/           # Valid and invalid RON regression fixtures
 ```
@@ -44,9 +47,9 @@ Crate responsibilities:
 
 | Crate | Responsibility | Dependency constraints |
 |---|---|---|
-| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, action/combat/AI orchestration | Depends on `bevy =0.20.1`, `arpg_domain`, and `arpg_content` |
-| `arpg_domain` | Pure domain types (`ids`, `navigation`, `movement`, `combat`, `targeting`, `action`, `skills`, `evade`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
-| `arpg_content` | Content schemas (`ZoneMetadata`, `SkillDefinition`, `EnemyArchetypeDefinition`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
+| `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, action/combat/AI, loot/pickup/inventory UI, save/load | Depends on `bevy =0.20.1`, `arpg_domain`, `arpg_content`, `ron` |
+| `arpg_domain` | Pure domain types (`ids`, `navigation`, `movement`, `combat`, `targeting`, `action`, `skills`, `evade`, `item`, `inventory`, `equipment`, `stats`, `loot`, `save`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
+| `arpg_content` | Content schemas (`zones`, `skills`, `enemies`, `modifiers`, `items`, `loot_tables`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
 | `arpg_content_check` | CLI content validation entry point | Depends on `arpg_content`; no Bevy runtime required |
 
 This is the initial boundary, not a mandate to create empty abstractions. Add crates only when they provide a clear ownership or testing benefit.
@@ -70,7 +73,7 @@ Do not serialize Bevy's live ECS world as the save format. Define explicit, vers
 
 ## 5. Content and data
 
-Content should be data-driven where iteration benefits from it. RON is the initial candidate for human-authored structured game content; JSON is the initial candidate for save DTO interchange/debugging. These are preferred starting points, not irreversible commitments.
+Content should be data-driven where iteration benefits from it. RON is used for human-authored structured game content and, starting in Phase 4 (`ADR-P022`, superseding `ADR-P003`'s provisional JSON choice), for versioned `SaveFileV1` save snapshots using the existing `ron` dependency without adding extra serialization crates.
 
 Requirements:
 - Stable, explicit IDs; do not use array positions or display names as persistent identity.

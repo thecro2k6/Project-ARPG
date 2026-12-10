@@ -1,0 +1,13 @@
+(
+    content_version: 1,
+    id: "item.ashen_band",
+    display_name: "Ashen Band",
+    category: Trinket,
+    max_stack: 1,
+    implicit_modifiers: [
+        (
+            stat: MovementSpeedPercent,
+            value: 0.08,
+        ),
+    ],
+)
