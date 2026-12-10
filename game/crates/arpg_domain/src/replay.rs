@@ -64,6 +64,7 @@ impl ReplayState {
 
     /// Marks the active run completed and claims its reward identity exactly once.
     pub fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
+        if self.completed_runs == u64::MAX { return Err(ReplayError::CounterExhausted); }
         let mut run = self.active_run.take().ok_or(ReplayError::NoActiveRun)?;
         if run.id != id { self.active_run = Some(run); return Err(ReplayError::RunIdentityMismatch); }
         if run.status != ReplayRunStatus::Active { self.active_run = Some(run); return Err(ReplayError::RunAlreadyResolved); }
@@ -73,7 +74,7 @@ impl ReplayState {
             return Ok(false);
         }
         run.status = ReplayRunStatus::Completed;
-        self.completed_runs = self.completed_runs.checked_add(1).ok_or(ReplayError::CounterExhausted)?;
+        self.completed_runs += 1;
         self.last_run = Some(run);
         Ok(true)
     }
@@ -160,6 +161,7 @@ mod tests {
 
     fn inventory_with_shards(quantity: u32) -> Result<Inventory, ReplayError> {
         let catalog = ItemCatalog::baseline_phase4();
+        if quantity == 0 { return Ok(Inventory::default()); }
         let definition = catalog.item(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?)
             .ok_or(ReplayError::InvalidSavedState)?;
         let item = ItemInstance::new(ItemInstanceId::new(1).map_err(|_| ReplayError::InvalidSavedState)?, definition, ItemRarity::Normal, quantity, Vec::new())
