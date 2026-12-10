@@ -104,10 +104,8 @@ impl ReplayState {
         Ok((true, Some(reward)))
     }
 
-    /// Marks the active run completed and claims its reward identity exactly once.
-    ///
-    /// Prefer complete_run_transactionally when reward generation can fail.
-    pub fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
+    /// Internal state transition used only after a reward payload has been prepared.
+    fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
         if self.active_run.is_none()
             && self.last_run.as_ref().is_some_and(|run| run.id == id && run.status == ReplayRunStatus::Completed)
         {
