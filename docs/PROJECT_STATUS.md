@@ -133,3 +133,13 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 
 ### Phase 7 assessment
 Phase 7 is **In Progress**. The pure-domain foundations are present, but the game does not yet expose the boss, crafting station, or replay challenge in the Bevy runtime. Phase 6 remains In Progress and unaccepted pending its own PC/native validation.
+
+
+### Phase 7 correction — transactional Echo reward completion (2026-12-10)
+
+- Added ReplayState::complete_run_transactionally so replay completion and reward entitlement are not committed if reward preparation fails.
+- The method validates the active run identity, prepares a staged reward value, completes a cloned replay state, and only then commits the state and returns the staged reward for caller-side commit.
+- Added regression test definitions for failed reward preparation (state and entitlement unchanged) and successful completion with staged reward output.
+- The eventual Bevy Echo integration must stage all item IDs, inventory mutations, and world-drop data before committing the returned reward. The legacy complete_run API must not be used for fallible loot generation.
+- Commit: 2578aeb953459107fa14977fac7fa87c6a2b638f.
+- Rust formatting, compilation, and tests remain **NOT RUN**.
