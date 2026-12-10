@@ -1,6 +1,6 @@
 # Phase 5 Specification — Character Progression
 
-**Status:** Source implementation present; R-030 persistent enemy reward ledger remains an open acceptance gap; compilation, runtime, and native validation pending local Rust environment (`NO_RUST_TOOLCHAIN`)  
+**Status:** Source implementation includes persistent enemy reward ledger (R-030 corrected); compilation, runtime, and native validation pending local Rust environment (`NO_RUST_TOOLCHAIN`)  
 **Last updated:** 2026-12-10  
 **Related decisions:** `ADR-009`, `ADR-010`, `ADR-P016`, `ADR-P019`, `ADR-P022`, `ADR-P023`, `ADR-P024`, `ADR-P025`, `ADR-P026`, `ADR-P027`
 
@@ -8,13 +8,13 @@
 
 Phase 5 delivers a bounded, deterministic, data-driven character progression slice integrated end-to-end with Phase 1–4 movement, action combat, equipment, UI, and persistence under `/game`:
 
-1. Combat kills award enemy XP strictly once per enemy death.
+1. Combat kills award enemy XP strictly once per stable authored enemy spawn identity; paid enemy spawns remain cleared across restart/load.
 2. XP accumulates cleanly across single and multiple level thresholds up to a bounded cap (`Level 10`).
 3. Leveling up awards attribute points (`+2/level`) and passive skill points (`+1/level`) without granting free HP heals.
 4. Players allocate and refund `Might`, `Vitality`, and `Agility` and traverse a connected data-driven passive DAG (`assets/data/passives/*.ron`).
 5. Progression modifiers combine cleanly with Base stats, External modifiers, and Equipment through one unified stat aggregation path affecting live combat damage, maximum HP, movement speed, and action speed.
 6. Players inspect and modify progression via an interactive `[P]` Character Progression overlay with explicit `UiInputCapture` world-input protection.
-7. `SaveFileV2` persists and restores full progression state atomically alongside inventory, equipment, health, and position, while explicitly migrating existing Phase 4 `SaveFileV1` saves.
+7. `SaveFileV3` persists and restores full progression state and the paid-enemy reward ledger atomically alongside inventory, equipment, health, and position, while explicitly migrating existing `SaveFileV1` and `SaveFileV2` saves.
 
 ---
 
@@ -24,7 +24,10 @@ Phase 5 delivers a bounded, deterministic, data-driven character progression sli
 - Deterministic `arpg_domain` progression modules (`attributes`, `passives`, `progression`, `PassiveNodeId`) with zero Bevy dependencies.
 - Data-driven `xp_reward: u32` on enemy definitions (`assets/data/enemies/*.ron`) and validation in `arpg_content` / `arpg_content_check`.
 - Data-driven passive node definitions (`assets/data/passives/*.ron`) with duplicate, prerequisite, cycle, and reachability validation.
-- Single-fire `EnemyXpAwarded` XP grant in `GameplaySet::Combat` + `PlayerLevelUpMessage`.
+- Single-fire `EnemyXpAwarded` XP grant in `GameplaySet::Combat` + `PlayerLevelUpMessage`, guarded by a persistent `BTreeSet<EnemySpawnId>` ledger.
+- Stable authored spawn IDs on encounter slots; duplicate IDs are rejected and previously paid spawns are not respawned after ledger restoration.
+- Startup restores only the reward ledger before `spawn_enemies`; full player state remains explicitly restored through `[F9]`.
+- `SaveFileV3` migration from V1/V2 defaults historical reward identities to an empty set because older schemas did not record them.
 - Unified stat aggregation (`Base + Progression (Attributes + Passives) + External + Equipment`) via `aggregate_character_stats_with_progression`.
 - Functional `[P]` Progression UI panel (XP/level readout, derived stat preview, attribute `+`/`-`, passive node Allocate/Refund, 2-step Respec confirmation, and world input lock).
 - `SaveFileV2` (`SAVE_SCHEMA_VERSION = 2`) RON persistence + explicit `SaveFileV1 -> SaveFileV2` migration + full invariant validation on load.
@@ -135,35 +138,29 @@ The runtime `CharacterProgression` aggregate is intentionally not directly Serde
 
 ---
 
-## 6. Versioned Persistence & Save Migration (`SaveFileV2`)
+## 6. Versioned Persistence & Save Migration (`SaveFileV3`)
 
-- `SAVE_SCHEMA_VERSION = 2`.
-- `SaveFileV2` extends `SaveFileV1` with `progression: SavedProgression`:
-  - `level: u32`, `xp: u64`, `attributes: Attributes` (`might`, `vitality`, `agility`), `available_attribute_points: u32`, `allocated_passive_nodes: Vec<PassiveNodeId>`, `available_passive_points: u32`.
-- `parse_and_migrate_save_ron(&str)` explicitly inspects schema version:
-  - `schema_version == 2`: parses `SaveFileV2`.
-  - `schema_version == 1`: parses `SaveFileV1` and applies `migrate_v1_to_v2`, upgrading to Level `1`, `0` XP, `5/5/5` attributes, `0` unspent points, and `[]` allocated passives while preserving `next_item_instance_id`, `inventory`, `equipment`, `current_health`, and `player_position`.
-  - `schema_version == 0` or `> 2`: explicitly rejected as unsupported/future save version.
-- Load restoration (`restore_from_save_file`) validates:
-  - All inventory and equipment item invariants against `&ItemCatalog` (preserving R-020).
-  - Exact `(level, xp)` range (`1..=10`, `xp < threshold(level)` or `xp == 0` at Level 10).
-  - Attribute bounds (`5..=50`) and exact attribute point conservation (`spent + available == (level - 1) * 2`).
-  - Unique, known passive IDs against `&PassiveCatalog`, met prerequisites for every allocated node, and exact passive point conservation (`spent_costs + available == level - 1`).
-  - Finite player position and positive health clamped against **recomputed** effective max HP (base + progression + equipment).
-  - On any validation failure, live player state (`PlayerInventory`, `PlayerEquipment`, `PlayerProgression`, `CombatantHealth`, `Transform`, `ItemIdCounter`) remains untouched (atomic failure).
-- Save writes continue using R-021 `write_save_atomically`.
-- Before capturing a save snapshot, the runtime recomputes the unified effective-stat breakdown and reconciles current health. This covers same-frame progression/equipment changes followed by Save, preventing a reduced maximum-health value from producing an invalid `current_health > maximum_health` snapshot.
-
----
-
-**Outstanding acceptance gap (R-030):** The current runtime `EnemyXpAwarded` ECS marker is not persisted. `SaveFileV2` does not yet contain a stable defeated-enemy reward ledger, so a new application session respawns the courtyard encounter and can award the same enemy XP again. Phase 5 must not be marked Accepted until stable encounter identity and the persistent reward ledger are added with save migration and restart/load regression tests.
+- `SAVE_SCHEMA_VERSION = 3`.
+- `SaveFileV3` persists:
+  - All `SaveFileV2` player state (inventory, equipment, progression, health, position, item ID counter).
+  - `paid_enemy_xp: BTreeSet<EnemySpawnId>`, containing stable authored enemy spawn IDs whose XP reward has already been consumed.
+- Encounter slots use stable IDs such as `spawn.courtyard_ashen_stalker` and `spawn.courtyard_ashen_mauler`. These IDs are not derived from Bevy `Entity` values or vector positions; changing an ID intentionally creates a new reward identity. Duplicate IDs in one encounter configuration are skipped with an error.
+- Before enemy spawning on `OnEnter(InWorld)`, the runtime reads the configured save envelope and restores its paid-enemy ledger. Enemy spawns already present in that ledger are omitted from the encounter. Full player state remains explicitly loaded through `[F9]`.
+- `parse_and_migrate_save_ron(&str)` supports:
+  - `schema_version == 3`: parse `SaveFileV3`.
+  - `schema_version == 2`: parse `SaveFileV2`, migrate to V3, and initialize the ledger to empty.
+  - `schema_version == 1`: parse `SaveFileV1`, migrate through V2 to V3, initialize baseline progression, and initialize the ledger to empty.
+  - Unsupported/future versions are rejected.
+- Older V1/V2 saves cannot reveal which enemies were previously killed because they never stored reward identities. Their migration therefore starts with an empty ledger; the anti-repeat guarantee applies to kills recorded in V3 and subsequent saves.
+- Load restoration validates all inventory/equipment item invariants, progression invariants, health against recomputed effective max HP, finite/walkable position, and restores the reward ledger as part of the same validated snapshot. Failed loads leave the live ledger and player state untouched.
+- Save writes continue using R-021 `write_save_atomically`. The save branch captures the ledger and reconciles effective stats/health before serialization.
 
 ## 7. Acceptance Criteria & Verification
 
-1. Defeating `Ashen Stalker` (`60 XP`) awards `60 XP` strictly once (`0 -> 60`), and its stable encounter identity remains marked as already rewarded after saving, closing the application, and loading the save; it cannot award XP again. defeating `Ashen Mauler` (`110 XP`) advances to `Level 2` (`70/200 XP`) with `+2` attribute points and `+1` passive point without refilling lost HP.
+1. Defeating `Ashen Stalker` (`60 XP`) awards `60 XP` strictly once (`0 -> 60`), and its stable encounter identity remains marked as already rewarded after saving and closing the application; startup restores the ledger before spawning and omits that enemy from the encounter. defeating `Ashen Mauler` (`110 XP`) advances to `Level 2` (`70/200 XP`) with `+2` attribute points and `+1` passive point without refilling lost HP.
 2. Multi-threshold XP awards advance across consecutive levels with exact carryover and cap cleanly at `Level 10` (`xp = 0`).
 3. Allocating/refunding `Might`, `Vitality`, and `Agility` and passive nodes immediately updates live `PlayerEffectiveStats`, attack damage, max HP, movement speed, and action speed while preserving equipped gear bonuses and keeping `Evade` damage at `0.0`.
 4. Prerequisite-violating passive allocations and dependent-breaking refunds fail cleanly without mutating progression; 2-click Respec restores full earned points cleanly.
 5. `[P]` Progression UI blocks world movement/attacks cleanly via `UiInputCapture` while open or hovered.
-6. Saving (`SaveFileV2`) and loading preserves XP, level, attributes, allocated passives, unspent points, inventory, equipment, health, and position identically; loading a Phase 4 `SaveFileV1` RON file migrates cleanly to Level `1` progression without losing items/gear; malformed or inconsistent progression saves fail cleanly without corrupting live state.
+6. Saving (`SaveFileV3`) and loading preserves XP, level, attributes, allocated passives, unspent points, paid enemy identities, inventory, equipment, health, and position identically; V1/V2 RON files migrate cleanly; malformed or inconsistent saves fail cleanly without corrupting live state.
 7. `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native `cargo run -p arpg_app` smoke test verify the build in a Rust-enabled PC environment (marked `NOT RUN` until executed locally).
