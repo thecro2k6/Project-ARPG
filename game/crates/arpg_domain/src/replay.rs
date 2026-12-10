@@ -64,6 +64,11 @@ impl ReplayState {
 
     /// Marks the active run completed and claims its reward identity exactly once.
     pub fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
+        if self.active_run.is_none()
+            && self.last_run.as_ref().is_some_and(|run| run.id == id && run.status == ReplayRunStatus::Completed)
+        {
+            return Ok(false);
+        }
         if self.completed_runs == u64::MAX { return Err(ReplayError::CounterExhausted); }
         let mut run = self.active_run.take().ok_or(ReplayError::NoActiveRun)?;
         if run.id != id { self.active_run = Some(run); return Err(ReplayError::RunIdentityMismatch); }
@@ -202,6 +207,21 @@ mod tests {
         assert!(!state.rewarded_runs.contains(&second.id));
         assert_eq!(state.completed_runs, 1);
         assert!(state.validate().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn duplicate_completion_is_a_no_op_and_active_state_round_trips() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let mut inventory = inventory_with_shards(1)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let run = state.start_run(&mut inventory, &material, 1, 777)?;
+        let encoded = ron::ser::to_string(&state).map_err(|_| ReplayError::InvalidSavedState)?;
+        let restored: ReplayState = ron::from_str(&encoded).map_err(|_| ReplayError::InvalidSavedState)?;
+        assert_eq!(restored, state);
+        assert!(state.complete_run(run.id)?);
+        assert!(!state.complete_run(run.id)?);
+        assert_eq!(state.completed_runs, 1);
         Ok(())
     }
 
