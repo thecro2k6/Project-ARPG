@@ -1,4 +1,4 @@
-//! Explicit versioned save/load DTOs, schema migration (`SaveFileV1 -> SaveFileV2`),
+//! Explicit versioned save/load DTOs, schema migration (`SaveFileV1 -> SaveFileV3`),
 //! and atomic state restoration validation.
 //!
 //! Per ADR-010, ADR-P022, and ADR-P027, persistence uses explicit versioned pure-domain DTOs
@@ -207,7 +207,7 @@ pub struct SavedRolledModifier {
     pub value: f32,
 }
 
-/// Validated runtime snapshot extracted cleanly from [`SaveFileV2`] (or migrated [`SaveFileV1`]).
+/// Validated runtime snapshot extracted from [`SaveFileV3`] (migrated from [`SaveFileV1`] or [`SaveFileV2`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RestoredGameState {
     /// Reconstructed monotonic ID generator advanced past all loaded instances.
@@ -348,7 +348,7 @@ pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV3, SaveError> {
     }
 }
 
-/// Explicitly validates a [`SaveFileV2`] envelope against `SAVE_SCHEMA_VERSION`.
+/// Explicitly validates a [`SaveFileV3`] envelope against `SAVE_SCHEMA_VERSION`.
 pub fn migrate_save_to_current(save: SaveFileV3) -> Result<SaveFileV3, SaveError> {
     if save.schema_version != SAVE_SCHEMA_VERSION {
         return Err(SaveError::UnsupportedSchemaVersion {
@@ -536,7 +536,7 @@ pub fn restore_from_save_file(
     })
 }
 
-/// Parses raw RON save text (`V1` or `V2`), migrates to current version, and restores atomically.
+/// Parses raw RON save text (`V1`, `V2`, or `V3`), migrates to current version, and restores atomically.
 pub fn restore_from_save_ron(
     raw_ron: &str,
     item_catalog: &ItemCatalog,
