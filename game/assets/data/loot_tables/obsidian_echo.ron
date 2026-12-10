@@ -1,0 +1,38 @@
+(
+    content_version: 1,
+    id: "loot.obsidian_echo",
+    display_name: "Obsidian Echo Rewards",
+    no_drop_weight: 5,
+    min_rolls: 1,
+    max_rolls: 2,
+    entries: [
+        (
+            item_id: "item.warden_hauberk",
+            weight: 25,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (normal: 0, magic: 35, rare: 65),
+        ),
+        (
+            item_id: "item.oak_maul",
+            weight: 25,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (normal: 0, magic: 35, rare: 65),
+        ),
+        (
+            item_id: "item.ashen_band",
+            weight: 20,
+            min_quantity: 1,
+            max_quantity: 1,
+            rarity_weights: (normal: 0, magic: 40, rare: 60),
+        ),
+        (
+            item_id: "item.ashen_shard",
+            weight: 30,
+            min_quantity: 2,
+            max_quantity: 4,
+            rarity_weights: (normal: 100, magic: 0, rare: 0),
+        ),
+    ],
+)
