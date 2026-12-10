@@ -70,8 +70,10 @@ The following remain open design decisions for future phases, not omissions to b
 - Character classes or classless starting model.
 - Broader defense matrices (armour, evasion, resistances, status ailments), endgame/paragon scaling beyond Level 10, and multi-branch/class passive trees.
 - Skill acquisition, skill customization, and support gems.
-- Expanded item slots (helm, boots, gloves, belt, amulet), vendor economy, stash tabs, crafting/rerolling, and loot filters.
-- Enemy families, bosses, and multi-zone campaign pacing.
+- Expanded item slots (helm, boots, gloves, belt, amulet), vendor economy, stash tabs, advanced crafting/rerolling, and loot filters.
+- Additional enemy families and bosses beyond the Phase 7 Obsidian Warden, plus broader multi-zone campaign pacing.
 - Controller/WASD movement alternatives, localization, audio identity, and final art direction details.
+
+Phase 7 establishes one three-phase Obsidian Warden boss, a deterministic Temper Equipment recipe (Normal→Magic for 2 Ashen Shards; Magic→Rare for 3), and a replayable Echo challenge costing 1 Ashen Shard per run. Echo rewards dedicated loot but no XP or campaign progression. Its full contract is in [Phase 7 Specification](phase-7/PHASE_7_SPEC.md); values remain provisional pending native balance testing.
 
 Open decisions should be resolved just in time for the phase that needs them. Avoid prematurely designing systems that are many milestones away.
