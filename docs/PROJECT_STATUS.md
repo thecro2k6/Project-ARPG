@@ -63,7 +63,7 @@ Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010
 - Repaired the valid content-check fixture's zone, campaign, and objective files; replaced zero-byte negative campaign/objective/transition fixtures with structural missing-zone, cyclic-objective, and blocked-arrival cases.
 - Added `GameCampaignCatalog::is_valid()`. Missing required content now produces a load error rather than reporting success with a baseline fallback.
 - Gated initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations on validated authored campaign content. The built-in baseline catalog is an inert resource-construction placeholder only.
-- Reconciled authored encounter spawn IDs against `PaidEnemyXpLedger` during campaign tracking. If all spawns are already paid but the encounter-clear event was not persisted, the clear event and only unconsumed campaign/objective rewards are applied.
+- Added pure-domain paid-spawn reconciliation and regression test definitions for partial/full paid encounters, objective completion, and idempotent repeat processing. Campaign tracking invokes this after the XP award system so a save/load boundary cannot leave a fully defeated encounter incomplete.
 - Adopted ADR-P035: unclaimed ground drops are transient and forfeited on zone departure, save load, or cross-zone checkpoint recovery. Player-facing status messages warn when this occurs. Collected inventory items remain persistent.
 - Added ADR-P036 for encounter reconciliation and updated the Phase 6 specification.
 
