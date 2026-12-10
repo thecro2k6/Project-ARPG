@@ -915,6 +915,14 @@ pub(crate) fn process_save_load_requests(
             params.campaign.status_message = msg;
             continue;
         }
+        if params.crafting_sequence.next == 0 {
+            params.panel_state.status_message = "Save/load rejected: crafting sequence is invalid.".to_owned();
+            continue;
+        }
+        if let Err(err) = params.replay_runtime.state.validate() {
+            params.panel_state.status_message = format!("Save/load rejected: invalid replay state ({err}).");
+            continue;
+        }
         match request {
             SaveLoadRequest::Save => {
                 // Progression/equipment commands and F5 can arrive in the same frame.
