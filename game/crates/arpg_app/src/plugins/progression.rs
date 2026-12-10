@@ -222,21 +222,19 @@ struct XpAwardParams<'w> {
 
 fn award_xp_on_enemy_death(
     mut params: XpAwardParams,
-    mut player_query: Query<(&CombatantHealth, &mut PlayerProgression), With<Player>>,
+    mut player_query: Query<&mut PlayerProgression, With<Player>>,
     newly_dead_enemies: Query<
         (Entity, &EnemyCombatConfigComponent),
         (With<Enemy>, Added<CombatantDead>, Without<EnemyXpAwarded>),
     >,
 ) {
-    let Ok((player_health, mut player_prog)) = player_query.single_mut() else {
+    let Ok(mut player_prog) = player_query.single_mut() else {
         return;
     };
 
     for (enemy_entity, enemy_cfg) in &newly_dead_enemies {
         params.commands.entity(enemy_entity).insert(EnemyXpAwarded);
-        if player_health.health.is_dead() {
-            continue;
-        }
+        // A confirmed enemy kill pays XP even if the player is also killed in this frame.
         let xp_amount = u64::from(enemy_cfg.config.xp_reward);
         if xp_amount == 0 {
             continue;
