@@ -450,8 +450,8 @@ This ledger supplements those documents; it does not replace phase specification
 ### R-027 — Invalid-passive runtime test used a malformed schema rather than a valid graph fixture
 
 - **Severity:** Low — test precision.
-- **Finding:** The runtime loader test used legacy field names `summary` and `cost`, so RON deserialization failed before passive graph validation was reached.
-- **Correction:** Updated the test data to the current `description` / `point_cost` schema and supplied a valid modifier while retaining a missing prerequisite. The test now reaches the intended cross-node validation path.
+- **Finding:** The runtime loader test used legacy passive field names `summary` and `cost`, and a zone fixture with fields not present in the current `ZoneMetadata` schema. RON deserialization therefore failed before passive graph validation was reached.
+- **Correction:** Updated both fixtures to the current `ZoneMetadata` and `PassiveNodeContentDefinition` schemas; the passive record supplies a valid modifier while retaining a missing prerequisite. The test now reaches the intended cross-node validation path.
 - **Status:** Corrected in source; test **NOT RUN**.
 
 ### R-028 — Public attribute-point helper could overflow for arbitrary input
