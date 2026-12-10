@@ -95,12 +95,12 @@ mod tests {
     use arpg_domain::action::ActionPhase;
     use arpg_domain::attributes::AttributeId;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
-    use arpg_domain::ids::{ItemDefinitionId, PassiveNodeId};
+    use arpg_domain::ids::{EnemySpawnId, ItemDefinitionId, PassiveNodeId};
     use arpg_domain::inventory::INVENTORY_CAPACITY;
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
-    use arpg_domain::save::to_save_file_v1;
+    use arpg_domain::save::{to_save_file_v1, to_save_file_v3};
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
@@ -147,6 +147,62 @@ mod tests {
             AppState::InWorld
         );
         app
+    }
+
+    #[test]
+    fn startup_restores_paid_enemy_ledger_before_spawning_encounter() {
+        let save_path = std::env::temp_dir().join(format!(
+            "project_arpg_paid_enemy_startup_test_{}.ron",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&save_path);
+        let Ok(paid_spawn) = EnemySpawnId::parse("spawn.courtyard_ashen_stalker") else {
+            panic!("valid built-in spawn ID");
+        };
+        let Ok(health) = arpg_domain::combat::Health::new(100.0) else {
+            panic!("valid test health");
+        };
+        let paid = std::collections::BTreeSet::from([paid_spawn.clone()]);
+        let save = to_save_file_v3(
+            arpg_domain::ids::ItemInstanceIdGenerator::default(),
+            &arpg_domain::inventory::Inventory::default(),
+            &arpg_domain::equipment::EquipmentState::default(),
+            &arpg_domain::progression::CharacterProgression::new(),
+            &paid,
+            &health,
+            PlanarPoint::ZERO,
+        );
+        let Ok(encoded) = ron::ser::to_string(&save) else {
+            panic!("serialize startup save fixture");
+        };
+        let Ok(()) = std::fs::write(&save_path, encoded) else {
+            panic!("write startup save fixture");
+        };
+
+        let mut app = build_headless_gameplay_app();
+        app.insert_resource(SaveFileConfig {
+            path: save_path.clone(),
+        });
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(
+            Duration::from_secs_f64(1.0 / 60.0),
+        ));
+        app.update();
+        app.update();
+
+        assert!(
+            app.world()
+                .resource::<PaidEnemyXpLedger>()
+                .paid_spawn_ids
+                .contains(&paid_spawn)
+        );
+        let mut enemy_query = app.world_mut().query::<&EnemyDropMeta>();
+        let spawned_ids: Vec<_> = enemy_query
+            .iter(app.world())
+            .map(|meta| meta.spawn_id.clone())
+            .collect();
+        assert_eq!(spawned_ids.len(), 1);
+        assert_ne!(spawned_ids[0], paid_spawn);
+        let _ = std::fs::remove_file(save_path);
     }
 
     fn player_translation(app: &mut App) -> Vec3 {
