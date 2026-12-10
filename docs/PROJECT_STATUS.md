@@ -23,7 +23,9 @@
   - Extended `arpg_content` (`ModifierContentDefinition`, `ItemContentDefinition`, `LootTableContentDefinition`, `EnemyContentDefinition.loot_table_id`, directory loading & cross-reference validation) and `arpg_content_check` (reports `zones`, `skills`, `enemies`, `modifiers`, `items`, `loot_tables` counts and rejects invalid item/loot fixtures).
   - Authored Phase 4 RON assets under `game/assets/data/{modifiers,items,loot_tables}` (`5` modifiers, `6` items, `2` loot tables, updated `2` enemies) plus valid and invalid (`invalid_item`, `invalid_loot`) test fixtures.
   - Extended `arpg_app` (`ItemsPlugin`, `InventoryUiPlugin`, `input.rs`, `player.rs`, `enemy.rs`, `app.rs`) with `GameItemCatalog`, `EncounterLootSeed`, `ItemIdCounter`, `SaveFileConfig`, `InventoryPanelState`, `UiInputCapture`, `WorldPickup`/`WorldPickupProxy`, `PickupInteractRequest` (LMB click-approach or `[F]` nearest drop), `EquipmentCommandRequest`, `SaveLoadRequest` (`[F5]` Save / `[F9]` Load RON `SaveFileV1`), dark-fantasy HUD + `[I]` 20-slot inventory/3-slot equipment/comparison/stats UI blocking world actions while hovered/open, and effective gear stat application to combat & locomotion.
-  - Total source-level tests across `/game`: **115** (`60` in `arpg_domain`, `8` in `arpg_content`, `2` in `arpg_content_check`, `45` in `arpg_app` including `30` in `app.rs` (`9` Phase 4 headless integration tests) and `15` module tests). All Rust tests are **source-level only and unexecuted**.
+  - Total source-level tests across `/game`: **117** (`62` in `arpg_domain`, `8` in `arpg_content`, `2` in `arpg_content_check`, `45` in `arpg_app including `30` in `app.rs` (`9` Phase 4 headless integration tests) and `15` module tests). All Rust tests are **source-level only and unexecuted**.
+
+- Phase 4 rarity/affix integrity hardening (R-019): item instances now require exact rarity modifier counts; supply items remain Normal; loot validation rejects Magic/Rare outcomes without enough eligible affixes; cross-bundle validation now includes the authored affix catalog. Two regression tests added. Rust execution remains NOT RUN.
 
 ## Decisions & persistence direction
 
