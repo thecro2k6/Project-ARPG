@@ -156,9 +156,11 @@ The runtime `CharacterProgression` aggregate is intentionally not directly Serde
 
 ---
 
+**Outstanding acceptance gap (R-030):** The current runtime `EnemyXpAwarded` ECS marker is not persisted. `SaveFileV2` does not yet contain a stable defeated-enemy reward ledger, so a new application session respawns the courtyard encounter and can award the same enemy XP again. Phase 5 must not be marked Accepted until stable encounter identity and the persistent reward ledger are added with save migration and restart/load regression tests.
+
 ## 7. Acceptance Criteria & Verification
 
-1. Defeating `Ashen Stalker` (`60 XP`) awards `60 XP` strictly once (`0 -> 60`); defeating `Ashen Mauler` (`110 XP`) advances to `Level 2` (`70/200 XP`) with `+2` attribute points and `+1` passive point without refilling lost HP.
+1. Defeating `Ashen Stalker` (`60 XP`) awards `60 XP` strictly once (`0 -> 60`), and its stable encounter identity remains marked as already rewarded after saving, closing the application, and loading the save; it cannot award XP again. defeating `Ashen Mauler` (`110 XP`) advances to `Level 2` (`70/200 XP`) with `+2` attribute points and `+1` passive point without refilling lost HP.
 2. Multi-threshold XP awards advance across consecutive levels with exact carryover and cap cleanly at `Level 10` (`xp = 0`).
 3. Allocating/refunding `Might`, `Vitality`, and `Agility` and passive nodes immediately updates live `PlayerEffectiveStats`, attack damage, max HP, movement speed, and action speed while preserving equipped gear bonuses and keeping `Evade` damage at `0.0`.
 4. Prerequisite-violating passive allocations and dependent-breaking refunds fail cleanly without mutating progression; 2-click Respec restores full earned points cleanly.
