@@ -5,7 +5,7 @@
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 4 source/documentation implementation completed; Rust toolchain and native runtime validation not available.  
+**Audit state:** Phase 4 source implementation plus R-019 validation hardening completed; Rust toolchain and native runtime validation not available.  
 **Phase state:** Phase 0 through Phase 4 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
@@ -135,6 +135,12 @@ Native testing must assess immediate retargeting, stop distance, reversal behavi
 ### R-018 — Phase 4 loot weights, item stats, and UI ergonomics remain provisional
 
 - Loot drop weights (`ashen_stalker`, `ashen_mauler`), item implicit values, rolled modifier magnitudes, `PICKUP_INTERACT_RANGE = 2.5 m`, and the Bevy UI panel layout (`InventoryUiPlugin`) are initial vertical-slice defaults authored in `assets/data/*.ron` and `arpg_app` awaiting native visual, readability, and progression feel validation.
+
+### R-019 — Phase 4 rarity/affix compatibility was under-validated (corrected in source)
+
+- **Finding:** `ItemInstance::validate_against_definition` accepted fewer rolled modifiers than the rarity contract required (for example a Rare item with one affix), and the cross-bundle content validator built the loot-validation item catalog without the authored affix definitions. Consequently a loot table could assign Rare rarity to a category with fewer than two eligible affixes and still pass validation; generation would silently emit an under-affixed Rare item.
+- **Correction:** Item instances now require the exact rarity modifier count and non-equippable supplies must remain Normal. Loot-entry validation checks that every enabled Magic/Rare outcome has enough distinct eligible affixes. The content validator now builds the validation catalog from successfully validated authored affixes. Regression tests cover malformed rarity instances and insufficient affix pools.
+- **Validation:** Static source review only. Rust formatting, compilation, tests, Clippy, content CLI, and native runtime remain **NOT RUN**.
 
 ## 4. Current source architecture and implementation inventory
 
@@ -366,6 +372,6 @@ This ledger supplements those documents; it does not replace phase specification
 ## 15. Phase 4 equipment, inventory, loot, UI & save/load source implementation — 2026-12-10
 
 - Implemented Phase 4 (`docs/phase-4/PHASE_4_SPEC.md`, `ADR-P017` through `ADR-P022`) across `arpg_domain` (`item`, `inventory`, `equipment`, `stats`, `loot`, `save`, `ids`, `combat`), `arpg_content`, `arpg_content_check`, `arpg_app` (`items`, `inventory_ui`, `input`, `player`, `enemy`, `app`), `game/assets/data/{modifiers,items,loot_tables,enemies}`, and `game/tests/fixtures/{valid,invalid_item,invalid_loot}`.
-- Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **115 total source-level `#[test]` functions** (60 domain, 8 content, 2 CLI, 45 app), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
+- Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **117 total source-level `#[test]` functions** (62 domain, 8 content, 2 CLI, 45 app), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
 - **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–4 smoke tests. Phase 4 remains **In progress / unaccepted** until verified on a Rust-enabled PC.
 
