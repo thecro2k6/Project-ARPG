@@ -483,3 +483,18 @@ This ledger supplements those documents; it does not replace phase specification
 - **Finding:** `CharacterProgression` derived Serde `Deserialize` while its fields were private and its valid state was otherwise constructed through `new`, XP operations, allocation methods, and `from_parts_validated`. A caller could deserialize a crafted value directly and bypass level/XP consistency, point conservation, attribute bounds, duplicate passive, and prerequisite checks.
 - **Correction:** Removed direct Serde serialization/deserialization derives from the runtime aggregate. Persistence remains exclusively through `SavedProgression` and `SaveFileV2`, whose conversion to the domain aggregate calls `from_parts_validated` against the active `PassiveCatalog`.
 - **Status:** Corrected in source; Rust compile/tests **NOT RUN**.
+
+
+### R-030 — Enemy XP award history is not persisted across application restarts
+
+- **Severity:** High — progression exploit / acceptance gap.
+- **Finding:** `EnemyXpAwarded` is an ECS marker only. `SaveFileV2` persists player progression, inventory, equipment, health, and position, but no stable encounter/enemy reward ledger. Enemies are freshly spawned on a new application session, so the same courtyard encounter enemies can be killed again and award XP again after loading a save. The marker prevents repeated processing only while the original enemy entity exists in the current runtime.
+- **Required correction:** Introduce stable authored encounter/enemy identity and persist the set of already-paid enemy reward identities in the versioned save DTO. Restore the ledger before subsequent enemy deaths can award XP; add V1/V2 migration defaults and tests proving a killed enemy cannot pay again after restart/load. Do not use transient Bevy `Entity` IDs or only an array index that can silently change when encounter ordering changes.
+- **Status:** **Open — not corrected.** Phase 5 cannot satisfy the stated no-repeat-after-reload requirement until this is implemented.
+
+### R-031 — Passive UI did not distinguish insufficient points from unmet prerequisites
+
+- **Severity:** Low/Medium — progression feedback defect.
+- **Finding:** The UI displayed every unallocatable node as `LOCKED`, even when prerequisites were met and the only failure was insufficient passive points. The Phase 5 UI contract includes a distinct `NEED PTS` state.
+- **Correction:** Passive node labels now map `InsufficientPassivePoints` to `NEED PTS`, `PrerequisiteNotMet` and other failures to `LOCKED`, and successful allocation eligibility to `AVAILABLE`.
+- **Status:** Corrected in source; native UI verification **NOT RUN**.
