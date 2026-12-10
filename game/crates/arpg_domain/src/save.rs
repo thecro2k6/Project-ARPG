@@ -14,8 +14,8 @@ use crate::attributes::Attributes;
 use crate::combat::{CombatError, Health};
 use crate::equipment::{EquipmentError, EquipmentState};
 use crate::ids::{
-    InstanceIdError, ItemDefinitionId, ItemInstanceId, ItemInstanceIdGenerator, ModId,
-    PassiveNodeId,
+    EnemySpawnId, InstanceIdError, ItemDefinitionId, ItemInstanceId, ItemInstanceIdGenerator,
+    ModId, PassiveNodeId,
 };
 use crate::inventory::{INVENTORY_CAPACITY, Inventory, InventoryError};
 use crate::item::{EquipmentSlot, ItemCatalog, ItemError, ItemInstance, ItemRarity, RolledModifier};
@@ -27,7 +27,7 @@ use crate::stats::{
 };
 
 /// Current explicit save schema version.
-pub const SAVE_SCHEMA_VERSION: u32 = 2;
+pub const SAVE_SCHEMA_VERSION: u32 = 3;
 
 #[derive(Deserialize)]
 struct SaveVersionHeader {
@@ -51,23 +51,60 @@ pub struct SaveFileV1 {
     pub player_position: [f32; 2],
 }
 
-/// Phase 5 explicit versioned save DTO (`schema_version = 2`).
+/// Phase 5 schema-2 save DTO retained for migration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SaveFileV2 {
-    /// Schema version checked strictly before deserializing state (`2`).
+    /// Schema version (2).
     pub schema_version: u32,
     /// Monotonic counter floor for allocating future runtime item instance IDs.
     pub next_item_instance_id: u64,
-    /// Occupied inventory slots (`(slot_index, SavedItemInstance)`).
+    /// Occupied inventory slots.
     pub inventory_slots: Vec<SavedInventorySlot>,
     /// Currently equipped items across slots.
     pub equipment: SavedEquipment,
-    /// Saved character progression snapshot (`level`, `xp`, `attributes`, `passives`).
+    /// Saved character progression snapshot.
     pub progression: SavedProgression,
-    /// Player current remaining health (`0.0..=effective_max_health`).
+    /// Player current remaining health.
     pub player_current_health: f32,
-    /// Player planar world coordinates `(x, z)`.
+    /// Player planar world coordinates (x, z).
     pub player_position: [f32; 2],
+}
+
+/// Current schema-3 save DTO including the persistent enemy XP reward ledger.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveFileV3 {
+    /// Schema version (3).
+    pub schema_version: u32,
+    /// Monotonic counter floor for allocating future runtime item instance IDs.
+    pub next_item_instance_id: u64,
+    /// Occupied inventory slots.
+    pub inventory_slots: Vec<SavedInventorySlot>,
+    /// Currently equipped items across slots.
+    pub equipment: SavedEquipment,
+    /// Saved character progression snapshot.
+    pub progression: SavedProgression,
+    /// Stable enemy spawn identities whose XP reward has already been paid.
+    pub paid_enemy_xp: BTreeSet<EnemySpawnId>,
+    /// Player current remaining health.
+    pub player_current_health: f32,
+    /// Player planar world coordinates (x, z).
+    pub player_position: [f32; 2],
+}
+
+impl From<SaveFileV2> for SaveFileV3 {
+    fn from(v2: SaveFileV2) -> Self {
+        Self {
+            schema_version: SAVE_SCHEMA_VERSION,
+            next_item_instance_id: v2.next_item_instance_id,
+            inventory_slots: v2.inventory_slots,
+            equipment: v2.equipment,
+            progression: v2.progression,
+            // Older schemas have no reward history to migrate.
+            paid_enemy_xp: BTreeSet::new(),
+            player_current_health: v2.player_current_health,
+            player_position: v2.player_position,
+        }
+    }
 }
 
 /// Serialized character progression snapshot inside [`SaveFileV2`].
@@ -181,6 +218,8 @@ pub struct RestoredGameState {
     pub equipment: EquipmentState,
     /// Reconstructed validated character progression state.
     pub progression: CharacterProgression,
+    /// Stable enemy spawn identities whose XP reward has already been paid.
+    pub paid_enemy_xp: BTreeSet<EnemySpawnId>,
     /// Reconstructed player health clamped against effective equipped + progression max health.
     pub health: Health,
     /// Validated walkable planar player position.
@@ -273,18 +312,34 @@ pub fn migrate_v1_to_v2(v1: SaveFileV1) -> Result<SaveFileV2, SaveError> {
     })
 }
 
-/// Parses raw RON save text (`SaveFileV1` or `SaveFileV2`) and migrates cleanly to [`SaveFileV2`].
-pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV2, SaveError> {
+/// Migrates schema 2 to schema 3 with an empty historical reward ledger.
+pub fn migrate_v2_to_v3(v2: SaveFileV2) -> Result<SaveFileV3, SaveError> {
+    if v2.schema_version != 2 {
+        return Err(SaveError::UnsupportedSchemaVersion {
+            found: v2.schema_version,
+            supported: SAVE_SCHEMA_VERSION,
+        });
+    }
+    Ok(v2.into())
+}
+
+/// Parses raw RON save text (V1, V2, or V3) and migrates cleanly to [`SaveFileV3`].
+pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV3, SaveError> {
     let header: SaveVersionHeader =
         ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
     match header.schema_version {
         SAVE_SCHEMA_VERSION => {
-            ron::from_str::<SaveFileV2>(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))
+            ron::from_str::<SaveFileV3>(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))
+        }
+        2 => {
+            let v2: SaveFileV2 =
+                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            migrate_v2_to_v3(v2)
         }
         1 => {
             let v1: SaveFileV1 =
                 ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
-            migrate_v1_to_v2(v1)
+            migrate_v2_to_v3(migrate_v1_to_v2(v1)?)
         }
         other => Err(SaveError::UnsupportedSchemaVersion {
             found: other,
@@ -294,7 +349,7 @@ pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV2, SaveError> {
 }
 
 /// Explicitly validates a [`SaveFileV2`] envelope against `SAVE_SCHEMA_VERSION`.
-pub fn migrate_save_to_current(save: SaveFileV2) -> Result<SaveFileV2, SaveError> {
+pub fn migrate_save_to_current(save: SaveFileV3) -> Result<SaveFileV3, SaveError> {
     if save.schema_version != SAVE_SCHEMA_VERSION {
         return Err(SaveError::UnsupportedSchemaVersion {
             found: save.schema_version,
@@ -346,6 +401,30 @@ pub fn to_save_file_v2(
     }
 }
 
+/// Captures runtime state and the persistent enemy XP reward ledger in a schema-3 DTO.
+#[must_use]
+pub fn to_save_file_v3(
+    id_generator: ItemInstanceIdGenerator,
+    inventory: &Inventory,
+    equipment: &EquipmentState,
+    progression: &CharacterProgression,
+    paid_enemy_xp: &BTreeSet<EnemySpawnId>,
+    health: &Health,
+    position: PlanarPoint,
+) -> SaveFileV3 {
+    let (inventory_slots, saved_eq) = encode_items(inventory, equipment);
+    SaveFileV3 {
+        schema_version: SAVE_SCHEMA_VERSION,
+        next_item_instance_id: id_generator.peek_next(),
+        inventory_slots,
+        equipment: saved_eq,
+        progression: SavedProgression::from_domain(progression),
+        paid_enemy_xp: paid_enemy_xp.clone(),
+        player_current_health: health.current(),
+        player_position: [position.x, position.z],
+    }
+}
+
 fn encode_items(
     inventory: &Inventory,
     equipment: &EquipmentState,
@@ -376,14 +455,14 @@ fn encode_items(
 
 /// Validates and converts a [`SaveFileV2`] DTO into atomic domain state without partial updates.
 pub fn restore_from_save_file(
-    raw_save: SaveFileV2,
+    raw_save: impl Into<SaveFileV3>,
     item_catalog: &ItemCatalog,
     passive_catalog: &PassiveCatalog,
     base_stats: &BaseCharacterStats,
     external_mods: &ExternalStatModifiers,
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
-    let save = migrate_save_to_current(raw_save)?;
+    let save = migrate_save_to_current(raw_save.into())?;
     let mut id_generator = ItemInstanceIdGenerator::from_next_id(save.next_item_instance_id)
         .map_err(SaveError::InvalidInstanceId)?;
 
@@ -451,6 +530,7 @@ pub fn restore_from_save_file(
         inventory,
         equipment,
         progression,
+        paid_enemy_xp: save.paid_enemy_xp,
         health,
         position: pos,
     })
@@ -722,7 +802,7 @@ mod tests {
             ),
             Err(SaveError::UnsupportedSchemaVersion {
                 found: 99,
-                supported: 2
+                supported: 3
             })
         ));
 
