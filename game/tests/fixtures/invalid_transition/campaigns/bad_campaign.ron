@@ -1,0 +1,8 @@
+(
+ content_version: 1,
+ id: "campaign.invalid_transition",
+ display_name: "Invalid Transition Campaign",
+ starting_zone: "zone.transition_a",
+ starting_checkpoint: None,
+ zones: ["zone.transition_a", "zone.transition_b"],
+)
