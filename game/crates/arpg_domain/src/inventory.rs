@@ -34,6 +34,10 @@ pub enum InventoryError {
     InvalidItem(ItemError),
     /// Adding this item would duplicate an already-owned [`ItemInstanceId`].
     DuplicateInstanceId(ItemInstanceId),
+    /// The requested material quantity is not present in inventory.
+    InsufficientQuantity { requested: u32, available: u64 },
+    /// No inventory slot contains the requested stable item identity.
+    InstanceNotFound(ItemInstanceId),
     /// Stack split count was invalid (`0`, `>= source.quantity`, or non-stackable).
     InvalidSplitCount,
     /// Inventory capacity must be positive (`>= 1`).
@@ -54,6 +58,8 @@ impl fmt::Display for InventoryError {
             Self::DuplicateInstanceId(id) => {
                 write!(f, "duplicate item instance ID {id} in inventory")
             }
+            Self::InsufficientQuantity { requested, available } => write!(f, "insufficient item quantity (requested {requested}, available {available})"),
+            Self::InstanceNotFound(id) => write!(f, "item instance {id} was not found in inventory"),
             Self::InvalidSplitCount => write!(f, "invalid stack split quantity"),
             Self::InvalidCapacity => write!(f, "inventory capacity must be >= 1"),
         }
@@ -126,8 +132,9 @@ impl Inventory {
         definition_id: &crate::ids::ItemDefinitionId,
         quantity: u32,
     ) -> Result<(), InventoryError> {
-        if quantity == 0 || self.quantity_of(definition_id) < u64::from(quantity) {
-            return Err(InventoryError::Full);
+        let available = self.quantity_of(definition_id);
+        if quantity == 0 || available < u64::from(quantity) {
+            return Err(InventoryError::InsufficientQuantity { requested: quantity, available });
         }
         let mut remaining = quantity;
         for slot in &mut self.slots {
@@ -145,7 +152,7 @@ impl Inventory {
                 }
             }
         }
-        Err(InventoryError::Full)
+        Err(InventoryError::InsufficientQuantity { requested: quantity, available })
     }
 
     /// Replaces an owned item while preserving its stable instance identity.
@@ -158,7 +165,7 @@ impl Inventory {
         let Some(slot) = self.slots.iter_mut().find(|entry| {
             entry.as_ref().is_some_and(|item| item.instance_id == replacement.instance_id)
         }) else {
-            return Err(InventoryError::SlotEmpty(usize::MAX));
+            return Err(InventoryError::InstanceNotFound(replacement.instance_id));
         };
         *slot = Some(replacement);
         Ok(())
