@@ -1,0 +1,40 @@
+(
+    content_version: 1,
+    id: "zone.obsidian_sanctum",
+    display_name: "Obsidian Sanctum",
+    layout: Some((
+        half_extent: 28.0,
+        cell_size: 0.50,
+        agent_radius: 0.45,
+        max_click_clamp_radius: 4.0,
+        default_entry: (x: 0.0, z: 13.5),
+        obstacles: [
+            Aabb(center: (x: -4.5, z: 2.0), half_extents: (x: 0.75, z: 0.75)),
+            Aabb(center: (x: 4.5, z: 2.0), half_extents: (x: 0.75, z: 0.75)),
+            Aabb(center: (x: -4.5, z: -5.0), half_extents: (x: 0.75, z: 0.75)),
+            Aabb(center: (x: 4.5, z: -5.0), half_extents: (x: 0.75, z: 0.75)),
+        ],
+        transitions: [
+            (id: "tr.sanctum_to_ruins", display_name: "Return to Forgotten Ruins", position: (x: 0.0, z: 16.5), interact_radius: 2.6, destination_zone: "zone.forgotten_ruins", arrival_point: (x: 0.0, z: -14.0), required_objective: None),
+            (id: "tr.sanctum_to_courtyard", display_name: "Sanctum Waystone (Ashen Courtyard)", position: (x: 9.5, z: 11.5), interact_radius: 2.6, destination_zone: "zone.phase0_test_ground", arrival_point: (x: 6.0, z: 4.5), required_objective: Some("obj.reclaim_sanctum")),
+        ],
+        checkpoints: [
+            (id: "chk.sanctum_altar", display_name: "Sanctum Altar", position: (x: -5.5, z: 10.5), interact_radius: 2.6),
+        ],
+        location_triggers: [
+            (id: "loc.sanctum_reliquary", display_name: "Obsidian Reliquary", position: (x: 0.0, z: -9.5), trigger_radius: 2.8),
+        ],
+        encounters: [
+            (
+                id: "enc.sanctum_guardians",
+                display_name: "Sanctum Keepers",
+                spawns: [
+                    (spawn_id: "spawn.sanctum_mauler_keeper", archetype_id: "enemy.ashen_mauler", position: (x: 1.5, z: -3.5)),
+                    (spawn_id: "spawn.sanctum_stalker_acolyte", archetype_id: "enemy.ashen_stalker", position: (x: -2.0, z: -3.5)),
+                ],
+                reward_id: Some("rew.sanctum_guardians"),
+                reward_xp: 60,
+            ),
+        ],
+    )),
+)
