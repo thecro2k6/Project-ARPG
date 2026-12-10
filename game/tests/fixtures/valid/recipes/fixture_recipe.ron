@@ -2,7 +2,7 @@
  content_version: 1,
  id: "recipe.fixture_temper",
  display_name: "Fixture Temper",
- material_id: "item.fixture_blade",
+ material_id: "item.fixture_shard",
  normal_to_magic_cost: 1,
  magic_to_rare_cost: 2,
  allowed_categories: [Weapon],
