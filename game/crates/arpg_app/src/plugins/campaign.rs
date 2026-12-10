@@ -263,8 +263,8 @@ struct CampaignTrackerParams<'w> {
     commands: Commands<'w, 'static>,
     campaign_catalog: Res<'w, GameCampaignCatalog>,
     campaign: ResMut<'w, CampaignRuntime>,
+    paid_xp: Res<'w, PaidEnemyXpLedger>,
     level_ups: MessageWriter<'w, PlayerLevelUpMessage>,
-}
 
 fn award_campaign_xp_and_notify(
     granted_xp: u64,
@@ -359,6 +359,42 @@ fn track_campaign_encounters_and_locations(
             } else if let Some((_, enc_def)) = params.campaign_catalog.catalog.encounter(&enc_id) {
                 params.campaign.status_message =
                     format!("Cleared encounter: {}.", enc_def.display_name);
+            }
+        }
+    }
+
+    // Reconcile durable per-spawn XP history with encounter completion. This covers a save/load
+    // boundary between the final spawn's XP award and the campaign encounter-clear event.
+    for zone in params.campaign_catalog.catalog.zones() {
+        for encounter in &zone.encounters {
+            if params.campaign.state.cleared_encounters.contains(&encounter.id) {
+                continue;
+            }
+            let all_spawns_paid = encounter
+                .spawns
+                .iter()
+                .all(|spawn| params.paid_xp.paid_spawn_ids.contains(&spawn.spawn_id));
+            if all_spawns_paid {
+                let outcome = params.campaign.state.apply_event(
+                    &CampaignEvent::EncounterCleared(encounter.id.clone()),
+                    &params.campaign_catalog.catalog,
+                );
+                award_campaign_xp_and_notify(
+                    outcome.granted_xp,
+                    &mut player_prog,
+                    &mut params.level_ups,
+                );
+                if !outcome.completed_objectives.is_empty() {
+                    if let Some(done_id) = outcome.completed_objectives.last()
+                        && let Some(obj_def) = params.campaign_catalog.catalog.objective(done_id)
+                    {
+                        params.campaign.status_message =
+                            format!("Objective complete: {}.", obj_def.display_name);
+                    }
+                } else if outcome.granted_xp > 0 {
+                    params.campaign.status_message =
+                        format!("Encounter cleared: {}.", encounter.display_name);
+                }
             }
         }
     }
@@ -545,6 +581,7 @@ fn process_campaign_interactions(
             *hit_flash = HitFlashState::default();
             *attack_cue = AttackCueState::default();
 
+            let drop_notice = if world_pickups.is_empty() { String::new() } else { " Unclaimed ground drops were forfeited during recovery.".to_owned() };
             let label = recovery
                 .checkpoint_id
                 .as_ref()
@@ -556,7 +593,7 @@ fn process_campaign_interactions(
             params.pending_reload.request = Some(ZoneReloadPlan {
                 zone_id: recovery.zone_id,
                 position: recovery.position,
-                status_message: format!("Recovered at {label}."),
+                status_message: format!("Recovered at {label}.{drop_notice}"),
             });
             params.interact_requests.clear();
             return;
