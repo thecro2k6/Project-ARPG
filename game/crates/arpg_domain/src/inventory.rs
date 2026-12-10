@@ -139,7 +139,7 @@ impl Inventory {
         let Some(def) = catalog.item(&item.definition_id) else {
             return Err(InventoryError::MissingDefinition);
         };
-        item.validate_against_definition(def)
+        catalog.validate_instance(item)
             .map_err(InventoryError::InvalidItem)?;
         if self.contains_instance_id(item.instance_id) {
             return Err(InventoryError::DuplicateInstanceId(item.instance_id));
@@ -220,7 +220,7 @@ impl Inventory {
         let Some(def) = catalog.item(&item.definition_id) else {
             return Err(InventoryError::MissingDefinition);
         };
-        item.validate_against_definition(def)
+        catalog.validate_instance(item)
             .map_err(InventoryError::InvalidItem)?;
         if self.contains_instance_id(item.instance_id) {
             return Err(InventoryError::DuplicateInstanceId(item.instance_id));
