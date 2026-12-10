@@ -1,7 +1,7 @@
 # Development Roadmap
 
 **Status:** Directional roadmap; phase details are refined before implementation  
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 **Current execution state:** Phase 7 is In Progress. Phase 6 has an open fail-closed startup defect (R-038: player creation is not gated by campaign catalog validity). The Phase 7 Wayfarer's Anvil crafting interaction is implemented in source; Obsidian Warden and Echo replay runtime integration remain incomplete. Phases 0–7 are not accepted pending their required executed validation evidence. See [Project Status](PROJECT_STATUS.md) and [Audit Findings](AUDIT_FINDINGS.md).
 
