@@ -263,3 +263,15 @@ This ledger supplements those documents; it does not replace phase specification
 - Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (88 total source-level tests across `/game`: 43 domain, 7 content, 2 CLI, 36 app).
 - Container validation performed: static grep/layout hygiene checks only (no `unsafe`, no `unwrap(`/`expect(`, zero Bevy imports in `arpg_domain`, root workbench preserved, no `.github` workflows, no hand-authored `Cargo.lock`).
 - **Validation remains NOT RUN / NOT VERIFIED:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual smoke tests.
+
+## 13. Phase 3 post-implementation static review — 2026-12-10
+
+**Reviewed source:** Phase 3 action-combat implementation on `main`; review corrections are recorded in commits `9c60879`, `c4b0cca`, and `169f8a7`.  
+**Review type:** GitHub source inspection and targeted source correction only; no Rust compiler or native runtime was available.
+
+- **Compile defect corrected:** `ActionRuntime::try_interrupt` returns `bool`, but enemy incoming-damage handling called `.is_ok()` as if it returned `Result`. Removed the invalid method call and use the boolean result directly.
+- **Evade/telegraph ordering corrected:** Previously, Evade displacement ran in `GameplaySet::Movement`, before the action lifecycle could transition from `Windup` to `Active` in `GameplaySet::Combat`. An enemy telegraph resolving later in that same Combat set could therefore test the player's pre-Evade position on the exact frame Evade became active. Evade displacement now runs after `resolve_player_combat` and before `resolve_enemy_combat`, so a newly activated Evade updates the authoritative player position before enemy strike geometry is evaluated.
+- **Schedule intent:** `Input -> Navigation -> Movement -> Combat`; within Combat, player action lifecycle/resolution -> active Evade displacement -> enemy strike resolution. Camera and visual synchronization remain later in the existing ordered schedule.
+- The Phase 3 implementation has meaningful pure-domain and headless integration test source, including action lifecycle, geometry, evade grid traversal, enemy telegraphs, explicit skill requests, and damage/death behavior. Test source is not evidence of passing execution.
+- **Validation remains NOT RUN / NOT VERIFIED:** `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, content validation, native launch, and manual gameplay smoke tests. The source corrections above must be compiled and exercised on the Rust-enabled PC.
+- **Phase 3 remains In progress / unaccepted.** No claim is made that the new schedule or the full workspace compiles until the required commands are run.
