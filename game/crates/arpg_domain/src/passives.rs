@@ -71,7 +71,7 @@ pub enum PassiveGraphError {
     },
     /// Prerequisite dependencies contain a directed cycle.
     CycleDetected(PassiveNodeId),
-    /// Node is not reachable from any root (`prerequisites.is_empty()`) node.
+    /// Node is outside the single connected component containing the passive graph's first root.
     UnreachableNode(PassiveNodeId),
 }
 
@@ -101,7 +101,7 @@ impl fmt::Display for PassiveGraphError {
                 write!(f, "passive graph contains a dependency cycle involving '{id}'")
             }
             Self::UnreachableNode(id) => {
-                write!(f, "passive node '{id}' is unreachable from any root node")
+                write!(f, "passive node '{id}' is disconnected from the main passive graph")
             }
         }
     }
@@ -253,8 +253,35 @@ impl PassiveCatalog {
             }
         }
 
+        // Require one connected graph, not several individually valid root components.
+        // Traverse prerequisite and dependent edges as an undirected graph from the first root.
+        let Some(first_root) = nodes
+            .iter()
+            .find_map(|(id, def)| def.prerequisites.is_empty().then_some(id.clone()))
+        else {
+            // A finite acyclic graph with all references resolved must have a root.
+            return Err(PassiveGraphError::UnreachableNode(nodes.keys().next().cloned().unwrap_or_else(|| {
+                // The empty case was rejected above; this branch is defensive only.
+                unreachable!("non-empty passive catalog has at least one node")
+            })));
+        };
+        let mut connected = BTreeSet::new();
+        let mut component_queue = VecDeque::from([first_root]);
+        while let Some(current) = component_queue.pop_front() {
+            if !connected.insert(current.clone()) {
+                continue;
+            }
+            if let Some(def) = nodes.get(&current) {
+                for prerequisite in &def.prerequisites {
+                    component_queue.push_back(prerequisite.clone());
+                }
+            }
+            if let Some(children) = dependents.get(&current) {
+                component_queue.extend(children.iter().cloned());
+            }
+        }
         for node_id in nodes.keys() {
-            if !reachable.contains(node_id) {
+            if !connected.contains(node_id) {
                 return Err(PassiveGraphError::UnreachableNode(node_id.clone()));
             }
         }
@@ -494,6 +521,17 @@ mod tests {
             PassiveCatalog::new(vec![root.clone(), root.clone()]),
             Err(PassiveGraphError::DuplicateNode(root.id.clone()))
         );
+
+        let disconnected = node(
+            "passive.second_root",
+            &[],
+            StatId::FlatStrikeDamage,
+            1.0,
+        )?;
+        assert!(matches!(
+            PassiveCatalog::new(vec![root.clone(), disconnected]),
+            Err(PassiveGraphError::UnreachableNode(_))
+        ));
 
         let missing = node(
             "passive.branch",
