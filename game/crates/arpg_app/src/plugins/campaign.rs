@@ -28,7 +28,7 @@ use crate::plugins::enemy::{EnemyDropMeta, EnemyEncounterMember, spawn_enemies_f
 use crate::plugins::input::{GroundSelection, handle_ground_click};
 use crate::plugins::inventory_ui::UiBlockerNode;
 use crate::plugins::items::{
-    PlayerEffectiveStats, PlayerPickupApproach, process_save_load_requests,
+    PlayerEffectiveStats, PlayerPickupApproach, WorldPickup, process_save_load_requests,
 };
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
@@ -50,7 +50,7 @@ use crate::states::AppState;
 pub struct GameCampaignCatalog {
     /// Validated campaign topology, zones, encounters, checkpoints, and objective DAG.
     pub catalog: CampaignCatalog,
-    /// Non-`None` when loading or validating on-disk campaign/zone/objective RON failed.
+    /// Non-`None` when required authored campaign/zone/objective content is missing or invalid.
     pub load_error: Option<String>,
 }
 
@@ -61,6 +61,12 @@ impl Default for GameCampaignCatalog {
 }
 
 impl GameCampaignCatalog {
+    /// Returns true only when all required authored campaign content loaded and validated.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.load_error.is_none()
+    }
+
     /// Loads and validates campaign, zone, and objective definitions from `data_root`.
     pub fn load_from_directory(data_root: &Path) -> Result<CampaignCatalog, String> {
         let bundle = load_content_directory(data_root).map_err(|err| err.to_string())?;
@@ -129,9 +135,13 @@ impl GameCampaignCatalog {
             }
         }
 
+        let err = "required assets/data campaign content directory was not found".to_owned();
+        error!("{err}");
         Self {
+            // Retained only as a structurally valid inert placeholder for resource construction.
+            // All gameplay entry points must check is_valid() before consulting this catalog.
             catalog: CampaignCatalog::baseline_phase6(),
-            load_error: None,
+            load_error: Some(err),
         }
     }
 }
@@ -295,6 +305,9 @@ fn track_campaign_encounters_and_locations(
     >,
     all_enemies: Query<(&CombatantHealth, &EnemyEncounterMember), (With<Enemy>, Without<Player>)>,
 ) {
+    if !params.campaign_catalog.is_valid() {
+        return;
+    }
     let Ok((player_tf, player_health, mut player_prog)) = player_query.single_mut() else {
         return;
     };
@@ -459,6 +472,7 @@ struct InteractionParams<'w, 's> {
 
 fn process_campaign_interactions(
     mut params: InteractionParams,
+    world_pickups: Query<(), With<WorldPickup>>,
     mut player_query: Query<
         (
             Entity,
@@ -473,6 +487,12 @@ fn process_campaign_interactions(
         With<Player>,
     >,
 ) {
+    if !params.campaign_catalog.is_valid() {
+        params.interact_requests.clear();
+        params.respawn_requests.clear();
+        params.campaign.status_message = "Campaign unavailable: authored content failed validation.".to_owned();
+        return;
+    }
     let Ok((
         player_entity,
         player_tf,
@@ -617,10 +637,15 @@ fn process_campaign_interactions(
                             || tr_def.destination_zone.as_str().to_owned(),
                             |z| z.display_name.clone(),
                         );
+                    let drop_notice = if world_pickups.is_empty() {
+                        String::new()
+                    } else {
+                        " Unclaimed ground drops in the departing zone are forfeited.".to_owned()
+                    };
                     params.pending_reload.request = Some(ZoneReloadPlan {
                         zone_id: tr_def.destination_zone,
                         position: tr_def.arrival_point,
-                        status_message: format!("Travelled to {dest_name}."),
+                        status_message: format!("Travelled to {dest_name}.{drop_notice}"),
                     });
                 }
                 Err(CampaignError::TransitionLocked {
@@ -689,6 +714,10 @@ fn execute_pending_zone_reload(
     let Some(plan) = cat.pending_reload.request.take() else {
         return;
     };
+    if !cat.campaign_catalog.is_valid() {
+        cat.campaign.status_message = "Zone change rejected: authored campaign content is unavailable.".to_owned();
+        return;
+    }
 
     let Some(zone_def) = cat.campaign_catalog.catalog.zone(&plan.zone_id).cloned() else {
         cat.campaign.status_message =
