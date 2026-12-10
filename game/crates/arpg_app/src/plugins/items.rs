@@ -824,6 +824,7 @@ pub(crate) fn process_save_load_requests(
         With<Player>,
     >,
     world_pickups: Query<Entity, With<WorldPickup>>,
+    paid_enemy_query: Query<(Entity, &EnemyDropMeta), With<Enemy>>,
 ) {
     let Ok((
         player_entity,
@@ -959,6 +960,11 @@ pub(crate) fn process_save_load_requests(
                 // Apply restored state atomically once full validation passes.
                 params.id_counter.generator = restored.id_generator;
                 params.paid_enemy_xp.paid_spawn_ids = restored.paid_enemy_xp;
+                for (enemy_entity, drop_meta) in &paid_enemy_query {
+                    if params.paid_enemy_xp.paid_spawn_ids.contains(&drop_meta.spawn_id) {
+                        params.commands.entity(enemy_entity).despawn();
+                    }
+                }
                 player_inv.inventory = restored.inventory;
                 player_eq.equipment = restored.equipment;
                 player_prog.progression = restored.progression;
