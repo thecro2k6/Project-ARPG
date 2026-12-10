@@ -1,18 +1,19 @@
 # Engineering Audit Findings — Phase 0 through Phase 7
 
-**Audit date:** 2026-12-10  
+**Audit date:** 2026-12-11  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 1–7 cross-phase static review updated 2026-12-10. R-038 identifies a remaining Phase 6 fail-closed startup gap in player spawning. Phase 7 crafting station integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
+**Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
+**Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-041 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
 **Phase state:** Phase 0 through Phase 7 remain unaccepted (**In progress** / awaiting source corrections where identified, Cargo/content validation, and native verification).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
 ## 1. Executive outcome
 
-The Rust workspace under `/game` contains a substantial Phase 1 implementation: pure-domain navigation and movement, Bevy player integration, held-cursor input, camera follow, ordered gameplay systems, and headless integration-test source. Several correctness and robustness issues identified during review were corrected directly in the authoritative Rust implementation and regression coverage was added.
+The Rust workspace under /game contains implementations and source-level tests across Phases 1–7: navigation/movement, explicit action combat, item/inventory/equipment, progression, multi-zone campaign, and Phase 7 boss/crafting/replay domain foundations. This audit is static source inspection only. It found R-038 and three additional defects or test-contract inconsistencies (R-039–R-041); none of the new findings has been patched without the required test-first execution environment.
 
 The root React 19 / TypeScript / Vite / Three.js application remains a prototype/workbench. The Bevy runtime under `/game` is authoritative. The two scenes are not geometrically or behaviorally equivalent; that is intentional and must not be mistaken for a defect or parity claim.
 
@@ -667,3 +668,55 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Phase 6:** Reviewed catalog loading, zone lifecycle, encounter/reward reconciliation, checkpoints, save migration, and transient ground-drop behavior. R-038 is newly confirmed; R-033's transient-drop loss policy is explicit and documented rather than an unresolved persistence feature.
 - **Phase 7:** Reviewed boss/crafting/replay domain models, RON validation, SaveFileV5 migrations, transactional reward completion, replay history validation, and crafting station request authorization. The crafting station is implemented in source; boss runtime/first-clear integration and Echo replay runtime/reconstruction are still absent.
 - **Scope/verification limitation:** This was a static GitHub source/documentation audit. No source correction was applied where the plan required a failing test first. All Rust formatting, compilation, tests, Clippy, content-checker, and native checks remain NOT RUN / NOT VERIFIED.
+
+
+## 12. Extended static source audit — 2026-12-11
+
+**Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
+**Scope:** 44 Rust source files, 37 production RON files, 39 RON fixtures, Phase 1–7 specifications, and current project status/roadmap.  
+**Method:** GitHub source/content inspection only. No Rust compiler, Cargo, test runner, content checker, or native runtime was available. Findings below are static conclusions; no test failure or runtime behavior is claimed as observed.
+
+### R-039 — Weighted loot and affix sampling truncates valid u64 weight totals
+
+- **Severity:** Medium — deterministic loot correctness / content validation.
+- **Affected files:** game/crates/arpg_domain/src/loot.rs (RarityWeights::pick, LootTable::validate, roll_loot_table, roll_distinct_affixes).
+- **Evidence:** RarityWeights::total returns u64, and loot-table validation accumulates weights as u64, but the three selection paths pass total.min(u32::MAX as u64) as u32 to next_u32_bounded. Validation does not reject totals above u32::MAX.
+- **Impact:** Valid authored weights whose combined total exceeds u32::MAX are sampled only over the truncated lower range. Later entries/rarities/affixes can become unreachable and authored relative probabilities are not respected. Example: two entries each weighted u32::MAX cause the second entry's interval to be unreachable under the capped cursor.
+- **Required correction:** Prefer a deterministic, rejection-sampled u64 bounded draw using the existing next_u64 PRNG, with checked accumulation and explicit rejection if the total overflows u64. Apply consistently to loot entries, rarity weights, and affix pools. Alternatively, consistently reject totals above u32::MAX at every validation boundary; do not validate a larger domain than the sampler can represent.
+- **Required tests:** A loot table with combined weight above u32::MAX must be sampled across the full interval; rarity weights above the limit must not collapse to Normal; affix pools above the limit must retain reachability; deterministic output for identical seed/input must remain stable.
+- **Status:** Open — source correction deferred pending TDD and Rust execution.
+- **Validation:** Static inspection only; tests NOT RUN.
+
+### R-040 — Save V4-to-V5 migration test expects the obsolete supported schema number
+
+- **Severity:** Medium — automated test contract inconsistency; likely workspace test failure.
+- **Affected file:** game/crates/arpg_domain/src/save.rs:1168–1184.
+- **Evidence:** SAVE_SCHEMA_VERSION is 5. migrate_v4_to_v5 reports supported: SAVE_SCHEMA_VERSION for an unsupported input version, but rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position expects supported: 4 for the same V4 input path.
+- **Impact:** When this test executes, the returned error is expected to report supported version 5 while the assertion expects 4. The assertion is stale after the V5 schema bump.
+- **Required correction:** Update the assertion to expect 5 and retain coverage that V4 input is migrated to V5 while unsupported schema numbers are rejected. Run the focused test and full workspace suite.
+- **Status:** Open — assertion not changed because the Rust test could not be executed here.
+- **Validation:** Static call-path comparison only; failure NOT observed because tests NOT RUN.
+
+### R-041 — Crafting recipe validation permits categories that cannot complete both rarity upgrades
+
+- **Severity:** Medium — authored-content validation / crafting availability.
+- **Affected file:** game/crates/arpg_domain/src/crafting.rs:25–47.
+- **Evidence:** CraftingRecipe::validate currently requires only a non-empty affix pool for each allowed category. The same recipe supports Normal-to-Magic and Magic-to-Rare, and temper_equipment excludes already rolled affixes before selecting the next one. A category with exactly one eligible affix therefore passes recipe validation and can temper Normal-to-Magic, but cannot temper Magic-to-Rare.
+- **Impact:** A recipe can be accepted by the content validator while advertising a progression path that is impossible for an allowed item category.
+- **Required correction:** Require at least two distinct eligible affixes per allowed category for this two-step recipe, or make the recipe's supported rarity transitions explicit and validate the required pool size per transition. Keep duplicate ModId rejection and category eligibility checks.
+- **Required tests:** A recipe with a category containing one eligible affix must fail validation; a category with two distinct eligible affixes must pass; runtime tempering must still exclude the first affix and add a different second affix.
+- **Status:** Open — source correction deferred pending TDD and Rust execution.
+- **Validation:** Static inspection only; tests NOT RUN.
+
+### Current source inventory
+
+- 44 Rust source files across the four workspace crates.
+- 166 source-level test definitions: arpg_domain 96, arpg_app 58, arpg_content 10, arpg_content_check 2. These are source counts, not executed results.
+- 37 production RON files under game/assets/data; 39 RON fixture files under game/tests/fixtures.
+- R-038 remains High and open. R-039–R-041 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
+
+### Phase 7 implementation preparation
+
+The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-041 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
+
+**Review limitation:** No independent reviewer/subagent tool was available. This was an author self-review of repository contents, not independent approval.
