@@ -395,8 +395,6 @@ mod tests {
         assert_eq!(bundle.campaigns.len(), 1);
         assert_eq!(bundle.bosses.len(), 1);
         assert_eq!(bundle.recipes.len(), 1);
-        assert_eq!(bundle.bosses.len(), 1);
-        assert_eq!(bundle.recipes.len(), 1);
         Ok(())
     }
 }
