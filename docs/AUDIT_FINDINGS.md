@@ -260,8 +260,8 @@ This ledger supplements those documents; it does not replace phase specification
 
 ## 12. Phase 3 action-combat source implementation — 2026-12-09
 
-- Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (88 total source-level tests across `/game`: 43 domain, 7 content, 2 CLI, 36 app).
-- Container validation performed: static grep/layout hygiene checks only (no `unsafe`, no `unwrap(`/`expect(`, zero Bevy imports in `arpg_domain`, root workbench preserved, no `.github` workflows, no hand-authored `Cargo.lock`).
+- Implemented Phase 3 across `arpg_domain`, `arpg_content`, `arpg_content_check`, `arpg_app`, `game/assets/data/{skills,enemies}`, and `game/tests/fixtures/{valid,invalid_skill,invalid_enemy}` (91 total source-level tests across `/game`: 46 domain, 7 content, 2 CLI, 36 app).
+- Container/source hygiene review only: no `unsafe` blocks, zero Bevy imports in `arpg_domain`, root workbench kept separate, no `.github` workflows, and no hand-authored `Cargo.lock`. These are static observations, not executed Rust validation.
 - **Validation remains NOT RUN / NOT VERIFIED:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual smoke tests.
 
 ## 13. Phase 3 post-implementation static review — 2026-12-10
@@ -275,3 +275,77 @@ This ledger supplements those documents; it does not replace phase specification
 - The Phase 3 implementation has meaningful pure-domain and headless integration test source, including action lifecycle, geometry, evade grid traversal, enemy telegraphs, explicit skill requests, and damage/death behavior. Test source is not evidence of passing execution.
 - **Validation remains NOT RUN / NOT VERIFIED:** `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, content validation, native launch, and manual gameplay smoke tests. The source corrections above must be compiled and exercised on the Rust-enabled PC.
 - **Phase 3 remains In progress / unaccepted.** No claim is made that the new schedule or the full workspace compiles until the required commands are run.
+
+ 
+## 14. Full repository static audit and corrective changes — 2026-12-10
+
+**Audit base:** latest `main` at start of audit was `5932334dad39a0983ae48812542b5736f280ffb3`.  
+**Audit scope:** repository tree, all 54 tracked files under `/game`, Rust manifests/domain/content/runtime systems, RON assets and fixtures, current project specifications/status/decision records, and the root workbench's export, embedded templates, and RON validator.  
+**Review type:** source and documentation inspection through GitHub. No Rust toolchain or local workbench dependency installation was available in the audit container.
+
+### R-011 — Movement-producing action policy was accepted in unsupported lifecycle phases
+
+- **Severity:** Medium — content/runtime contract defect.
+- **Finding:** `ActionSpec::validate` validated each movement policy independently but allowed `MovementProducing` during `Windup` or `Recovery`. The Bevy runtime only creates and advances an Evade displacement plan when the action enters `Active`; those unsupported values would stop ordinary movement without producing displacement.
+- **Correction:** `ActionSpec::validate` now rejects `MovementProducing` outside `Active`. Added domain regression coverage for both invalid phases.
+- **Status:** Corrected in source; Cargo test NOT RUN.
+
+### R-012 — Missing active skill definition left stale action snapshot data
+
+- **Severity:** Low/Medium — defensive lifecycle correctness.
+- **Finding:** If an active skill definition became unavailable (for example during a future content hot-reload), `ActionRuntime::tick` returned to `Idle` but did not clear phase timers, the one-shot resolution guard, or the committed target.
+- **Correction:** The missing-definition path now clears the complete active-action snapshot while preserving independent cooldown state. Added regression coverage.
+- **Status:** Corrected in source; Cargo test NOT RUN.
+
+### R-013 — Zero-windup offensive actions could enter Active without resolving in the ECS runtime
+
+- **Severity:** Medium — skill execution defect for valid content.
+- **Finding:** `ActionRuntime::try_begin_action` correctly returns `resolve_strike_window = true` when `windup_seconds == 0`. However, player Navigation ignored that outcome for offensive skills, and the subsequent Combat tick saw an already-active action and did not emit the Active-entry event again. A valid zero-windup offensive skill could therefore fail to apply its effect.
+- **Correction:** `PlayerActionState` now carries a one-shot `pending_active_resolution` from Navigation into Combat. Combat consumes it exactly once alongside normal Active-entry resolution. Added a domain regression test for the immediate Active-entry contract.
+- **Status:** Corrected in source; ECS and domain tests NOT RUN.
+
+### R-014 — Legacy workbench ZIP export could distribute an incomplete workspace with obsolete licence metadata
+
+- **Severity:** High — provenance/licensing and developer workflow risk.
+- **Finding:** The root workbench exported an embedded Phase 0-only Rust scaffold rather than the current `/game` tree. Its embedded Cargo manifest and `LICENSE` template still declared MIT/Apache-2.0 terms, while the live repository now uses the custom non-commercial licence. The archive also omitted Phase 3 source and the root licence referenced by `game/LICENSE`.
+- **Correction:** Removed the ZIP export action from the workbench. The repository explorer now identifies its embedded files as a legacy Phase 0 snapshot and links to canonical `/game`. Corrected the stale embedded Cargo licence identifier and removed the embedded permissive dual-licence text. Updated the AI workflow and architecture documentation to prohibit use of the snapshot as current implementation source.
+- **Status:** Corrected at source level. Root workbench lint/build NOT RUN after the UI changes. The snapshot itself remains historical and intentionally incomplete; export must remain disabled unless a complete canonical sync and validation are implemented.
+
+### R-015 — Workbench RON validator accepted duplicate struct fields
+
+- **Severity:** Low/Medium — validator parity defect.
+- **Finding:** The prototype zone-metadata parser used `Map.set` without checking whether a field key had already been encountered. Duplicate RON fields could be silently overwritten by the last occurrence instead of reported.
+- **Correction:** The parser now reports a syntax error and stops parsing when a duplicate field is encountered, for both string and scalar fields.
+- **Status:** Corrected in source; workbench lint/build NOT RUN.
+
+### R-016 — Workbench RON validator overstated its parity with the Rust content checker
+
+- **Severity:** Medium — misleading tooling label.
+- **Finding:** The workbench validator only understands the prototype zone-metadata schema, while the authoritative Rust checker validates zones, skills, and enemy archetypes. Its UI claimed to mirror the full CLI.
+- **Correction:** Renamed and relabelled it as a zone-metadata prototype validator and explicitly directed users to `arpg_content_check` for authoritative zone/skill/enemy validation.
+- **Status:** Corrected in source; workbench lint/build NOT RUN.
+
+### R-017 — Phase 3 schedule documentation did not reflect the corrected Evade execution order
+
+- **Severity:** Medium — specification/source mismatch.
+- **Finding:** The Phase 3 specification described Evade displacement as part of the general Movement stage, but the corrected implementation advances player action transitions first, then Evade displacement, then enemy strike resolution inside Combat.
+- **Correction:** Updated the Phase 3 specification to document the actual ordered sequence and the zero-windup and MovementProducing phase contracts.
+- **Status:** Corrected in documentation.
+
+### Current verification state after audit
+
+- Source-level tests present: **91 total** (46 domain, 7 content, 2 CLI, 36 app). These are test definitions, not passing test results.
+- `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native Bevy launch/manual testing: **NOT RUN / NOT VERIFIED**.
+- Root `npm run lint` and `npm run build`: passed before this audit, but **NOT RUN after** the 2026-12-10 workbench changes.
+- Phase 0 through Phase 3 remain **In progress / unaccepted** until their own acceptance evidence is recorded.
+
+### Residual engineering risks
+
+- Navigation and Evade collision still use grid occupancy plus sampled world-segment checks, not continuous capsule collision.
+- Player/enemy dynamic body separation and push-out are not implemented.
+- Enemy click selection still uses spherical proxies; visual alignment and usability require native testing.
+- Combat timings, ranges, damage, and encounter pacing remain provisional.
+- Determinism, performance, frame-time behavior, and gameplay feel have not been profiled or validated in the native runtime.
+- Runtime content loading has a documented built-in-default fallback path; production policy for missing/invalid required content should be revisited before content scale grows.
+- The root workbench's historical embedded file snapshot is not synchronized with the canonical game. Export remains disabled.
+
