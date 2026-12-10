@@ -2499,14 +2499,10 @@ mod tests {
                 .contains(&paid_spawn_id)
         );
 
-        // A respawned copy of an already-paid authored spawn cannot grant XP again.
+        // F9 load also removes already-paid copies that had spawned earlier in this session.
         let xp_before_repeat = player_progression_snapshot(&mut app).xp();
-        app.world_mut()
-            .entity_mut(stalker)
-            .insert(CombatantDead);
-        app.update();
+        assert!(app.world().get::<EnemyDropMeta>(stalker).is_none());
         assert_eq!(player_progression_snapshot(&mut app).xp(), xp_before_repeat);
-        assert!(app.world().get::<EnemyXpAwarded>(stalker).is_some());
 
         // Corrupt progression save must reject cleanly without mutating live player state.
         let bad_prog_save = saved_text.replace("available_attribute_points: 1", "available_attribute_points: 99");
