@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "recipe.temper_equipment",
+    display_name: "Temper Equipment",
+    material_id: "item.ashen_shard",
+    normal_to_magic_cost: 2,
+    magic_to_rare_cost: 3,
+    allowed_categories: [Weapon, Armor, Trinket],
+)
