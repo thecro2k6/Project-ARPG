@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "obj.reclaim_sanctum",
+    display_name: "Reclaim the Obsidian Reliquary",
+    description: "Enter the Obsidian Sanctum and reach the Obsidian Reliquary altar.",
+    prerequisites: ["obj.break_ruins_blockade"],
+    requirement: ReachLocation("loc.sanctum_reliquary"),
+    reward: Some((reward_id: "rew.sanctum_reclaimed", xp: 150)),
+)
