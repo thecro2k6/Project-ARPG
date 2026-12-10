@@ -4,7 +4,7 @@
 
 **Goal:** Close the confirmed Phase 6/7 correctness gaps, then deliver the Obsidian Warden campaign encounter and deterministic Echo replay runtime using the approved Phase 7 design.
 
-**Architecture:** First correct the campaign fail-closed gap and three domain/content integrity findings. Then add a campaign-owned boss encounter definition that reuses existing encounter/reward persistence, integrate a dedicated boss runtime with the existing player action/evade schedule, and finally add an Echo Altar whose entry and reward transactions persist stable run identity and deterministic state. Keep all combat rules in pure Rust domain modules and all Bevy orchestration in app plugins.
+**Architecture:** First correct the campaign fail-closed gap and four additional source/content integrity findings. Then add a campaign-owned boss encounter definition that reuses existing encounter/reward persistence, integrate a dedicated boss runtime with the existing player action/evade schedule, and finally add an Echo Altar whose entry and reward transactions persist stable run identity and deterministic state. Keep all combat rules in pure Rust domain modules and all Bevy orchestration in app plugins.
 
 **Tech Stack:** Rust 2024, Bevy =0.20.1, RON 0.12, serde 1.0, existing arpg_domain / arpg_content / arpg_app crates.
 
@@ -195,7 +195,7 @@
 - [ ] Persist resolved Completed/Failed/Abandoned status and reward ledger atomically so a restart cannot refund a failed entry or pay twice.
 - [ ] Keep the DTO free of ECS entity/render state.
 
-### Task 10: Final audit, docs, and acceptance evidence
+### Task 10: Close R-042 fixture coverage, final audit, docs, and acceptance evidence
 
 **Files:**
 - Modify: docs/PROJECT_STATUS.md
@@ -204,8 +204,9 @@
 - Modify: docs/ROADMAP.md
 - Modify: README.md and game/README.md where status or content layout changed
 
+- [ ] Add invalid_version to the invalid fixture directory list in game/crates/arpg_content_check/src/main.rs and retain a CLI assertion that the on-disk fixture is rejected.
 - [ ] Re-audit all phase 7 requirements against implementation and tests.
-- [ ] Close R-038 through R-041 only with observed regression-test evidence.
+- [ ] Close R-038 through R-042 only with observed regression-test evidence (R-042 is a fixture/test-matrix correction).
 - [ ] Run cargo fmt --all --check, cargo check --workspace, cargo test --workspace, cargo clippy --workspace --all-targets, and cargo run -p arpg_content_check -- assets/data.
 - [ ] Launch the native game and verify campaign startup, Warden phases/telegraphs/evade, first-clear reward, crafting, Echo entry/exit, replay loot, save/load, restart reconstruction, and duplicate reward prevention.
 - [ ] Record exact toolchain, command output, test counts, content counts, and native scenarios.
@@ -218,7 +219,7 @@
 - **Ruling:** Keep the Wayfarer's Anvil implementation and extend its tests rather than rebuilding the crafting UI — it is already integrated in source and is not the remaining Phase 7 feature gap. Cost if wrong: an unobserved UI architecture issue may require refactoring after native verification.
 - **Ruling:** Model the Warden as a dedicated BossEncounterDef, not as a normal enemy archetype — the approved spec explicitly requires a mechanically distinct boss and the current EnemyCombatConfig cannot represent boss phase/telegraph lifecycle cleanly. Cost if wrong: campaign integration may require more domain plumbing than a shared enemy spawn wrapper.
 - **Ruling:** Prefer active replay reconstruction with atomic run-start persistence over the temporary save/load block — this follows ADR-P040's preferred path and prevents an application crash from silently rolling back the entry fee/run identity to an older save. Cost if wrong: additional persistence complexity and more crash-boundary cases to verify.
-- **Ruling:** Correct R-038–R-041 before gameplay expansion — these are confirmed startup, weighted-selection, save-test, and recipe-validation defects. Cost if wrong: later boss/replay work could build on known-invalid integrity assumptions.
+- **Ruling:** Correct R-038–R-042 before gameplay expansion — these are confirmed startup, weighted-selection, save-test, and recipe-validation defects. Cost if wrong: later boss/replay work could build on known-invalid integrity assumptions.
 
 ## Execution boundary
 
