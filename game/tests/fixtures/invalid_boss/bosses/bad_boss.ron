@@ -1,0 +1,11 @@
+(
+ content_version: 1,
+ id: "boss.invalid_thresholds",
+ display_name: "Invalid Threshold Boss",
+ max_health: 100.0,
+ phase_two_threshold: 0.3,
+ phase_three_threshold: 0.7,
+ attacks: [
+  (id: "boss_attack.invalid", phases: [PhaseOne, PhaseTwo, PhaseThree], shape: Circle(radius: 2.0), damage: 10.0, windup_seconds: 1.0, active_seconds: 0.2, recovery_seconds: 1.0, cooldown_seconds: 2.0),
+ ],
+)
