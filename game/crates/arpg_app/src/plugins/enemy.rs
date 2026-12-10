@@ -22,7 +22,6 @@ use crate::plugins::combat::{
     CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
     HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
-use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
 };
@@ -148,7 +147,6 @@ pub(super) fn spawn_enemies(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
     encounter: Res<EnemyEncounterConfig>,
-    paid_xp: Res<PaidEnemyXpLedger>,
     combat_catalog: Res<GameCombatCatalog>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
