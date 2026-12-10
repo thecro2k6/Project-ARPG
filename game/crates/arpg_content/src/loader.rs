@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 
 use crate::definitions::{
-    CampaignContentDefinition, EnemyContentDefinition, ItemContentDefinition,
+    BossContentDefinition, CampaignContentDefinition, CraftingRecipeContentDefinition, EnemyContentDefinition, ItemContentDefinition,
     LootTableContentDefinition, ModifierContentDefinition, ObjectiveContentDefinition,
     PassiveNodeContentDefinition, SkillContentDefinition, ZoneMetadata,
 };
@@ -42,6 +42,10 @@ pub struct ContentBundle {
     pub objectives: Vec<LoadedRecord<ObjectiveContentDefinition>>,
     /// Loaded Phase 6 campaign manifests.
     pub campaigns: Vec<LoadedRecord<CampaignContentDefinition>>,
+    /// Loaded Phase 7 boss definitions.
+    pub bosses: Vec<LoadedRecord<BossContentDefinition>>,
+    /// Loaded Phase 7 crafting recipes.
+    pub recipes: Vec<LoadedRecord<CraftingRecipeContentDefinition>>,
 }
 
 /// Errors encountered while reading or deserializing content definitions.
@@ -69,6 +73,10 @@ pub enum ContentError {
     NoObjectiveFiles(PathBuf),
     /// An existing campaigns directory contains no RON files.
     NoCampaignFiles(PathBuf),
+    /// An existing bosses directory contains no RON files.
+    NoBossFiles(PathBuf),
+    /// An existing recipes directory contains no RON files.
+    NoRecipeFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -145,6 +153,8 @@ impl fmt::Display for ContentError {
                 "campaigns directory '{}' contains no RON files",
                 path.display()
             ),
+            Self::NoBossFiles(path) => write!(f, "bosses directory '{}' contains no RON files", path.display()),
+            Self::NoRecipeFiles(path) => write!(f, "recipes directory '{}' contains no RON files", path.display()),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -168,7 +178,9 @@ impl std::error::Error for ContentError {
             | Self::NoLootTableFiles(_)
             | Self::NoPassiveFiles(_)
             | Self::NoObjectiveFiles(_)
-            | Self::NoCampaignFiles(_) => None,
+            | Self::NoCampaignFiles(_)
+            | Self::NoBossFiles(_)
+            | Self::NoRecipeFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -264,6 +276,20 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
             return Err(ContentError::NoCampaignFiles(campaigns_dir));
         }
         bundle.campaigns = parse_ron_records(&campaign_files)?;
+    }
+
+    let bosses_dir = root.join("bosses");
+    if bosses_dir.is_dir() {
+        let files = collect_ron_files(&bosses_dir)?;
+        if files.is_empty() { return Err(ContentError::NoBossFiles(bosses_dir)); }
+        bundle.bosses = parse_ron_records(&files)?;
+    }
+
+    let recipes_dir = root.join("recipes");
+    if recipes_dir.is_dir() {
+        let files = collect_ron_files(&recipes_dir)?;
+        if files.is_empty() { return Err(ContentError::NoRecipeFiles(recipes_dir)); }
+        bundle.recipes = parse_ron_records(&files)?;
     }
 
     Ok(bundle)
