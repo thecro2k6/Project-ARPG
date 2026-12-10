@@ -9,7 +9,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
-use crate::plugins::campaign::{RespawnAtCheckpointRequest, ZoneInteractRequest};
+use crate::plugins::campaign::{GameCampaignCatalog, RespawnAtCheckpointRequest, ZoneInteractRequest};
 use crate::plugins::combat::{
     CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy, area_burst_id,
     basic_strike_id, evade_id, heavy_strike_id,
@@ -472,6 +472,7 @@ where
 pub(crate) struct InputStateParams<'w> {
     bindings: Res<'w, ActionBindings>,
     nav_world: Res<'w, NavWorld>,
+    campaign_catalog: Res<'w, GameCampaignCatalog>,
     cursor_aim: ResMut<'w, CursorWorldAim>,
     pointer_state: ResMut<'w, PointerActionState>,
     panel_state: ResMut<'w, InventoryPanelState>,
@@ -507,6 +508,14 @@ pub(crate) fn handle_ground_click(
     }
     if keys.just_pressed(state.bindings.load_key) {
         writers.save_requests.write(SaveLoadRequest::Load);
+    }
+
+    // UI panels remain available for diagnostics, but invalid authored campaign content
+    // disables all world movement, targeting, skills, pickup, interaction, and respawn input.
+    if !state.campaign_catalog.is_valid() {
+        state.pointer_state.mode = LmbCaptureMode::Idle;
+        state.cursor_aim.world_position = None;
+        return;
     }
 
     if let Ok(player_health) = queries.player_query.single()
