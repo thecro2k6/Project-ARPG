@@ -1,17 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode, Search } from 'lucide-react';
+import { Check, Copy, FileCode, Search } from 'lucide-react';
 import { PHASE0_REPO_FILES, REPO_CATEGORIES } from '../data/phase0RepoFiles';
 import type { RepoCategory, RepoFile } from '../types/arpg';
 
-interface RepoExplorerViewProps {
-  onDownloadArchive: () => void;
-  isExporting: boolean;
-}
-
-export function RepoExplorerView({
-  onDownloadArchive,
-  isExporting,
-}: RepoExplorerViewProps) {
+export function RepoExplorerView() {
   const [selectedCategory, setSelectedCategory] = useState<RepoCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPath, setSelectedPath] = useState<string>(
@@ -73,10 +65,10 @@ export function RepoExplorerView({
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-lg font-semibold text-[#E5E0D8]">
-              Phase 0 Rust &amp; Bevy Workspace
+              Legacy Phase 0 Rust &amp; Bevy Snapshot
             </h1>
             <p className="text-xs text-[#9CA3AF]">
-              {PHASE0_REPO_FILES.filter((file) => file.category !== 'docs').length} generated game files · exported under /game · Rust 2024 · Bevy 0.20.1 · arpg_domain has no Bevy dependency
+              Historical prototype files only · not synchronized with the current Rust game · do not use this snapshot as an implementation source
             </p>
           </div>
 
@@ -92,15 +84,14 @@ export function RepoExplorerView({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={onDownloadArchive}
-              disabled={isExporting}
-              className="flex items-center gap-2 border border-amber-500/40 bg-amber-600/15 px-3.5 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-600/25 disabled:opacity-50 whitespace-nowrap shrink-0"
+            <a
+              href="https://github.com/thecro2k6/Project-ARPG/tree/main/game"
+              target="_blank"
+              rel="noreferrer"
+              className="border border-amber-500/40 bg-amber-600/15 px-3.5 py-1.5 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-600/25 whitespace-nowrap shrink-0"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>{isExporting ? 'Packaging...' : 'Export /game Workspace (.zip)'}</span>
-            </button>
+              Open authoritative /game source
+            </a>
           </div>
         </div>
 
