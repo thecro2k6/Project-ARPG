@@ -186,5 +186,6 @@ Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafti
   - R-040: one save migration regression test still expects supported schema 4 although V5 migration reports supported schema 5.
   - R-041: crafting recipe validation accepts categories with only one eligible affix even though Magic-to-Rare requires a second distinct affix.
   - R-042: the invalid-version RON fixture exists but is omitted from the CLI invalid-fixture test matrix.
+  - R-043: boss definition validation permits fewer than the three distinct attacks required by the Phase 7 specification.
 - No production Rust source was changed during this static pass. The source findings require regression tests and a Rust-enabled TDD cycle before correction.
 - Phase 7 implementation preparation is recorded in docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. The plan is not an implementation or acceptance claim.
