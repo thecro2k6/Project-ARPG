@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "obj.enter_ruins",
+    display_name: "Enter the Forgotten Ruins",
+    description: "Unlock and step through the Ruins Gate [E].",
+    prerequisites: ["obj.clear_courtyard"],
+    requirement: EnterZone("zone.forgotten_ruins"),
+    reward: Some((reward_id: "rew.ruins_scouted", xp: 30)),
+)
