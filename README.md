@@ -42,7 +42,9 @@ The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The autho
 10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
 11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
 12. [Phase 4 Specification](docs/phase-4/PHASE_4_SPEC.md) — Equipment, inventory, deterministic loot, comparison UI, stat integration, and versioned save/load.
-13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and persistent enemy reward history.\n14. [Phase 6 Specification](docs/phase-6/PHASE_6_SPEC.md) — Three-zone campaign, objectives, encounters, checkpoints, and `SaveFileV4`; R-038 fail-closed player-spawn guard remains open.\n15. [Phase 7 Specification](docs/phase-7/PHASE_7_SPEC.md) — Obsidian Warden boss, station-gated deterministic crafting, Echo replay, and `SaveFileV5`; boss and replay runtime remain incomplete.
+13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and persistent enemy reward history.
+14. [Phase 6 Specification](docs/phase-6/PHASE_6_SPEC.md) — Three-zone campaign, objectives, encounters, checkpoints, and `SaveFileV4`; R-038 fail-closed player-spawn guard remains open.
+15. [Phase 7 Specification](docs/phase-7/PHASE_7_SPEC.md) — Obsidian Warden boss, station-gated deterministic crafting, Echo replay, and `SaveFileV5`; boss and replay runtime remain incomplete.
 
 ## Repository layout
 
@@ -58,7 +60,9 @@ The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The autho
 │   ├── phase-3/
 │   ├── phase-4/
 │   ├── phase-5/
-│   └── ...
+│   ├── phase-6/
+│   ├── phase-7/
+│   └── superpowers/
 └── game/                   # Rust/Bevy game workspace
     ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
     ├── LICENSE             # Points to repository-wide licence
