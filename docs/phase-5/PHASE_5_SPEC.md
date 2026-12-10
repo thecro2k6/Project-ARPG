@@ -1,6 +1,6 @@
 # Phase 5 Specification — Character Progression
 
-**Status:** Source implemented; automated compilation, runtime, and native validation pending local Rust environment (`NO_RUST_TOOLCHAIN`)  
+**Status:** Source implementation present; R-030 persistent enemy reward ledger remains an open acceptance gap; compilation, runtime, and native validation pending local Rust environment (`NO_RUST_TOOLCHAIN`)  
 **Last updated:** 2026-12-10  
 **Related decisions:** `ADR-009`, `ADR-010`, `ADR-P016`, `ADR-P019`, `ADR-P022`, `ADR-P023`, `ADR-P024`, `ADR-P025`, `ADR-P026`, `ADR-P027`
 
