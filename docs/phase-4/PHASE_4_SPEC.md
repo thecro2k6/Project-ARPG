@@ -59,7 +59,7 @@ Item & Affix Definition (RON)
   - `MaxHealthBonus` (finite, added to `PLAYER_MAX_HEALTH`)
   - `MovementSpeedPercent` (finite, additive multiplier on planar movement speed)
   - `ActionSpeedPercent` (finite, additive multiplier on `scales_with_action_speed` action phases)
-- **Invariant:** Rolled modifiers on a single item instance must have unique `ModId` values and match the item's `ItemCategory`. Stackable items (`max_stack > 1`) cannot carry rolled instance modifiers and merge only when `definition_id` and `rarity` match and `modifiers` are empty.
+- **Invariant:** Rolled modifiers on a single item instance must have unique `ModId` values, match the item's `ItemCategory`, and exactly match the rarity count (`Normal = 0`, `Magic = 1`, `Rare = 2`). Content validation rejects any loot entry that enables a rarity without enough distinct eligible affixes for that category. Stackable items (`max_stack > 1`) must remain Normal, cannot carry rolled instance modifiers, and merge only when `definition_id` and `rarity` match and `modifiers` are empty.
 
 ---
 
