@@ -102,10 +102,14 @@ impl ReplayState {
     pub fn validate(&self) -> Result<(), ReplayError> {
         if self.next_run_id == 0 { return Err(ReplayError::InvalidCounter); }
         if let Some(active) = &self.active_run {
-            if active.status != ReplayRunStatus::Active || active.id.get() >= self.next_run_id {
+            if active.status != ReplayRunStatus::Active || active.id.get() >= self.next_run_id
+                || self.last_run.as_ref().is_some_and(|last| active.id <= last.id) {
                 return Err(ReplayError::InvalidSavedState);
             }
             if self.rewarded_runs.contains(&active.id) { return Err(ReplayError::InvalidSavedState); }
+        }
+        if self.completed_runs != self.rewarded_runs.len() as u64 {
+            return Err(ReplayError::InvalidSavedState);
         }
         if let Some(last) = &self.last_run {
             if last.id.get() >= self.next_run_id || last.status == ReplayRunStatus::Active {
