@@ -6,8 +6,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
-
 use crate::attributes::{AttributeError, AttributeId, Attributes, ProgressionStatModifiers};
 use crate::ids::PassiveNodeId;
 use crate::passives::PassiveCatalog;
@@ -183,7 +181,7 @@ impl fmt::Display for ProgressionError {
 impl std::error::Error for ProgressionError {}
 
 /// Complete, invariant-enforcing pure-domain character progression state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CharacterProgression {
     level: u32,
     xp: u64,
