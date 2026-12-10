@@ -206,3 +206,13 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - ReplayState validation rejects skipped run IDs, a last-run identity that is not the latest allocation, and reward-ledger entries that are not older than the last resolved run.
 - Added regression source coverage for completed-then-failed history and malformed saved sequence state.
 - Validation remains **NOT RUN**.
+
+
+## 14. Crafting station runtime integration (2026-12-10)
+
+- Added `loc.crafting_anvil` to the courtyard's authored location triggers as the Wayfarer's Anvil. Existing zone loader, campaign catalog, and world marker rendering provide the station's data and visible marker.
+- [C] opens/closes the existing inventory/equipment surface only when the player is within the authored station radius and the first courtyard objective is complete.
+- Added a Temper Selected control. It emits a crafting request with the selected target location and stable ItemInstanceId.
+- The request processor repeats the station, zone, objective, content-validity, and alive-state checks server-side (authoritative ECS side), so synthetic or stale UI requests cannot bypass the station.
+- R-035 corrected in source.
+- Formatting, compile, test, and native interaction checks remain **NOT RUN**.
