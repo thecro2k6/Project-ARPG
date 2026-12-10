@@ -5,7 +5,7 @@
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 5 source implementation completed; Rust toolchain and native runtime validation not available.  
+**Audit state:** Phase 5 source implementation is present; R-030 persistent enemy reward ledger remains an open acceptance gap; Rust toolchain and native runtime validation not available.  
 **Phase state:** Phase 0 through Phase 5 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
