@@ -1,7 +1,7 @@
 # Technical Architecture
 
 **Status:** Approved architectural direction; implementation details subject to phase validation  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 ## 1. Repository and runtime boundaries
 
