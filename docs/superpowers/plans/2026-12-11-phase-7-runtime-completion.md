@@ -73,9 +73,9 @@
 **Files:**
 - Modify: game/crates/arpg_domain/src/save.rs
 
-- [ ] Update the unsupported-version assertion in rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position to expect supported schema 5.
-- [ ] Confirm the test still passes a SaveFileV4 DTO with an invalid schema version and checks that migration rejects it.
-- [ ] Run the focused save test and the full arpg_domain suite.
+- [ ] Run rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position before changing the assertion and observe the expected mismatch: actual supported schema 5 versus expected 4.
+- [ ] Update the unsupported-version assertion to expect supported schema 5.
+- [ ] Re-run the focused save test GREEN and then run the full arpg_domain suite.
 
 ### Task 4: Correct R-041 crafting recipe affix-pool validation
 
