@@ -53,7 +53,7 @@ impl ReplayState {
         let mut staged_inventory = inventory.clone();
         staged_inventory.consume_definition_quantity(material_id, entry_cost)
             .map_err(|error| match error {
-                InventoryError::Full => ReplayError::InsufficientEntryMaterial,
+                InventoryError::InsufficientQuantity { .. } => ReplayError::InsufficientEntryMaterial,
                 other => ReplayError::Inventory(other),
             })?;
         *inventory = staged_inventory;
