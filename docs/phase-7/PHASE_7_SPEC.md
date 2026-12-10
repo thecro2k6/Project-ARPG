@@ -82,7 +82,7 @@ Add strongly typed BossId (boss.<name>) and RecipeId (recipe.<name>), plus Repla
 
 ### 3.2 Boss domain
 
-- New pure-domain module (e.g. arpg_domain::boss) owns phase thresholds, phase transitions, attack selection/cooldowns, attack commitment, one-shot resolution guards, and replay modifiers.
+- New pure-domain module arpg_domain::boss owns phase thresholds, phase transitions, attack commitment, one-shot resolution guards, and cooldowns. Attack selection/timing integration and replay modifiers remain runtime work.
 - No Bevy, wall-clock, rendering, or ECS dependencies.
 - State transitions consume explicit elapsed simulation time and explicit health/attack events.
 - Reuse existing AreaShape / targeting vocabulary where possible.
@@ -91,7 +91,7 @@ Add strongly typed BossId (boss.<name>) and RecipeId (recipe.<name>), plus Repla
 
 ### 3.3 Crafting domain
 
-- New pure-domain module (e.g. arpg_domain::crafting) owns recipe definitions, validation, material cost, eligible-affix selection, deterministic roll, and atomic application.
+- New pure-domain module arpg_domain::crafting owns recipe definitions, validation, material cost, eligible-affix selection, deterministic roll, and atomic application. A Bevy crafting request processor is wired; station/UI remains pending.
 - Operate against existing Inventory, EquipmentState, ItemCatalog, and ItemInstance; do not duplicate those models.
 - A crafting command identifies target by stable ItemInstanceId and location (inventory slot or equipment slot). Validate that location still contains that exact item.
 - Calculate and validate complete result before committing material consumption and target replacement together.
@@ -129,7 +129,7 @@ All required Phase 7 authored files must be non-empty. Invalid authored content 
 
 ## 6. Persistence — SaveFileV5
 
-- Bump SAVE_SCHEMA_VERSION to 5.
+- Bump SAVE_SCHEMA_VERSION to 5. (Implemented in the domain save DTO; runtime active-replay reconstruction remains pending.)
 - Add SaveFileV5 DTO with all V4 fields plus crafting operation sequence and replay state (next run ID, completed count, active/last run, seed/status, claimed replay reward run IDs as needed).
 - Persist any boss state that must survive a save boundary. Prefer reconstructing authored campaign boss state from durable encounter clear state and active replay state rather than serializing ECS.
 - Preserve migrations: V1 -> V2 -> V3 -> V4 -> V5; V2 -> V3 -> V4 -> V5; V3 -> V4 -> V5; V4 -> V5. (Domain DTO and migration source now exist; execution is pending.)
