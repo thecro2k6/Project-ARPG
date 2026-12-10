@@ -189,3 +189,12 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - Added deterministic atomic crafting request processing to the Bevy item plugin; station proximity and UI remain to be connected.
 - Added SaveFileV5, V1–V4 migrations, replay-state validation, and runtime save/restore resources. Save/load is temporarily blocked during active Echo runs and rejects V5 snapshots containing an active run until boss reconstruction is implemented.
 - Rust tests, content checker, formatting, Clippy, and native runtime remain **NOT RUN / NOT VERIFIED**.
+
+
+## 12. Reward transaction correction (2026-12-10)
+
+- Added ReplayState::complete_run_transactionally. It requires reward preparation to succeed before committing the completed-run counter and rewarded-run identity.
+- Reward preparation must be side-effect-free outside temporary staged values. The caller commits the returned reward payload only after the replay-state transaction succeeds.
+- Added regression source tests for preparation failure atomicity and successful completion.
+- The runtime must stage inventory, item-instance ID allocation, and world-drop output together. Do not mark a replay rewarded before the entire loot payload is prepared.
+- Tests remain **NOT RUN**.
