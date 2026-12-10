@@ -1,12 +1,12 @@
-# Engineering Audit Findings — Phase 0 through Phase 6
+# Engineering Audit Findings — Phase 0 through Phase 7
 
 **Audit date:** 2026-12-10  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** R-030 persistent enemy reward ledger corrected; Phase 6 source implementation observed at `7c167b6c790f08f935010b3aa38022f64a54344f`; Phase 6 static audit and Rust/native validation remain outstanding.  
-**Phase state:** Phase 0 through Phase 6 remain unaccepted (**In progress** / awaiting Cargo & native validation).
+**Audit state:** Phase 1–7 cross-phase static review updated 2026-12-10. R-038 identifies a remaining Phase 6 fail-closed startup gap in player spawning. Phase 7 crafting station integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
+**Phase state:** Phase 0 through Phase 7 remain unaccepted (**In progress** / awaiting source corrections where identified, Cargo/content validation, and native verification).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -551,7 +551,7 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - **Severity:** High — authored-content integrity / acceptance risk.
 - **Original finding:** `GameCampaignCatalog::load_or_report` installed `CampaignCatalog::baseline_phase6()` even when authored content failed, while some runtime entry points could still consult the fallback.
 - **Correction applied:** Added `GameCampaignCatalog::is_valid()`. Missing campaign content now sets `load_error` rather than reporting success. Initial world setup, world input, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations now check validity and refuse campaign gameplay when authored content is unavailable. The loader also requires exactly one campaign manifest and exact coverage of its authored zone list. The baseline catalog remains only as an inert placeholder needed to construct dependent resources; it is not a valid gameplay source.
-- **Status:** Source correction applied; **execution and headless regression tests NOT RUN**. Verify all gameplay/input systems remain inert on invalid content and consider replacing the placeholder catalog with an explicit unavailable state in a future refactor.
+- **Status:** Partially corrected; **R-038 remains open**. Most runtime entry points reject invalid content, but the player spawn system is independently registered and still lacks a campaign validity guard. Execution and headless regression tests are NOT RUN. The baseline catalog remains a structurally valid inert placeholder, not an approved gameplay source.
 
 ### R-033 — Encounter/reward persistence and loot lifecycle
 
@@ -570,7 +570,7 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, and `cargo run -p arpg_content_check -- assets/data`: **NOT RUN**.
 - Positive/negative fixture tests: **NOT EXECUTED**.
 - Native three-zone transition, partial encounter clear/revisit, checkpoint death recovery, save/restart/load, and ground-loot forfeiture messaging: **NOT VERIFIED**.
-- Phase 0 through Phase 6 remain **In progress / unaccepted** pending executed validation evidence.
+- Phase 0 through Phase 7 remain **In progress / unaccepted** pending executed validation evidence and resolution of open findings.
 
 
 ## Phase 7 — source foundation audit (2026-12-10)
@@ -595,7 +595,7 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - Verify crafting cannot target supplies, duplicate an affix, consume materials on failure, or desynchronize equipped stat aggregation.
 - Verify replay state restoration rejects impossible active/last/reward combinations and that reward generation is transactional with run completion.
 - Implement the Obsidian Warden Bevy entity, phase AI, locked telegraph presentation, boss health/phase HUD, and first-clear campaign reward integration.
-- Implement crafting station geometry/proximity and UI; ensure crafting requests can only originate from the station and UI input capture is respected.
+- Verify the implemented crafting station geometry/proximity, [C] interaction, selected-item UI, input capture, and equipped-item stat reconciliation in the native runtime.
 - Implement Echo Altar, replay run lifecycle, boss replay spawning, reward loot roll keyed by ReplayRunId, and no-XP/no-campaign-reward policy.
 - Finish active replay save/load semantics. SaveFileV5 and V1–V4 migrations are present, but replay entity reconstruction and active-run interruption behavior are not implemented.
 - Execute formatting, workspace check/tests/Clippy/content-check, then native boss/crafting/replay/save-restart scenarios.
@@ -645,3 +645,25 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - Added a Temper Selected UI action that emits an explicit request for the currently selected inventory/equipment item.
 - The authoritative crafting request processor independently validates campaign content, current zone, objective completion, station identity, player proximity, and alive state. UI checks are not treated as an authority boundary.
 - Validation: Rust formatting, compilation, tests, and native interaction are **NOT RUN**.
+
+
+### R-038 — Player spawn bypasses the invalid-campaign startup gate
+
+- **Severity:** High — fail-closed startup / campaign integrity.
+- **Affected phases:** Phase 6 and every later phase using the campaign runtime.
+- **Evidence:** `game/crates/arpg_app/src/plugins/player.rs` registers `spawn_player` directly on `OnEnter(AppState::InWorld)`. Its parameters include `NavWorld` and optional render assets, but not `GameCampaignCatalog`; the function validates only that the current navigation spawn point is walkable and that player health can be created. By contrast, `game/crates/arpg_app/src/plugins/world.rs::setup_test_environment` returns when `GameCampaignCatalog::is_valid()` is false, and input/enemy/campaign systems also contain validity checks. `WorldPlugin` orders environment setup before the same `spawn_player` system, but ordering is not a guard and does not prevent the independently registered player spawn.
+- **Impact:** When required authored campaign content is missing or invalid, the app can enter `InWorld` and create a controllable Player entity even though campaign world setup and normal world input are disabled. This violates the Phase 6 fail-closed contract and means R-032 is not fully resolved.
+- **Required correction:** Add an authoritative `GameCampaignCatalog::is_valid()` check to `spawn_player` before entity creation. Preserve the existing walkability and health checks. Emit a clear diagnostic/status when refusing to spawn. Add a headless regression test that constructs an invalid campaign catalog, enters `AppState::InWorld`, and asserts that no entity with `Player` exists; also assert valid authored content still spawns exactly one player.
+- **TDD / implementation status:** Production correction deliberately **not applied** in this pass. No `cargo` or `rustc` executable is installed in the execution container, so the regression test could not be run RED before the fix and GREEN afterward. The plan explicitly requires preserving this test-first gate rather than applying an unverified source patch.
+- **Validation:** Static call-site/registration inspection only. Focused regression test, workspace tests, compile, Clippy, and native startup verification are **NOT RUN**.
+- **Relationship to R-032:** R-032 remains partially mitigated but open until R-038 is corrected and the full invalid-content startup path is tested.
+
+### Cross-phase review record — Phase 1 through Phase 7 (2026-12-10)
+
+- **Phase 1:** Reviewed the pure-domain navigation/movement ownership and Bevy gameplay ordering. The documented click-to-move/pathfinding contracts remain the governing behavior; no new movement source patch was applied without executable Rust verification.
+- **Phase 2–3:** Reviewed target selection, explicit player action requests, action lifecycle, movement policy, enemy telegraph scheduling, and evade displacement ordering. Phase 2's auto-repeat behavior remains a retired temporary harness; Phase 3 is the authoritative combat contract.
+- **Phase 4:** Reviewed item identity/catalog validation, inventory/equipment mutation boundaries, loot generation, pickup flow, and staged save-file replacement. Existing R-019–R-021 corrections remain source-level and require execution; no new defect was promoted without a reproducible test.
+- **Phase 5:** Reviewed progression point conservation, connected passive graph validation, stat reconciliation, XP award ordering, and persistent stable enemy-spawn reward identity. Existing R-023–R-031 corrections remain source-level and require execution.
+- **Phase 6:** Reviewed catalog loading, zone lifecycle, encounter/reward reconciliation, checkpoints, save migration, and transient ground-drop behavior. R-038 is newly confirmed; R-033's transient-drop loss policy is explicit and documented rather than an unresolved persistence feature.
+- **Phase 7:** Reviewed boss/crafting/replay domain models, RON validation, SaveFileV5 migrations, transactional reward completion, replay history validation, and crafting station request authorization. The crafting station is implemented in source; boss runtime/first-clear integration and Echo replay runtime/reconstruction are still absent.
+- **Scope/verification limitation:** This was a static GitHub source/documentation audit. No source correction was applied where the plan required a failing test first. All Rust formatting, compilation, tests, Clippy, content-checker, and native checks remain NOT RUN / NOT VERIFIED.
