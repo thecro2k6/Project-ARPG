@@ -1,6 +1,6 @@
 # Phase 7 Specification — Bosses, Crafting, and Replay
 
-**Status:** Design baseline approved; pure-domain Phase 7 foundations are being implemented. Content/runtime integration and acceptance remain pending.  
+**Status:** Design baseline approved; pure-domain, authored-content, crafting request, and SaveFileV5 foundations are present. Boss/replay runtime and station UI remain pending.  
 **Authoritative runtime:** /game (Rust 1.97.1 provisional, Bevy =0.20.1 provisional; pure rules in arpg_domain, authored RON in arpg_content).  
 **Prerequisite source:** Phases 0–6. Phase 6 PC/native acceptance remains pending and must not be represented as accepted.  
 **Governing decisions:** ADR-P037 through ADR-P041.
@@ -132,7 +132,7 @@ All required Phase 7 authored files must be non-empty. Invalid authored content 
 - Bump SAVE_SCHEMA_VERSION to 5.
 - Add SaveFileV5 DTO with all V4 fields plus crafting operation sequence and replay state (next run ID, completed count, active/last run, seed/status, claimed replay reward run IDs as needed).
 - Persist any boss state that must survive a save boundary. Prefer reconstructing authored campaign boss state from durable encounter clear state and active replay state rather than serializing ECS.
-- Preserve migrations: V1 -> V2 -> V3 -> V4 -> V5; V2 -> V3 -> V4 -> V5; V3 -> V4 -> V5; V4 -> V5.
+- Preserve migrations: V1 -> V2 -> V3 -> V4 -> V5; V2 -> V3 -> V4 -> V5; V3 -> V4 -> V5; V4 -> V5. (Domain DTO and migration source now exist; execution is pending.)
 - Validate all new IDs, counters, active-run consistency, replay status, item/material state, and campaign boss references before mutating runtime.
 - Save restoration is staged and atomic. If replay reconstruction is selected, restore deterministic run seed and start-state boss without charging entry cost again.
 - Add serialization round-trip, malformed-state rejection, and all legacy migration tests.
@@ -179,3 +179,13 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - [ ] Headless tests cover boss, crafting, replay, persistence, idempotency, and failure atomicity.
 - [ ] Formatting, workspace check, tests, Clippy, content checker, and native smoke tests pass.
 - [ ] Docs/audit updated; no Phase 6 acceptance claim without Phase 6 evidence.
+
+
+## 11. Implementation progress (2026-12-10)
+
+- Implemented typed BossId, BossAttackId, RecipeId, ReplayRunId and pure-domain boss, crafting, and replay modules with source tests.
+- Added boss/recipe RON schemas, loader and validator integration, production boss/recipe/Echo loot assets, positive fixtures, and invalid boss/recipe fixtures.
+- Added GameItemCatalog Phase 7 catalogs and a fail-closed Phase 7 availability error when required boss/recipe/Echo loot definitions are missing.
+- Added deterministic atomic crafting request processing to the Bevy item plugin; station proximity and UI remain to be connected.
+- Added SaveFileV5, V1–V4 migrations, replay-state validation, and runtime save/restore resources.
+- Rust tests, content checker, formatting, Clippy, and native runtime remain **NOT RUN / NOT VERIFIED**.
