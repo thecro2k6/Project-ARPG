@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "obj.clear_courtyard",
+    display_name: "Break the Courtyard Vanguard",
+    description: "Defeat the Ashen Stalker and Ashen Mauler guarding the Courtyard gate.",
+    prerequisites: [],
+    requirement: ClearEncounter("enc.courtyard_vanguard"),
+    reward: Some((reward_id: "rew.courtyard_cleared", xp: 40)),
+)
