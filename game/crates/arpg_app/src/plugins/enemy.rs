@@ -5,7 +5,8 @@ use arpg_domain::combat::{
     COMBATANT_BODY_RADIUS, EnemyAiState, EnemyCombatConfig, EnemyCombatRuntime, Health,
     needs_approach_retarget,
 };
-use arpg_domain::ids::EnemyArchetypeId;
+use arpg_domain::ids::{EnemyArchetypeId, EnemySpawnId};
+use std::collections::BTreeSet;
 use arpg_domain::movement::{
     MovementConfig, MovementModifiers, MovementPhase, PlanarMovementState, RetargetOutcome,
     StepOutcome, direction_to_yaw,
@@ -21,6 +22,7 @@ use crate::plugins::combat::{
     CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
     HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
+use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
 };
@@ -30,10 +32,21 @@ use crate::states::AppState;
 /// Default walkable courtyard spawn coordinates paired with distinct Phase 3 enemy variants.
 #[derive(Debug, Clone)]
 pub struct EnemyEncounterSlot {
+    /// Stable identity for this authored enemy spawn; never derive from vector order.
+    pub spawn_id: EnemySpawnId,
     /// Archetype identifier looked up in [`GameCombatCatalog`].
     pub archetype_id: EnemyArchetypeId,
     /// World-space spawn position validated against `NavWorld` before spawning.
     pub spawn_position: Vec3,
+}
+
+/// Parses a built-in stable enemy spawn identity.
+#[must_use]
+fn static_enemy_spawn_id(raw: &str) -> EnemySpawnId {
+    match EnemySpawnId::parse(raw) {
+        Ok(id) => id,
+        Err(err) => panic!("invalid built-in enemy spawn ID '{raw}': {err}"),
+    }
 }
 
 /// Configurable encounter slots for the courtyard enemy variants.
@@ -48,10 +61,12 @@ impl Default for EnemyEncounterConfig {
         Self {
             slots: vec![
                 EnemyEncounterSlot {
+                    spawn_id: static_enemy_spawn_id("spawn.courtyard_ashen_stalker"),
                     archetype_id: ashen_stalker_id(),
                     spawn_position: Vec3::new(-4.0, 0.0, -5.5),
                 },
                 EnemyEncounterSlot {
+                    spawn_id: static_enemy_spawn_id("spawn.courtyard_ashen_mauler"),
                     archetype_id: ashen_mauler_id(),
                     spawn_position: Vec3::new(2.5, 0.0, -6.0),
                 },
@@ -102,6 +117,8 @@ pub struct EnemyCombatState {
 /// Deterministic encounter spawn index used for reproducible Phase 4 loot seeds.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnemyDropMeta {
+    /// Stable authored identity used by persistent reward tracking.
+    pub spawn_id: EnemySpawnId,
     /// Zero-based slot index from [`EnemyEncounterConfig`].
     pub spawn_index: u32,
 }
@@ -127,17 +144,23 @@ impl Plugin for EnemyPlugin {
     }
 }
 
-fn spawn_enemies(
+pub(super) fn spawn_enemies(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
     encounter: Res<EnemyEncounterConfig>,
+    paid_xp: Res<PaidEnemyXpLedger>,
     combat_catalog: Res<GameCombatCatalog>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
     let mauler_id = ashen_mauler_id();
 
+    let mut seen_spawn_ids = BTreeSet::new();
     for (spawn_idx, slot) in encounter.slots.iter().enumerate() {
+        if !seen_spawn_ids.insert(slot.spawn_id.clone()) {
+            error!("Skipping duplicate enemy spawn identity '{}'", slot.spawn_id);
+            continue;
+        }
         let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
             error!(
                 "Skipping enemy spawn: missing archetype '{}' in GameCombatCatalog",
@@ -195,6 +218,7 @@ fn spawn_enemies(
                 },
                 EnemyCombatState { runtime },
                 EnemyDropMeta {
+                    spawn_id: slot.spawn_id.clone(),
                     spawn_index: spawn_idx as u32,
                 },
                 transform,
