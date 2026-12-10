@@ -23,9 +23,11 @@
   - Extended `arpg_content` (`ModifierContentDefinition`, `ItemContentDefinition`, `LootTableContentDefinition`, `EnemyContentDefinition.loot_table_id`, directory loading & cross-reference validation) and `arpg_content_check` (reports `zones`, `skills`, `enemies`, `modifiers`, `items`, `loot_tables` counts and rejects invalid item/loot fixtures).
   - Authored Phase 4 RON assets under `game/assets/data/{modifiers,items,loot_tables}` (`5` modifiers, `6` items, `2` loot tables, updated `2` enemies) plus valid and invalid (`invalid_item`, `invalid_loot`) test fixtures.
   - Extended `arpg_app` (`ItemsPlugin`, `InventoryUiPlugin`, `input.rs`, `player.rs`, `enemy.rs`, `app.rs`) with `GameItemCatalog`, `EncounterLootSeed`, `ItemIdCounter`, `SaveFileConfig`, `InventoryPanelState`, `UiInputCapture`, `WorldPickup`/`WorldPickupProxy`, `PickupInteractRequest` (LMB click-approach or `[F]` nearest drop), `EquipmentCommandRequest`, `SaveLoadRequest` (`[F5]` Save / `[F9]` Load RON `SaveFileV1`), dark-fantasy HUD + `[I]` 20-slot inventory/3-slot equipment/comparison/stats UI blocking world actions while hovered/open, and effective gear stat application to combat & locomotion.
-  - Total source-level tests across `/game`: **117** (`62` in `arpg_domain`, `8` in `arpg_content`, `2` in `arpg_content_check`, `45` in `arpg_app` including `30` in `app.rs` (`9` Phase 4 headless integration tests) and `15` module tests). All Rust tests are **source-level only and unexecuted**.
+  - Total source-level tests across `/game`: **119** (`63` in `arpg_domain`, `8` in `arpg_content`, `2` in `arpg_content_check`, `46` in `arpg_app` including `30` in `app.rs` (`9` Phase 4 headless integration tests), `15` module tests, and `1` save-writer test). All Rust tests are **source-level only and unexecuted**.
 
-- Phase 4 rarity/affix integrity hardening (R-019): item instances now require exact rarity modifier counts; supply items remain Normal; loot validation rejects Magic/Rare outcomes without enough eligible affixes; cross-bundle validation now includes the authored affix catalog. Two regression tests added. Rust execution remains NOT RUN.
+- Phase 4 rarity/affix integrity hardening (R-019): item instances now require exact rarity modifier counts; supply items remain Normal; loot validation rejects Magic/Rare outcomes without enough eligible affixes; cross-bundle validation now includes the authored affix catalog. Two regression tests added.
+- Phase 4 catalog-backed item integrity (R-020): `ItemCatalog::validate_instance` now validates every rolled modifier's catalog identity, category eligibility, display name, stat, and fixed magnitude. Inventory/equipment ingress and save restoration use the same validation boundary. One domain regression test added.
+- Phase 4 save durability (R-021): runtime save writes use a synced sibling temporary file before replacement; platforms that cannot replace an existing destination use a backup/restore fallback. One app regression test added. This is not a universal power-loss transaction; see `docs/AUDIT_FINDINGS.md`.
 
 ## Decisions & persistence direction
 
@@ -45,7 +47,7 @@
 ## Audit findings carried forward
 
 - Static hygiene audit executed across all 35 Rust source files and 38 RON files on 2026-12-10 (`unsafe` = 0, `.unwrap()` = 0, `.expect()` = 0, `arpg_domain` Bevy refs = 0, RON delimiter/cross-ref audit clean, missing `pub` item/field docs = 0). Static checks do not substitute for `rustc`/`cargo` compilation, tests, Clippy, or native gameplay testing.
-- Residual limitations (`R-001`–`R-008`, `R-010`) and new Phase 4 provisional loot/item balance & UI ergonomics (`R-018`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+- Residual limitations (`R-001`–`R-008`, `R-010`) and Phase 4 provisional loot/item balance & UI ergonomics (`R-018`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
 
 ## Current next milestone
 
