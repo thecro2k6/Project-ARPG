@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn loads_full_assets_data_directory_including_phase6_content() -> Result<(), ContentError> {
+    fn loads_full_assets_data_directory_including_phase7_content() -> Result<(), ContentError> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let bundle = load_content_directory(&root)?;
         assert_eq!(bundle.zones.len(), 3);
@@ -389,10 +389,12 @@ mod tests {
         assert_eq!(bundle.enemies.len(), 2);
         assert_eq!(bundle.modifiers.len(), 5);
         assert_eq!(bundle.items.len(), 6);
-        assert_eq!(bundle.loot_tables.len(), 2);
+        assert_eq!(bundle.loot_tables.len(), 3);
         assert_eq!(bundle.passives.len(), 7);
         assert_eq!(bundle.objectives.len(), 4);
         assert_eq!(bundle.campaigns.len(), 1);
+        assert_eq!(bundle.bosses.len(), 1);
+        assert_eq!(bundle.recipes.len(), 1);
         Ok(())
     }
 }
