@@ -2,17 +2,21 @@
 
 use arpg_domain::equipment::compare_item_with_equipped;
 use arpg_domain::inventory::INVENTORY_CAPACITY;
+use arpg_domain::crafting::CraftingTarget;
+use arpg_domain::ids::RecipeId;
 use arpg_domain::item::{EquipmentSlot, ItemRarity};
 use arpg_domain::progression::xp_required_for_next_level;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
+use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
 use crate::plugins::combat::CombatantHealth;
 use crate::plugins::input::handle_ground_click;
 use crate::plugins::items::{
-    EquipmentCommandRequest, GameItemCatalog, InventoryPanelState, PlayerEffectiveStats,
-    PlayerEquipment, PlayerInventory, SaveLoadRequest, SelectedItemTarget, UiInputCapture,
+    CraftingRequest, EquipmentCommandRequest, GameItemCatalog, InventoryPanelState,
+    PlayerEffectiveStats, PlayerEquipment, PlayerInventory, SaveLoadRequest, SelectedItemTarget,
+    UiInputCapture,
 };
 use crate::plugins::player::Player;
 use crate::plugins::progression::{PlayerProgression, ProgressionPanelState};
@@ -63,6 +67,7 @@ enum UiActionButton {
     SelectInventorySlot(usize),
     SelectEquipmentSlot(EquipmentSlot),
     EquipOrUnequipSelected,
+    TemperSelected,
     SaveGame,
     LoadGame,
 }
@@ -334,6 +339,7 @@ fn spawn_inventory_ui(mut commands: Commands) {
                                             TextColor(Color::srgb(0.98, 0.90, 0.70)),
                                         ));
                                     });
+                                spawn_ui_button(actions, "Temper Selected [at Anvil]", UiActionButton::TemperSelected, 220.0, 32.0);
                             });
                     });
                 });
@@ -386,6 +392,7 @@ struct UiButtonEvents<'w> {
     ui_capture: ResMut<'w, UiInputCapture>,
     eq_commands: MessageWriter<'w, EquipmentCommandRequest>,
     save_requests: MessageWriter<'w, SaveLoadRequest>,
+    crafting_requests: MessageWriter<'w, CraftingRequest>,
 }
 
 fn handle_ui_button_interactions(
@@ -393,7 +400,26 @@ fn handle_ui_button_interactions(
     buttons: Query<&Interaction, With<Button>>,
     changed_buttons: Query<(&Interaction, &UiActionButton), (Changed<Interaction>, With<Button>)>,
     blockers: Query<&Interaction, With<UiBlockerNode>>,
+    keyboard: Res<ButtonInput<KeyCode>>,
+    campaign: Res<CampaignRuntime>,
+    campaign_catalog: Res<GameCampaignCatalog>,
+    player_query: Query<(&Transform, &PlayerInventory, &PlayerEquipment), With<Player>>,
 ) {
+    let at_station = player_query.single().ok().is_some_and(|(transform, _, _)| {
+        is_at_crafting_station(transform, &campaign, &campaign_catalog)
+    });
+    if keyboard.just_pressed(KeyCode::KeyC) && !events.ui_capture.pointer_over_ui {
+        if at_station {
+            events.panel_state.is_open = !events.panel_state.is_open;
+            if events.panel_state.is_open {
+                events.progression_panel.is_open = false;
+                events.progression_panel.confirm_respec = false;
+            }
+        } else {
+            events.panel_state.status_message =
+                "The crafting station is unavailable. Use [C] beside the Wayfarer's Anvil after clearing the courtyard.".to_owned();
+        }
+    }
     let mut hovering_ui = false;
     for interaction in &blockers {
         if *interaction != Interaction::None {
@@ -458,6 +484,32 @@ fn handle_ui_button_interactions(
                         "Select an inventory or equipped item first.".to_owned();
                 }
             },
+            UiActionButton::TemperSelected => {
+                if !at_station {
+                    events.panel_state.status_message = "Crafting requires proximity to the Wayfarer's Anvil.".to_owned();
+                    continue;
+                }
+                let Ok((_, inventory, equipment)) = player_query.single() else {
+                    events.panel_state.status_message = "Crafting unavailable: player state is missing.".to_owned();
+                    continue;
+                };
+                let target = match events.panel_state.selected {
+                    SelectedItemTarget::InventorySlot(slot) => inventory.inventory.get(slot)
+                        .map(|item| (CraftingTarget::InventorySlot(slot), item.instance_id)),
+                    SelectedItemTarget::EquipmentSlot(slot) => equipment.equipment.get(slot)
+                        .map(|item| (CraftingTarget::EquipmentSlot(slot), item.instance_id)),
+                    SelectedItemTarget::None => None,
+                };
+                if let Some((target, item_instance_id)) = target {
+                    if let Ok(recipe_id) = RecipeId::parse("recipe.temper_equipment") {
+                        events.crafting_requests.write(CraftingRequest { recipe_id, target, item_instance_id });
+                    } else {
+                        events.panel_state.status_message = "Crafting recipe identity is invalid.".to_owned();
+                    }
+                } else {
+                    events.panel_state.status_message = "Select an occupied equipment slot or inventory equipment item first.".to_owned();
+                }
+            }
             UiActionButton::SaveGame => {
                 events.save_requests.write(SaveLoadRequest::Save);
             }
@@ -466,6 +518,25 @@ fn handle_ui_button_interactions(
             }
         }
     }
+}
+
+fn is_at_crafting_station(
+    transform: &Transform,
+    campaign: &CampaignRuntime,
+    catalog: &GameCampaignCatalog,
+) -> bool {
+    if !catalog.is_valid()
+        || campaign.state.current_zone.as_str() != "zone.phase0_test_ground"
+        || !campaign.state.completed_objectives.iter().any(|id| id.as_str() == "obj.clear_courtyard")
+    {
+        return false;
+    }
+    let Some(zone) = catalog.catalog.zone(&campaign.state.current_zone) else {
+        return false;
+    };
+    let player = arpg_domain::navigation::PlanarPoint::new(transform.translation.x, transform.translation.z);
+    zone.location_triggers.iter().find(|trigger| trigger.id.as_str() == "loc.crafting_anvil")
+        .is_some_and(|station| player.distance(station.position) <= station.trigger_radius)
 }
 
 #[derive(SystemParam)]
