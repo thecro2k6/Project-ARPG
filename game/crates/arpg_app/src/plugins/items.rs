@@ -13,7 +13,8 @@ use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
 use arpg_domain::loot::{DeterministicRng, LootTableCatalog, roll_loot_table};
 use arpg_domain::navigation::PlanarPoint;
-use arpg_domain::save::{restore_from_save_ron, to_save_file_v4};
+use arpg_domain::replay::ReplayState;
+use arpg_domain::save::{restore_from_save_ron, to_save_file_v5};
 use arpg_domain::stats::{
     BaseCharacterStats, CharacterStatsBreakdown, ExternalStatModifiers,
     aggregate_character_stats_with_progression,
@@ -36,6 +37,22 @@ use crate::plugins::progression::{
 };
 use crate::plugins::world::{NavWorld, ZoneScopedEntity};
 use crate::states::AppState;
+
+/// Next deterministic crafting operation sequence, persisted in SaveFileV5.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct CraftingSequence {
+    pub next: u64,
+}
+
+impl Default for CraftingSequence {
+    fn default() -> Self { Self { next: 1 } }
+}
+
+/// Persistent Echo replay lifecycle, persisted in SaveFileV5.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct ReplayRuntime {
+    pub state: ReplayState,
+}
 
 /// Writes a save through a same-directory temporary file before replacing the destination.
 ///
@@ -409,6 +426,8 @@ impl Plugin for ItemsPlugin {
         app.init_resource::<GameItemCatalog>()
             .init_resource::<EncounterLootSeed>()
             .init_resource::<ItemIdCounter>()
+            .init_resource::<CraftingSequence>()
+            .init_resource::<ReplayRuntime>()
             .init_resource::<SaveFileConfig>()
             .init_resource::<InventoryPanelState>()
             .init_resource::<UiInputCapture>()
@@ -808,6 +827,8 @@ pub(crate) struct SaveLoadParams<'w, 's> {
     panel_state: ResMut<'w, InventoryPanelState>,
     progression_panel: ResMut<'w, ProgressionPanelState>,
     paid_enemy_xp: ResMut<'w, PaidEnemyXpLedger>,
+    crafting_sequence: ResMut<'w, CraftingSequence>,
+    replay_runtime: ResMut<'w, ReplayRuntime>,
 }
 
 pub(crate) fn process_save_load_requests(
@@ -891,7 +912,7 @@ pub(crate) fn process_save_load_requests(
                     current_breakdown.action_speed_multiplier;
 
                 let unclaimed_drops_not_saved = !world_pickups.is_empty();
-                let dto = to_save_file_v4(
+                let dto = to_save_file_v5(
                     params.id_counter.generator,
                     &player_inv.inventory,
                     &player_eq.equipment,
@@ -900,6 +921,8 @@ pub(crate) fn process_save_load_requests(
                     &params.campaign.state,
                     &player_health.health,
                     movement_state.state.position,
+                    params.crafting_sequence.next,
+                    &params.replay_runtime.state,
                 );
                 let encoded = match ron::ser::to_string_pretty(
                     &dto,
@@ -1001,6 +1024,8 @@ pub(crate) fn process_save_load_requests(
                 // Apply restored state atomically once full validation passes.
                 params.id_counter.generator = restored.id_generator;
                 params.paid_enemy_xp.paid_spawn_ids = restored.paid_enemy_xp;
+                params.crafting_sequence.next = restored.crafting_sequence;
+                params.replay_runtime.state = restored.replay;
                 params.campaign.state = restored.campaign;
                 player_inv.inventory = restored.inventory;
                 player_eq.equipment = restored.equipment;
