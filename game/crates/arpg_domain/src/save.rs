@@ -1072,7 +1072,9 @@ mod tests {
         let v2_migrated = parse_and_migrate_save_ron(
             &ron::to_string(&v2).map_err(|e| SaveError::MalformedFormat(e.to_string()))?,
         )?;
-        assert_eq!(v2_migrated.schema_version, 4);
+        assert_eq!(v2_migrated.schema_version, 5);
+        assert_eq!(v2_migrated.crafting_sequence, 1);
+        assert_eq!(v2_migrated.replay, ReplayState::default());
         assert_eq!(
             v2_migrated.campaign.current_zone.as_str(),
             "zone.phase0_test_ground"
@@ -1096,7 +1098,9 @@ mod tests {
         let v3_migrated = parse_and_migrate_save_ron(
             &ron::to_string(&v3).map_err(|e| SaveError::MalformedFormat(e.to_string()))?,
         )?;
-        assert_eq!(v3_migrated.schema_version, 4);
+        assert_eq!(v3_migrated.schema_version, 5);
+        assert_eq!(v3_migrated.crafting_sequence, 1);
+        assert_eq!(v3_migrated.replay, ReplayState::default());
         assert_eq!(v3_migrated.paid_enemy_xp, paid);
         assert!(
             v3_migrated
