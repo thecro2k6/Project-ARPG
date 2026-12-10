@@ -123,7 +123,7 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 - Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
 - Crafting station world interaction and crafting UI; runtime stat sync is wired through the existing equipment change system but requires verification.
 - Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
-- Active replay restoration policy and save/load guards; SaveFileV5 DTO/migrations and base runtime resources are now present.
+- Active replay reconstruction is not implemented. Save/load is explicitly blocked while a replay is active, and loading a V5 snapshot containing an active run is rejected until boss reconstruction is implemented. SaveFileV5 DTO/migrations and base runtime resources are present.
 - Full positive/negative content fixtures and end-to-end tests.
 
 ### Validation status
