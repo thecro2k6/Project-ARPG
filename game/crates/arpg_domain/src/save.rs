@@ -1,4 +1,4 @@
-//! Explicit versioned save/load DTOs, schema migration (`SaveFileV1 -> SaveFileV4`),
+//! Explicit versioned save/load DTOs, schema migration (`SaveFileV1 -> SaveFileV5`),
 //! and atomic state restoration validation.
 //!
 //! Per ADR-010, ADR-P022, ADR-P027, ADR-P028, and ADR-P034, persistence uses explicit
@@ -24,12 +24,13 @@ use crate::item::{EquipmentSlot, ItemCatalog, ItemError, ItemInstance, ItemRarit
 use crate::navigation::{NavGrid2d, PlanarPoint};
 use crate::passives::PassiveCatalog;
 use crate::progression::{CharacterProgression, ProgressionError};
+use crate::replay::{ReplayError, ReplayState};
 use crate::stats::{
     BaseCharacterStats, ExternalStatModifiers, aggregate_character_stats_with_progression,
 };
 
 /// Current explicit save schema version.
-pub const SAVE_SCHEMA_VERSION: u32 = 4;
+pub const SAVE_SCHEMA_VERSION: u32 = 5;
 
 #[derive(Deserialize)]
 struct SaveVersionHeader {
@@ -116,6 +117,33 @@ pub struct SaveFileV4 {
     pub player_position: [f32; 2],
 }
 
+/// Phase 7 explicit save DTO (schema_version = 5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SaveFileV5 {
+    /// Schema version (5).
+    pub schema_version: u32,
+    /// Monotonic counter floor for allocating future runtime item instance IDs.
+    pub next_item_instance_id: u64,
+    /// Occupied inventory slots.
+    pub inventory_slots: Vec<SavedInventorySlot>,
+    /// Currently equipped items across slots.
+    pub equipment: SavedEquipment,
+    /// Saved character progression snapshot.
+    pub progression: SavedProgression,
+    /// Stable enemy spawn identities whose XP reward has already been paid.
+    pub paid_enemy_xp: BTreeSet<EnemySpawnId>,
+    /// Persistent campaign snapshot.
+    pub campaign: SavedCampaignState,
+    /// Player current remaining health.
+    pub player_current_health: f32,
+    /// Player planar world coordinates (x, z) within campaign.current_zone.
+    pub player_position: [f32; 2],
+    /// Next non-zero crafting operation sequence; used for deterministic affix selection.
+    pub crafting_sequence: u64,
+    /// Persisted Echo replay run identity, seed, status, and reward ledger.
+    pub replay: ReplayState,
+}
+
 impl From<SaveFileV2> for SaveFileV3 {
     fn from(v2: SaveFileV2) -> Self {
         Self {
@@ -138,7 +166,7 @@ impl From<SaveFileV3> for SaveFileV4 {
         let migrated_campaign =
             CampaignRuntimeState::from_legacy_migration(&v3.paid_enemy_xp, &catalog);
         Self {
-            schema_version: SAVE_SCHEMA_VERSION,
+            schema_version: 4,
             next_item_instance_id: v3.next_item_instance_id,
             inventory_slots: v3.inventory_slots,
             equipment: v3.equipment,
@@ -304,6 +332,10 @@ pub struct SavedRolledModifier {
 /// Validated runtime snapshot extracted from [`SaveFileV4`] (migrated from `V1`, `V2`, or `V3`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RestoredGameState {
+    /// Next non-zero deterministic crafting operation sequence.
+    pub crafting_sequence: u64,
+    /// Restored Echo replay lifecycle and reward ledger.
+    pub replay: ReplayState,
     /// Reconstructed monotonic ID generator advanced past all loaded instances.
     pub id_generator: ItemInstanceIdGenerator,
     /// Reconstructed fixed-slot player inventory.
@@ -356,6 +388,10 @@ pub enum SaveError {
     InvalidHealth(CombatError),
     /// Saved player position was non-finite or unwalkable on [`NavGrid2d`].
     InvalidPosition,
+    /// Saved crafting sequence was zero.
+    InvalidCraftingSequence,
+    /// Saved Echo replay state violated run/reward invariants.
+    Replay(ReplayError),
 }
 
 impl fmt::Display for SaveError {
@@ -461,15 +497,74 @@ pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV4, SaveError> {
     }
 }
 
-/// Explicitly validates a [`SaveFileV4`] envelope against `SAVE_SCHEMA_VERSION`.
-pub fn migrate_save_to_current(save: SaveFileV4) -> Result<SaveFileV4, SaveError> {
-    if save.schema_version != SAVE_SCHEMA_VERSION {
-        return Err(SaveError::UnsupportedSchemaVersion {
-            found: save.schema_version,
-            supported: SAVE_SCHEMA_VERSION,
-        });
+/// Converts a legacy V4 snapshot into V5 with default Phase 7 crafting/replay state.
+pub fn migrate_v4_to_v5(v4: SaveFileV4) -> Result<SaveFileV5, SaveError> {
+    if v4.schema_version != 4 {
+        return Err(SaveError::UnsupportedSchemaVersion { found: v4.schema_version, supported: SAVE_SCHEMA_VERSION });
     }
-    Ok(save)
+    Ok(SaveFileV5 {
+        schema_version: SAVE_SCHEMA_VERSION,
+        next_item_instance_id: v4.next_item_instance_id,
+        inventory_slots: v4.inventory_slots,
+        equipment: v4.equipment,
+        progression: v4.progression,
+        paid_enemy_xp: v4.paid_enemy_xp,
+        campaign: v4.campaign,
+        player_current_health: v4.player_current_health,
+        player_position: v4.player_position,
+        crafting_sequence: 1,
+        replay: ReplayState::default(),
+    })
+}
+
+/// Conversion contract used by restoration so callers may provide current V5 or legacy V4.
+pub trait IntoSaveFileV5 {
+    fn into_save_file_v5(self) -> Result<SaveFileV5, SaveError>;
+}
+
+impl IntoSaveFileV5 for SaveFileV5 {
+    fn into_save_file_v5(self) -> Result<SaveFileV5, SaveError> {
+        if self.schema_version != SAVE_SCHEMA_VERSION {
+            return Err(SaveError::UnsupportedSchemaVersion { found: self.schema_version, supported: SAVE_SCHEMA_VERSION });
+        }
+        Ok(self)
+    }
+}
+
+impl IntoSaveFileV5 for SaveFileV4 {
+    fn into_save_file_v5(self) -> Result<SaveFileV5, SaveError> {
+        migrate_v4_to_v5(self)
+    }
+}
+
+/// Validates a current V5 envelope or migrates a legacy V4 envelope.
+pub fn migrate_save_to_current(save: impl IntoSaveFileV5) -> Result<SaveFileV5, SaveError> {
+    save.into_save_file_v5()
+}
+
+/// Parses raw RON save text (V1 through V5) and migrates cleanly to SaveFileV5.
+pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV5, SaveError> {
+    let header: SaveVersionHeader = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+    match header.schema_version {
+        5 => ron::from_str::<SaveFileV5>(raw).map_err(|err| SaveError::MalformedFormat(err.to_string())),
+        4 => {
+            let v4: SaveFileV4 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            migrate_v4_to_v5(v4)
+        }
+        3 => {
+            let v3: SaveFileV3 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            migrate_v4_to_v5(migrate_v3_to_v4(v3)?)
+        }
+        2 => {
+            let v2: SaveFileV2 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            migrate_v4_to_v5(migrate_v3_to_v4(migrate_v2_to_v3(v2)?)?)
+        }
+        1 => {
+            let v1: SaveFileV1 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            migrate_v4_to_v5(migrate_v3_to_v4(migrate_v2_to_v3(migrate_v1_to_v2(v1)?)?)?)
+        }
+        other => Err(SaveError::UnsupportedSchemaVersion { found: other, supported: SAVE_SCHEMA_VERSION }),
+    }
 }
 
 /// Captures live runtime domain state into a Phase 4 [`SaveFileV1`] DTO (for tests and tooling).
@@ -553,6 +648,34 @@ pub fn to_save_file_v4(
 ) -> SaveFileV4 {
     let (inventory_slots, saved_eq) = encode_items(inventory, equipment);
     SaveFileV4 {
+        schema_version: 4,
+        next_item_instance_id: id_generator.peek_next(),
+        inventory_slots,
+        equipment: saved_eq,
+        progression: SavedProgression::from_domain(progression),
+        paid_enemy_xp: paid_enemy_xp.clone(),
+        campaign: SavedCampaignState::from_domain(campaign),
+        player_current_health: health.current(),
+        player_position: [position.x, position.z],
+    }
+}
+
+/// Captures all current gameplay progression plus Phase 7 crafting/replay state.
+#[must_use]
+pub fn to_save_file_v5(
+    id_generator: ItemInstanceIdGenerator,
+    inventory: &Inventory,
+    equipment: &EquipmentState,
+    progression: &CharacterProgression,
+    paid_enemy_xp: &BTreeSet<EnemySpawnId>,
+    campaign: &CampaignRuntimeState,
+    health: &Health,
+    position: PlanarPoint,
+    crafting_sequence: u64,
+    replay: &ReplayState,
+) -> SaveFileV5 {
+    let (inventory_slots, saved_eq) = encode_items(inventory, equipment);
+    SaveFileV5 {
         schema_version: SAVE_SCHEMA_VERSION,
         next_item_instance_id: id_generator.peek_next(),
         inventory_slots,
@@ -562,6 +685,8 @@ pub fn to_save_file_v4(
         campaign: SavedCampaignState::from_domain(campaign),
         player_current_health: health.current(),
         player_position: [position.x, position.z],
+        crafting_sequence,
+        replay: replay.clone(),
     }
 }
 
@@ -599,7 +724,7 @@ fn encode_items(
 /// active checkpoint ownership, and `player_position` walkability inside the destination zone's
 /// [`NavGrid2d`] are strictly verified before returning success.
 pub fn restore_from_save_file(
-    raw_save: SaveFileV4,
+    raw_save: impl IntoSaveFileV5,
     item_catalog: &ItemCatalog,
     passive_catalog: &PassiveCatalog,
     campaign_catalog: Option<&CampaignCatalog>,
@@ -608,6 +733,8 @@ pub fn restore_from_save_file(
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
     let save = migrate_save_to_current(raw_save)?;
+    if save.crafting_sequence == 0 { return Err(SaveError::InvalidCraftingSequence); }
+    save.replay.validate().map_err(SaveError::Replay)?;
     let mut id_generator = ItemInstanceIdGenerator::from_next_id(save.next_item_instance_id)
         .map_err(SaveError::InvalidInstanceId)?;
 
@@ -693,6 +820,8 @@ pub fn restore_from_save_file(
     }
 
     Ok(RestoredGameState {
+        crafting_sequence: save.crafting_sequence,
+        replay: save.replay,
         id_generator,
         inventory,
         equipment,
@@ -714,9 +843,9 @@ pub fn restore_from_save_ron(
     external_mods: &ExternalStatModifiers,
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
-    let save_v4 = parse_and_migrate_save_ron(raw_ron)?;
+    let save_v5 = parse_and_migrate_save_ron(raw_ron)?;
     restore_from_save_file(
-        save_v4,
+        save_v5,
         item_catalog,
         passive_catalog,
         campaign_catalog,
