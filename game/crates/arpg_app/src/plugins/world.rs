@@ -357,12 +357,16 @@ pub(crate) fn spawn_zone_environment(
 fn setup_test_environment(
     mut commands: Commands,
     campaign_catalog: Res<GameCampaignCatalog>,
-    campaign: Res<CampaignRuntime>,
+    mut campaign: ResMut<CampaignRuntime>,
     mut nav_world: ResMut<NavWorld>,
     existing_lights: Query<(), With<DirectionalLight>>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
+    if !campaign_catalog.is_valid() {
+        campaign.status_message = "CAMPAIGN CONTENT ERROR — gameplay disabled. Check assets/data and the content validator.".to_owned();
+        return;
+    }
     if existing_lights.is_empty() && meshes.is_some() {
         commands.spawn((
             DirectionalLight {
