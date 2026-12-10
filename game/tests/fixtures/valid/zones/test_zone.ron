@@ -1,5 +1,17 @@
 (
     content_version: 1,
-    id: "zone.test_arena",
-    display_name: "Test Arena",
+    id: "zone.fixture_start",
+    display_name: "Fixture Start",
+    layout: Some((
+        half_extent: 12.0,
+        cell_size: 0.5,
+        agent_radius: 0.45,
+        max_click_clamp_radius: 4.0,
+        default_entry: (x: 0.0, z: 2.0),
+        obstacles: [],
+        transitions: [],
+        checkpoints: [],
+        location_triggers: [],
+        encounters: [],
+    )),
 )
