@@ -42,7 +42,7 @@
 ## Audit findings carried forward
 
 - Static hygiene audit executed across all `39` Rust source files and `48` RON files on 2026-12-10 (`unsafe` = 0, `.unwrap()` = 0, `.expect()` = 0, `arpg_domain` Bevy code refs = 0, RON delimiter/cross-ref audit clean, missing `pub` item/field/enum docs = 0). Static checks do not substitute for `rustc`/`cargo` compilation, tests, Clippy, or native gameplay testing.
-- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`) and Phase 5 audit findings (`R-022`–`R-025`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`) and Phase 5 audit findings (`R-022`–`R-028`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
 
 ## Current next milestone
 
