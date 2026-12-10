@@ -106,11 +106,7 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
                     }
                 }
             }
-            Err(err) => Err(if err.kind() == io::ErrorKind::AlreadyExists {
-                rename_error
-            } else {
-                err
-            }),
+            Err(err) => Err(err),
         }
     })();
     if temp_path.exists() {
