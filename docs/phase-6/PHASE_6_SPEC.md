@@ -126,7 +126,7 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 ## 5. Runtime Integration (`arpg_app`)
 
 - `CampaignPlugin` manages `GameCampaignCatalog`, `CampaignRuntime`, `ZoneScopedEntity`, `ZoneInteractRequest`, `RespawnAtCheckpointRequest`, and the minimal top-right Campaign HUD (`UiBlockerNode`).
-- **Fail-closed content rule:** if the required authored campaign bundle is missing, malformed, or invalid, initial zone setup, enemy spawning, campaign tracking/interactions, zone reloads, and save/load must be disabled. A built-in baseline may exist only as an inert resource-construction placeholder and must never be used for gameplay when loading fails.
+- **Fail-closed content rule:** if the required authored campaign bundle is missing, malformed, or invalid, initial zone setup, world input, enemy spawning, campaign tracking/interactions, zone reloads, and save/load must be disabled. A built-in baseline may exist only as an inert resource-construction placeholder and must never be used for gameplay when loading fails.
 - `ActionBindings` adds `interact_key: KeyCode::KeyE` and `respawn_key: KeyCode::KeyR`.
 - `GameplaySet::Input` reads `nav_world.half_extent()` rather than a hardcoded extent constant so zones of varying sizes support accurate ground clicks and cursor aim.
 - Saving (`[F5]`) writes `SaveFileV4`; Loading (`[F9]`) validates against `GameCampaignCatalog` + `GameItemCatalog` + `GamePassiveCatalog`, swaps/reloads the destination zone atomically, places player and camera cleanly, and clears transient `WorldPickup`s.
@@ -136,6 +136,6 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 
 - Populated the campaign manifest, all four objective definitions, and all three zone layouts; repaired the valid content-check fixture's zone/campaign/objective files.
 - Runtime campaign entry points reject missing/invalid authored campaign content. The built-in baseline is retained only as an inert resource-construction placeholder.
-- Encounter state is reconciled against `PaidEnemyXpLedger` after startup/load so a fully defeated encounter cannot remain incomplete because its final clear event was not saved.
+- Encounter state is reconciled against `PaidEnemyXpLedger` after startup/load so a fully defeated encounter cannot remain incomplete because its final clear event was not saved. Domain regression tests cover partial paid sets, full completion, and idempotent repeat reconciliation (source added; execution pending).
 - Ground drops follow ADR-P035: unclaimed drops are forfeited on zone departure, save load, or cross-zone recovery; the player receives a status warning. This does not provide persistent world-drop recovery.
 - Cargo/content validation and native checks remain **NOT RUN**; RON syntax and runtime behavior still require local verification.
