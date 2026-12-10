@@ -26,7 +26,7 @@ use crate::states::AppState;
 /// parallel or extreme near-horizon intersections.
 const MIN_RAY_PLANE_DOT: f32 = 1e-4;
 
-/// Configurable mouse and keyboard bindings for Phase 3/4 combat, pickups, UI, and saves.
+/// Configurable mouse and keyboard bindings for Phase 3–5 combat, pickups, UI, progression, and saves.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionBindings {
     /// Mouse button binding for Basic Strike (default: `MouseButton::Right`).
