@@ -890,6 +890,7 @@ pub(crate) fn process_save_load_requests(
                 movement_mods.modifiers.action_speed_multiplier =
                     current_breakdown.action_speed_multiplier;
 
+                let unclaimed_drops_not_saved = !world_pickups.is_empty();
                 let dto = to_save_file_v4(
                     params.id_counter.generator,
                     &player_inv.inventory,
@@ -925,8 +926,13 @@ pub(crate) fn process_save_load_requests(
                 }
                 match write_save_atomically(&params.save_config.path, encoded.as_bytes()) {
                     Ok(()) => {
+                        let drop_notice = if unclaimed_drops_not_saved {
+                            " Unclaimed ground drops are not included in this save."
+                        } else {
+                            ""
+                        };
                         let msg = format!(
-                            "Saved to '{}'.",
+                            "Saved to '{}'.{drop_notice}",
                             params.save_config.path.display()
                         );
                         params.panel_state.status_message = msg.clone();
