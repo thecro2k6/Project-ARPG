@@ -110,17 +110,20 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
   - Domain tests for successful tempering and failure atomicity.
 - Added inventory/equipment primitives for exact material quantity consumption and stable-instance replacement, with explicit inventory errors.
 - Added pure-domain Echo replay lifecycle in arpg_domain::replay:
-  - Atomic entry-material consumption + monotonic run allocation.
-  - Deterministic run seed, active/completed/failed/abandoned states, and idempotent rewarded-run ledger.
-  - Domain tests for entry transaction, failed entry rollback, completion, and reward idempotency.
-- Registered boss, crafting, and replay modules in arpg_domain.
+  - Catalog-validated supply entry material, atomic consumption + monotonic run allocation.
+  - Deterministic run seed, active/completed/failed/abandoned states, persisted reward ledger, and idempotent completion.
+  - Domain tests for entry transaction, failed entry rollback, completion, reward idempotency, and RON state round-trip.
+- Added Phase 7 RON schemas for boss and crafting recipe definitions, loader support, domain validation, positive/negative fixtures, and content-checker reporting.
+- Authored The Obsidian Warden boss definition, Temper Equipment recipe, and dedicated Obsidian Echo loot table.
+- Extended GameItemCatalog with authored boss/recipe catalogs and a Phase 7 load-error gate; no built-in boss/recipe fallback is playable.
+- Added SaveFileV5 with crafting sequence and replay state; implemented V1–V4 migration to V5 and restore-time replay invariant validation.
+- Added runtime crafting request processing with deterministic sequence advancement and atomic domain mutation. UI/station interaction is not yet implemented.
 
 ### Not implemented yet
-- Boss/recipe/replay authored RON schemas, loader/catalog integration, and content-check validation.
 - Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
-- Crafting station world interaction, crafting UI, and equipped-item runtime stat refresh.
+- Crafting station world interaction and crafting UI; runtime stat sync is wired through the existing equipment change system but requires verification.
 - Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
-- SaveFileV5, migrations, replay/crafting state persistence, and runtime save/load guards.
+- Active replay restoration policy and save/load guards; SaveFileV5 DTO/migrations and base runtime resources are now present.
 - Full positive/negative content fixtures and end-to-end tests.
 
 ### Validation status
