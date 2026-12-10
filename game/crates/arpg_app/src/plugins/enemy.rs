@@ -115,7 +115,7 @@ pub struct EnemyCombatState {
 }
 
 /// Deterministic encounter spawn index used for reproducible Phase 4 loot seeds.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct EnemyDropMeta {
     /// Stable authored identity used by persistent reward tracking.
     pub spawn_id: EnemySpawnId,
