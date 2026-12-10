@@ -281,7 +281,7 @@ This ledger supplements those documents; it does not replace phase specification
 ## 14. Full repository static audit and corrective changes — 2026-12-10
 
 **Audit base:** latest `main` at start of audit was `5932334dad39a0983ae48812542b5736f280ffb3`.  
-**Audit scope:** repository tree, all 54 tracked files under `/game`, Rust manifests/domain/content/runtime systems, RON assets and fixtures, current project specifications/status/decision records, and the root workbench's export, embedded templates, and RON validator.  
+**Audit scope:** repository tree inventory (54 tracked files under `/game`); source inspection of Rust manifests, domain/content/runtime systems, representative RON assets and fixtures; current project specifications/status/decision records; and the root workbench's export, embedded templates, and RON validator.  
 **Review type:** source and documentation inspection through GitHub. No Rust toolchain or local workbench dependency installation was available in the audit container.
 
 ### R-011 — Movement-producing action policy was accepted in unsupported lifecycle phases
