@@ -846,6 +846,31 @@ pub(crate) fn process_save_load_requests(
     for request in params.requests.read() {
         match request {
             SaveLoadRequest::Save => {
+                // Progression/equipment commands and F5 can arrive in the same frame.
+                // Reconcile against the authoritative aggregate before capturing health so
+                // a max-HP reduction cannot produce a save whose current HP exceeds its max.
+                let progression_mods = player_prog
+                    .progression
+                    .stat_modifiers(&params.passive_catalog.catalog);
+                let current_breakdown = aggregate_character_stats_with_progression(
+                    &base_stats.base,
+                    &progression_mods,
+                    &base_stats.external,
+                    &player_eq.equipment,
+                    &params.item_catalog.items,
+                );
+                if let Err(err) = player_health.health.reconcile_max_health(current_breakdown.max_health) {
+                    let msg = format!("Save rejected while reconciling effective health: {err}");
+                    params.panel_state.status_message = msg.clone();
+                    params.progression_panel.status_message = msg;
+                    continue;
+                }
+                effective_stats.breakdown = current_breakdown;
+                movement_mods.modifiers.movement_speed_multiplier =
+                    current_breakdown.movement_speed_multiplier;
+                movement_mods.modifiers.action_speed_multiplier =
+                    current_breakdown.action_speed_multiplier;
+
                 let dto = to_save_file_v2(
                     params.id_counter.generator,
                     &player_inv.inventory,
