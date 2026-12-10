@@ -231,7 +231,7 @@ pub struct RestoredGameState {
 pub enum SaveError {
     /// RON save file failed syntax or field deserialization.
     MalformedFormat(String),
-    /// Save schema version is unsupported (`!= 1 && != 2`).
+    /// Save schema version is unsupported (not one of the supported versions 1, 2, or 3).
     UnsupportedSchemaVersion {
         /// Found schema version.
         found: u32,
@@ -453,7 +453,7 @@ fn encode_items(
     (inventory_slots, saved_eq)
 }
 
-/// Validates and converts a [`SaveFileV2`] DTO into atomic domain state without partial updates.
+/// Validates and converts a [`SaveFileV3`] DTO into atomic domain state without partial updates.
 pub fn restore_from_save_file(
     raw_save: SaveFileV3,
     item_catalog: &ItemCatalog,
@@ -545,9 +545,9 @@ pub fn restore_from_save_ron(
     external_mods: &ExternalStatModifiers,
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
-    let save_v2 = parse_and_migrate_save_ron(raw_ron)?;
+    let save_v3 = parse_and_migrate_save_ron(raw_ron)?;
     restore_from_save_file(
-        save_v2,
+        save_v3,
         item_catalog,
         passive_catalog,
         base_stats,
