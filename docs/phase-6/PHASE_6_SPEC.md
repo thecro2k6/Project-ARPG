@@ -20,6 +20,7 @@ Phase 6 transforms Project ARPG from a single-courtyard combat/gear/progression 
    - Atomic zone swap: despawns all `ZoneScopedEntity` entities, rebuilds `NavWorld` for destination zone bounds/obstacles, spawns destination environment & uncleared encounters, snaps player and camera to authored `arrival_point`, and resets stale navigation/action/target/evade/pickup states.
 3. **Zone Revisits Without Duplication:**
    - Cleared encounters (`cleared_encounters`), defeated spawns (`paid_enemy_xp`), and claimed milestone rewards (`consumed_rewards`) never re-spawn or pay twice across revisits or save reloads.
+   - Reconcile encounter completion against the durable paid-spawn ledger after startup/load. If every authored spawn is paid but the encounter-clear event was not recorded, apply the clear event once and grant only rewards not already in `consumed_rewards`.
 4. **Data-Driven Campaign Objectives DAG (`assets/data/objectives/*.ron`):**
    - Pure-domain `ObjectiveDefinition` / `ObjectiveStatus` (`NotStarted`, `Active`, `Completed`), prerequisite DAG, event-driven completion (`ZoneEntered`, `EnemySpawnDefeated`, `EncounterCleared`, `LocationReached`, `CheckpointActivated`), and idempotent reward grants.
 5. **Checkpoints & Death Recovery (`[E]` activate, `[R]` / UI button respawn):**
@@ -118,12 +119,23 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 - Retains explicit DTOs & migrations: `SaveFileV1 -> SaveFileV2 -> SaveFileV3 -> SaveFileV4`, `V2 -> V3 -> V4`, and `V3 -> V4`.
 - Validation ensures unknown/corrupt future schemas, unknown zones, unknown checkpoints, invalid objective DAG state, unknown encounters/rewards, or unwalkable `player_position` in `current_zone` fail atomically without mutating live ECS or campaign state.
 - Atomic staged write (`write_save_atomically`) is preserved.
+- **Ground-loot policy (ADR-P035):** Uncollected `WorldPickup` entities are intentionally transient and are not serialized. They are forfeited when leaving a zone, loading a save, or performing cross-zone checkpoint recovery. The runtime must tell the player when a zone reload discards any unclaimed drops. Collected inventory items remain fully persistent. This is an explicit trade-off; do not imply unclaimed loot survives a zone or application reload.
 
 ---
 
 ## 5. Runtime Integration (`arpg_app`)
 
 - `CampaignPlugin` manages `GameCampaignCatalog`, `CampaignRuntime`, `ZoneScopedEntity`, `ZoneInteractRequest`, `RespawnAtCheckpointRequest`, and the minimal top-right Campaign HUD (`UiBlockerNode`).
+- **Fail-closed content rule:** if the required authored campaign bundle is missing, malformed, or invalid, initial zone setup, enemy spawning, campaign tracking/interactions, zone reloads, and save/load must be disabled. A built-in baseline may exist only as an inert resource-construction placeholder and must never be used for gameplay when loading fails.
 - `ActionBindings` adds `interact_key: KeyCode::KeyE` and `respawn_key: KeyCode::KeyR`.
 - `GameplaySet::Input` reads `nav_world.half_extent()` rather than a hardcoded extent constant so zones of varying sizes support accurate ground clicks and cursor aim.
 - Saving (`[F5]`) writes `SaveFileV4`; Loading (`[F9]`) validates against `GameCampaignCatalog` + `GameItemCatalog` + `GamePassiveCatalog`, swaps/reloads the destination zone atomically, places player and camera cleanly, and clears transient `WorldPickup`s.
+
+
+## 6.1 Audit corrections (2026-12-10)
+
+- Populated the campaign manifest, all four objective definitions, and all three zone layouts; repaired the valid content-check fixture's zone/campaign/objective files.
+- Runtime campaign entry points reject missing/invalid authored campaign content. The built-in baseline is retained only as an inert resource-construction placeholder.
+- Encounter state is reconciled against `PaidEnemyXpLedger` after startup/load so a fully defeated encounter cannot remain incomplete because its final clear event was not saved.
+- Ground drops follow ADR-P035: unclaimed drops are forfeited on zone departure, save load, or cross-zone recovery; the player receives a status warning. This does not provide persistent world-drop recovery.
+- Cargo/content validation and native checks remain **NOT RUN**; RON syntax and runtime behavior still require local verification.
