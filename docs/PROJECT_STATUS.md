@@ -1,7 +1,7 @@
 # Project Status
 
 **As of:** 2026-12-10  
-**Current milestone:** Phase 6 — Zones and Campaign Loop implemented substantially in `/game` source (**In progress**, static audit and Rust/native validation outstanding; Phase 0–5 acceptance validation remains pending).
+**Current milestone:** Phase 7 — Bosses, Crafting, and Replay (**In progress**; domain/content/save foundations and station-gated crafting are present, but boss and Echo replay runtime integration remain incomplete. Phases 0–6 remain unaccepted pending source corrections and Rust/native validation).
 
 ## Confirmed
 
@@ -62,13 +62,13 @@ Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010
 - Populated the previously zero-byte authored campaign manifest, all four objective definitions, and all three zone layouts. The Ashen Courtyard, Forgotten Ruins, and Obsidian Sanctum now have concrete RON layout, topology, and encounter data.
 - Repaired the valid content-check fixture's zone, campaign, and objective files; replaced zero-byte negative campaign/objective/transition fixtures with structural missing-zone, cyclic-objective, and blocked-arrival cases.
 - Added `GameCampaignCatalog::is_valid()`. Missing required content now produces a load error rather than reporting success with a baseline fallback.
-- Gated initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations on validated authored campaign content. The built-in baseline catalog is an inert resource-construction placeholder only.
+- Gated initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations on validated authored campaign content. **A cross-phase audit found that `spawn_player` itself is not gated** and can still create the player when the catalog is invalid; see R-038. The built-in baseline catalog is an inert resource-construction placeholder only.
 - Added pure-domain paid-spawn reconciliation and regression test definitions for partial/full paid encounters, objective completion, and idempotent repeat processing. Campaign tracking invokes this after the XP award system so a save/load boundary cannot leave a fully defeated encounter incomplete.
 - Adopted ADR-P035: unclaimed ground drops are transient and forfeited on zone departure, save load, or cross-zone checkpoint recovery. Player-facing status messages warn when this occurs. Collected inventory items remain persistent.
 - Added ADR-P036 for encounter reconciliation and updated the Phase 6 specification.
 
 ### Current assessment
-These source corrections address the fail-open campaign fallback and the save-boundary encounter-completion edge case. The formerly empty campaign assets are now populated. Unclaimed world drops are intentionally not persisted; this is an explicit design trade-off, not a claim that loot survives zone/application reloads. Phase 6 remains **In progress**, not accepted.
+These source corrections address most fail-closed campaign paths and the save-boundary encounter-completion edge case, but they do **not** fully close R-032: `PlayerPlugin::spawn_player` is registered independently and does not inspect `GameCampaignCatalog::is_valid()`. Invalid/missing authored campaign content can therefore still create a player entity, even though world setup and normal input are disabled. The formerly empty campaign assets are now populated. Unclaimed world drops are intentionally transient and are forfeited on zone departure, save load, and cross-zone checkpoint recovery; player-facing notices are authored for these boundaries. This is an explicit design trade-off, not a persistence guarantee. Phase 6 remains **In progress**, not accepted.
 
 ### Validation status
 - `cargo generate-lockfile`: **NOT RUN**
@@ -82,13 +82,14 @@ These source corrections address the fail-open campaign fallback and the save-bo
 
 ### Remaining risks
 - RON deserialization and all cross-references need execution through the content checker; Cargo is unavailable in this environment.
-- Fail-closed guards are source-level only; verify all gameplay/input systems remain inert enough when authored campaign loading fails.
+- **R-038 (High):** `game/crates/arpg_app/src/plugins/player.rs::spawn_player` has no `GameCampaignCatalog` parameter or validity guard. `PlayerPlugin` registers it on `OnEnter(AppState::InWorld)` independently of `WorldPlugin::setup_test_environment`; invalid campaign content can therefore still spawn the player. A regression test and fail-closed guard are required. The test-first correction was not applied because no Rust toolchain is available to demonstrate RED→GREEN.
+- Other fail-closed guards are source-level only; verify all gameplay/input systems remain inert when authored campaign loading fails.
 - Verify reconciliation ordering relative to XP award, save/load restoration, and encounter spawning on a Rust-enabled PC.
 - Verify native geometry, obstacle/navigation parity, reachable interactables, UI warnings, and cross-zone recovery.
 - Legacy V1/V2/V3 migration behavior still requires executed regression tests against the actual authored campaign catalog.
 
 ### Current next milestone
-On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, and `cargo run -p arpg_content_check -- assets/data`; then launch the native app and execute the Phase 6 transition, encounter, loot-policy, checkpoint, and save/restart scenarios. Do not mark Phase 0–6 accepted without recorded evidence.
+On the Rust-enabled PC, first add and run the R-038 regression test (confirm RED), apply the spawn guard, and confirm GREEN. Then run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, and `cargo run -p arpg_content_check -- assets/data`; launch the native app and execute Phase 0–7 scenarios, including campaign fail-closed startup, Phase 6 transitions/encounters/loot/checkpoints/save-restart, and Phase 7 crafting/boss/replay. Do not mark any phase accepted without its recorded evidence.
 
 
 ## Phase 7 — Bosses, Crafting, and Replay (In Progress)
@@ -121,7 +122,7 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 
 ### Not implemented yet
 - Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
-- Crafting station and minimal tempering UI source are implemented; native interaction and equipped-item stat reconciliation remain unverified.
+- The Wayfarer's Anvil station trigger, [C] proximity interaction, Temper Selected UI action, and authoritative station/objective/proximity/alive-state validation are implemented in source. Native interaction and equipped-item stat reconciliation remain unverified.
 - Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
 - Active replay reconstruction is not implemented. Save/load is explicitly blocked while a replay is active, and loading a V5 snapshot containing an active run is rejected until boss reconstruction is implemented. SaveFileV5 DTO/migrations and base runtime resources are present.
 - Full positive/negative content fixtures and end-to-end tests.
@@ -132,7 +133,7 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 - Source tests are authored but not executed; no claim of compilation or passing tests is made.
 
 ### Phase 7 assessment
-Phase 7 is **In Progress**. The pure-domain foundations and crafting station interaction are present, but the game does not yet expose the Obsidian Warden boss encounter or Echo replay challenge in the Bevy runtime. Phase 6 remains In Progress and unaccepted pending its own PC/native validation.
+Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafting interaction are present, but the game does not yet expose the Obsidian Warden boss encounter or Echo replay challenge in the Bevy runtime. Active replay reconstruction is also absent; save/load is blocked during active runs and active-run snapshots are rejected. Phase 6 remains In Progress and unaccepted. R-038 is a newly confirmed Phase 6 fail-closed startup gap that also affects the Phase 7 startup path.
 
 
 ### Phase 7 correction — transactional Echo reward completion (2026-12-10)
@@ -163,3 +164,14 @@ Phase 7 is **In Progress**. The pure-domain foundations and crafting station int
 - R-035 is corrected in source; no runtime verification is claimed.
 - Commits: `170f61e`, `cfda079`, `08a5481`.
 - Validation remains **NOT RUN**.
+
+
+## Cross-phase audit execution — 2026-12-10
+
+- Reviewed the authoritative `/game` runtime and the Phase 1–7 specifications against their current plugin registration, gameplay schedule, content validation, save DTOs/migrations, and documented acceptance criteria.
+- Phase 1 movement remains click-directed with the existing deterministic navigation domain and ordered Bevy integration; Phase 2's auto-repeat harness remains superseded by Phase 3's explicit action model. Phase 3 retains explicit player-issued actions, independent movement/action policies, telegraph resolution, and evade-before-enemy-resolution ordering. No new source correction was applied to these phases during this pass because Cargo tests could not be executed.
+- Phase 4 item/inventory/equipment and atomic save-write foundations, Phase 5 progression/passive/XP-ledger foundations, and Phase 6 campaign/encounter persistence were reviewed at source level. Existing findings and validation debt remain applicable; this pass does not claim those systems compile or pass tests.
+- Phase 6 R-032 is **not fully resolved**: most campaign entry points check `GameCampaignCatalog::is_valid()`, but `spawn_player` does not. See R-038. R-033's transient-drop forfeiture policy is intentional: unclaimed drops are not serialized and are forfeited on zone departure, save load, or cross-zone checkpoint recovery. Player-facing warning strings are present in the relevant interaction/save paths; native presentation is not verified.
+- Phase 7 boss/crafting/replay domain and content foundations, SaveFileV5/migrations, and station-gated crafting UI are present. Boss encounter runtime, first-clear reward integration, Echo Altar/run runtime, replay reward integration, and active-run reconstruction remain incomplete.
+- **Source correction deliberately deferred:** no Rust toolchain is installed in this execution environment (`cargo` and `rustc` were not found). Per the approved plan's TDD gate, no player-spawn production change was made without first adding and observing a failing regression test and then verifying it passes.
+- **Validation:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native Bevy smoke tests remain **NOT RUN / NOT VERIFIED**. The historical 139-test count above is a Phase 5 source snapshot, not a current Phase 1–7 test inventory.
