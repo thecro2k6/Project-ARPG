@@ -84,6 +84,8 @@ Phase 5 delivers a bounded, deterministic, data-driven character progression sli
   - `refund_passive(id, catalog)`: rejects unknown or unallocated node, and **rejects if any currently allocated node lists `id` as a prerequisite** (graph prerequisite invariants cannot be broken). Restores `node.point_cost`.
   - `respec_all(catalog)`: resets attributes to `5/5/5`, clears all allocated passives, and restores exact earned attribute points (`(level - 1) * 2`) and passive points (`level - 1`) atomically at `0` cost (reserved for future currency cost when economy/vendors exist).
 
+The runtime `CharacterProgression` aggregate is intentionally not directly Serde-deserializable. Save restoration must use `SavedProgression::to_domain` / `CharacterProgression::from_parts_validated` against the active `PassiveCatalog`, preventing deserialization from bypassing progression invariants.
+
 ### 3.5 Authored Passive Graph Layout (`assets/data/passives/*.ron`)
 1. `passive.battle_origin` (root, cost `1`): `+10.0 MaxHealthBonus`, `+1.0 FlatStrikeDamage`
 2. `passive.heavy_impact` (prereq: `passive.battle_origin`, cost `1`): `+2.5 FlatStrikeDamage`, `+0.10 PercentStrikeDamage`
