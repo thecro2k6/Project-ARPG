@@ -1,12 +1,12 @@
-# Engineering Audit Findings — Phase 0 through Phase 5
+# Engineering Audit Findings — Phase 0 through Phase 6
 
 **Audit date:** 2026-12-10  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** R-030 persistent enemy reward ledger corrected in source and documentation; Rust toolchain and native runtime validation remain unavailable.  
-**Phase state:** Phase 0 through Phase 5 remain unaccepted (**In progress** / awaiting Cargo & native validation).
+**Audit state:** R-030 persistent enemy reward ledger corrected; Phase 6 source implementation observed at `7c167b6c790f08f935010b3aa38022f64a54344f`; Phase 6 static audit and Rust/native validation remain outstanding.  
+**Phase state:** Phase 0 through Phase 6 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -533,3 +533,42 @@ This ledger supplements those documents; it does not replace phase specification
 - Source-level test inventory after this correction: **139** definitions (**75** arpg_domain, **9** arpg_content, **2** arpg_content_check, **53** arpg_app). This is not a test-pass count.
 - cargo generate-lockfile, cargo fmt --all --check, cargo check --workspace, cargo test --workspace, cargo clippy --workspace --all-targets, cargo run -p arpg_content_check -- assets/data, native Bevy launch, and restart/load gameplay verification remain **NOT RUN / NOT VERIFIED**.
 - Phase 0 through Phase 5 remain **In progress / unaccepted** pending actual local validation evidence.
+
+
+## Phase 6 — preliminary review (2026-12-10)
+
+**Inspected HEAD:** `7c167b6c790f08f935010b3aa38022f64a54344f`  
+**Scope:** campaign domain, campaign runtime plugin, world and enemy spawning integration, RON loader/validation, content-check CLI, SaveFileV4/migrations, authored zone/objective/campaign assets, Phase 6 specification and project status.
+
+### Confirmed source additions
+
+- Three authored zones are present: `zone.phase0_test_ground`, `zone.forgotten_ruins`, and `zone.obsidian_sanctum`.
+- A campaign manifest and four objective definitions are present.
+- Campaign domain state tracks visited zones, active/completed objectives, cleared encounters, checkpoints and consumed rewards.
+- Zone transitions are explicit interactions; zone swaps despawn `ZoneScopedEntity` entities, rebuild `NavWorld`, spawn destination environment/uncleared encounters, reposition the player and snap the camera.
+- Checkpoint activation and explicit death recovery are implemented in source.
+- Save schema is V4 and includes campaign state with V1/V2/V3 migration code.
+- The content-check CLI includes campaign/objective counts and invalid campaign/objective/transition fixtures.
+
+These are source-presence findings only. They do not establish compilation, test success, runtime correctness, or phase acceptance.
+
+### R-032 — Campaign catalog failure may leave a playable built-in fallback
+
+- **Severity:** High — authored-content integrity / acceptance risk.
+- **Status:** Open; requires source correction or explicit proof of fail-closed runtime behavior.
+- **Finding:** `GameCampaignCatalog::load_or_report` records `load_error` when an on-disk campaign bundle fails to load or validate, but also installs `CampaignCatalog::baseline_phase6()` as the runtime catalog. The campaign HUD displays a warning and save loading rejects the catalog, but this alone does not prove all startup, interaction, encounter-spawn and zone-reload paths are disabled. Runtime entry points must fail closed whenever `load_error` is present; invalid authored campaign content must not silently run against baseline data.
+- **Required correction:** Gate initial zone setup, enemy spawning, campaign tracking/interactions, zone reloads, and save/load operations on a valid authored catalog. Prefer an explicit unavailable/failed campaign state over substituting a playable baseline. Add headless regression tests proving malformed/missing required authored campaign data cannot spawn baseline encounters, transition zones, award campaign rewards, or save/load a fallback campaign.
+- **Evidence:** `game/crates/arpg_app/src/plugins/campaign.rs` (`GameCampaignCatalog::load_or_report`); `game/crates/arpg_app/src/plugins/world.rs` (`setup_test_environment`); `game/crates/arpg_app/src/plugins/enemy.rs` (`spawn_enemies`).
+
+### R-033 — Phase 6 encounter/reward persistence requires adversarial verification
+
+- **Severity:** High — progression/economy integrity.
+- **Status:** Open; test and source audit required.
+- **Finding:** Phase 6 adds `cleared_encounters` and `consumed_rewards` alongside the Phase 5 `paid_enemy_xp` ledger. The implementation must be verified for partial encounter clears, multiple reward sources, objective rewards, save/load while an encounter is partially defeated, and zone unload/reload. In particular, no remaining living enemy may be respawned in a way that resets a partially completed encounter into a state that duplicates already consumed rewards, and every one-time loot source must have a stable persisted identity independent of transient entity IDs.
+- **Required correction:** Add deterministic headless regression tests for each partial-clear and reward path; inspect the actual loot generation/pickup lifecycle and ensure claimed world drops/containers are persisted, not just XP and campaign milestone reward IDs. If the existing model does not persist consumed loot identities, extend the save DTO and migration contract.
+- **Evidence:** `game/crates/arpg_domain/src/campaign.rs`, `game/crates/arpg_app/src/plugins/campaign.rs`, `game/crates/arpg_app/src/plugins/enemy.rs`, `game/crates/arpg_app/src/plugins/items.rs`, and `game/crates/arpg_domain/src/save.rs`.
+
+### Phase 6 validation debt
+
+All Rust and native checks remain **NOT RUN / NOT VERIFIED** in this environment. The Phase 6 source-level test inventory has not yet been independently recounted. Do not report tests as passing until executed on a Rust-enabled PC.
+
