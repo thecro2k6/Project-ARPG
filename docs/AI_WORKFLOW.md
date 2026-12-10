@@ -67,9 +67,17 @@ For Phase 0, implement only the Rust/Bevy foundation described in
 [Phase 0 Specification](phase-0/PHASE_0_SPEC.md). In particular, do not add
 player movement, combat, enemies, skills, inventory, loot, or progression.
 
-## Synchronization rule
+## Workbench snapshot rule
 
-The docs in this repository are canonical. If the workbench contains embedded
-copies of Rust files or specifications for ZIP export, treat those as generated
-templates. Keep them synchronized with canonical source files and make sure
-exports target `game/`; do not create a second independent source of truth.
+The root React/Three.js workbench is a legacy prototype and is not the game runtime.
+Its embedded repository explorer data under `src/data/` is a frozen Phase 0
+bootstrap snapshot, not a mirror of the current `/game` workspace. The ZIP export
+has been disabled because that snapshot omitted later phases and previously
+contained obsolete licence metadata.
+
+Use the live repository under `/game` as the only implementation source of truth.
+Do not copy code from the legacy explorer snapshot into the game or represent it as
+current. If a future task reactivates export, first regenerate the complete file
+set from canonical `/game`, include the repository-wide root `LICENSE`, verify
+all manifests/assets/fixtures and current licence metadata, and run workbench
+lint/build before enabling the export again.
