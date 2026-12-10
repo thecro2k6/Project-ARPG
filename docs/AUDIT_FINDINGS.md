@@ -5,7 +5,7 @@
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 4 source implementation plus R-019 validation hardening completed; Rust toolchain and native runtime validation not available.  
+**Audit state:** Phase 4 source implementation plus R-019–R-021 integrity and persistence corrections completed; Rust toolchain and native runtime validation not available.  
 **Phase state:** Phase 0 through Phase 4 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
@@ -372,7 +372,7 @@ This ledger supplements those documents; it does not replace phase specification
 ## 15. Phase 4 equipment, inventory, loot, UI & save/load source implementation — 2026-12-10
 
 - Implemented Phase 4 (`docs/phase-4/PHASE_4_SPEC.md`, `ADR-P017` through `ADR-P022`) across `arpg_domain` (`item`, `inventory`, `equipment`, `stats`, `loot`, `save`, `ids`, `combat`), `arpg_content`, `arpg_content_check`, `arpg_app` (`items`, `inventory_ui`, `input`, `player`, `enemy`, `app`), `game/assets/data/{modifiers,items,loot_tables,enemies}`, and `game/tests/fixtures/{valid,invalid_item,invalid_loot}`.
-- Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **117 total source-level `#[test]` functions** (62 domain, 8 content, 2 CLI, 45 app), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
+- Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **117 source-level `#[test]` functions at the initial Phase 4 audit point** (62 domain, 8 content, 2 CLI, 45 app); subsequent R-020/R-021 regression coverage brings the current inventory to 119, zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
 - **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–4 smoke tests. Phase 4 remains **In progress / unaccepted** until verified on a Rust-enabled PC.
 
 
