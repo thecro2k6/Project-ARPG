@@ -915,6 +915,11 @@ pub(crate) fn process_save_load_requests(
             params.campaign.status_message = msg;
             continue;
         }
+        if params.replay_runtime.state.active_run.is_some() {
+            params.panel_state.status_message =
+                "Save/load unavailable during an active Echo run until boss reconstruction is implemented.".to_owned();
+            continue;
+        }
         match request {
             SaveLoadRequest::Save => {
                 if params.crafting_sequence.next == 0 {
@@ -1064,6 +1069,11 @@ pub(crate) fn process_save_load_requests(
                         continue;
                     }
                 };
+                if restored.replay.active_run.is_some() {
+                    params.panel_state.status_message =
+                        "Load rejected: this build cannot reconstruct an active Echo boss run yet.".to_owned();
+                    continue;
+                }
 
                 // Apply restored state atomically once full validation passes.
                 params.id_counter.generator = restored.id_generator;
