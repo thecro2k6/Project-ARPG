@@ -851,6 +851,13 @@ pub(crate) fn process_save_load_requests(
     };
 
     for request in params.requests.read() {
+        if let Some(load_err) = &params.campaign_catalog.load_error {
+            let msg = format!("Save/load rejected: campaign content unavailable ({load_err})");
+            params.panel_state.status_message = msg.clone();
+            params.progression_panel.status_message = msg.clone();
+            params.campaign.status_message = msg;
+            continue;
+        }
         match request {
             SaveLoadRequest::Save => {
                 // Progression/equipment commands and F5 can arrive in the same frame.
@@ -1022,7 +1029,8 @@ pub(crate) fn process_save_load_requests(
                 movement_mods.modifiers.action_speed_multiplier =
                     breakdown.action_speed_multiplier;
 
-                // Clear transient world pickups when restoring a save snapshot.
+                // Clear transient world pickups when restoring a save snapshot. These are deliberately
+                // zone-instance scoped: loading a save starts with no unclaimed ground drops.
                 for entity in &world_pickups {
                     params.commands.entity(entity).despawn();
                 }
