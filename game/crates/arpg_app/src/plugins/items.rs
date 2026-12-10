@@ -1,14 +1,17 @@
 //! Phase 4 runtime items, deterministic loot drops, world pickups, equipment stat sync, and versioned save/load.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use arpg_content::{load_content_directory, validate_bundle};
+use arpg_domain::boss::BossDefinition;
+use arpg_domain::crafting::CraftingRecipe;
 use arpg_domain::equipment::{
     EquipmentState, equip_from_inventory, unequip_to_inventory,
 };
-use arpg_domain::ids::ItemInstanceIdGenerator;
+use arpg_domain::ids::{BossId, ItemInstanceIdGenerator, LootTableId, RecipeId};
 use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
 use arpg_domain::loot::{DeterministicRng, LootTableCatalog, roll_loot_table};
@@ -161,6 +164,12 @@ pub struct GameItemCatalog {
     pub items: ItemCatalog,
     /// Registered deterministic enemy loot tables.
     pub loot_tables: LootTableCatalog,
+    /// Authored Phase 7 boss definitions; empty when Phase 7 content is unavailable.
+    pub bosses: BTreeMap<BossId, BossDefinition>,
+    /// Authored Phase 7 crafting recipes; empty when Phase 7 content is unavailable.
+    pub recipes: BTreeMap<RecipeId, CraftingRecipe>,
+    /// Missing/invalid Phase 7 content disables boss, crafting, and replay gameplay.
+    pub phase7_load_error: Option<String>,
 }
 
 impl Default for GameItemCatalog {
@@ -175,7 +184,13 @@ impl GameItemCatalog {
     pub fn phase4_default() -> Self {
         let items = ItemCatalog::baseline_phase4();
         let loot_tables = LootTableCatalog::baseline_phase4(&items);
-        Self { items, loot_tables }
+        Self {
+            items,
+            loot_tables,
+            bosses: BTreeMap::new(),
+            recipes: BTreeMap::new(),
+            phase7_load_error: Some("Phase 7 boss/recipe content is not loaded".to_owned()),
+        }
     }
 
     /// Loads and validates modifiers, items, and loot tables from `root`.
@@ -214,7 +229,18 @@ impl GameItemCatalog {
             LootTableCatalog::new(table_defs, &items).map_err(|err| err.to_string())?
         };
 
-        Ok(Self { items, loot_tables })
+        let boss_defs: Vec<_> = bundle.bosses.iter().map(|record| record.data.to_domain()).collect();
+        let recipe_defs: Vec<_> = bundle.recipes.iter().map(|record| record.data.to_domain()).collect();
+        let bosses: BTreeMap<_, _> = boss_defs.into_iter().map(|boss| (boss.id.clone(), boss)).collect();
+        let recipes: BTreeMap<_, _> = recipe_defs.into_iter().map(|recipe| (recipe.id.clone(), recipe)).collect();
+        let echo_table = LootTableId::parse("loot.obsidian_echo").map_err(|err| err.to_string())?;
+        let phase7_load_error = if bosses.is_empty() || recipes.is_empty() || loot_tables.table(&echo_table).is_none() {
+            Some("Phase 7 requires an authored boss, crafting recipe, and obsidian_echo loot table".to_owned())
+        } else {
+            None
+        };
+
+        Ok(Self { items, loot_tables, bosses, recipes, phase7_load_error })
     }
 
     /// Loads `assets/data` (or manifest fallback), falling back cleanly to [`Self::phase4_default`].
