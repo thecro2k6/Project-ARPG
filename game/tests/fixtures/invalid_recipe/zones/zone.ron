@@ -1,0 +1,5 @@
+(
+ content_version: 1,
+ id: "zone.invalid_recipe_fixture",
+ display_name: "Invalid Recipe Fixture",
+)
