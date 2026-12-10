@@ -54,14 +54,6 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 - `NavGrid2d::is_world_walkable(&self, point: PlanarPoint) -> bool` — delegates to `is_world_point_clear`.
 - `NavGrid2d::clamp_or_find_nearest_walkable(&self, point: PlanarPoint) -> Option<PlanarPoint>` — returns `point` when walkable, or clamps to zone bounds and finds the nearest clear walkable position within `max_click_clamp_radius` (with deterministic fallback over walkable grid cells).
 
-### 2.4 Fail-closed runtime startup requirement
-
-- Required authored campaign content is authoritative. A baseline catalog retained only to construct Bevy resources is never a playable fallback.
-- Every system that creates or enables gameplay entities must independently respect campaign validity, including the player spawn system registered by `PlayerPlugin`. Ordering world setup before player spawning is not a substitute for a validity guard.
-- When `GameCampaignCatalog::is_valid()` is false, startup must not create a `Player`, spawn enemies, accept movement/attack/pickup/interaction/respawn commands, process campaign rewards, or perform zone reloads. Diagnostic UI/logging may remain available.
-- Add a headless regression test for invalid catalog startup (zero Player entities) and a positive control for valid catalog startup (exactly one Player). The guard and both cases must be executed before this requirement is considered verified.
-- **Current audit finding R-038:** `PlayerPlugin::spawn_player` is independently registered on `OnEnter(AppState::InWorld)` and currently lacks the campaign validity check. This requirement is therefore not yet satisfied. The production correction is deferred until the regression test can be run test-first on a Rust-enabled host.
-
 ### 2.3 Campaign, Zone, Encounter & Objective Model (`arpg_domain::campaign`)
 - **Zones & Topology:**
   - `ZoneDefinition`: `id`, `display_name`, `half_extent`, `cell_size`, `agent_radius`, `max_click_clamp_radius`, `default_entry`, `obstacles`, `transitions`, `checkpoints`, `location_triggers`, `encounters`.
@@ -134,7 +126,7 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 ## 5. Runtime Integration (`arpg_app`)
 
 - `CampaignPlugin` manages `GameCampaignCatalog`, `CampaignRuntime`, `ZoneScopedEntity`, `ZoneInteractRequest`, `RespawnAtCheckpointRequest`, and the minimal top-right Campaign HUD (`UiBlockerNode`).
-- **Fail-closed content rule:** if the required authored campaign bundle is missing, malformed, or invalid, initial zone setup, world input, enemy spawning, campaign tracking/interactions, zone reloads, and save/load must be disabled. A built-in baseline may exist only as an inert resource-construction placeholder and must never be used for gameplay when loading fails.
+- **Fail-closed content rule:** if the required authored campaign bundle is missing, malformed, or invalid, startup must not create a `Player`, spawn enemies, accept movement/attack/pickup/interaction/respawn commands, process campaign rewards, or perform zone reloads/save-load. Every entity-creation system must independently check campaign validity; ordering environment setup before player spawning is not a substitute for a guard. A built-in baseline may exist only as an inert resource-construction placeholder and must never be used for gameplay when loading fails. R-038 currently violates the player-creation part of this contract; its test-first correction is pending.
 - `ActionBindings` adds `interact_key: KeyCode::KeyE` and `respawn_key: KeyCode::KeyR`.
 - `GameplaySet::Input` reads `nav_world.half_extent()` rather than a hardcoded extent constant so zones of varying sizes support accurate ground clicks and cursor aim.
 - Saving (`[F5]`) writes `SaveFileV4`; Loading (`[F9]`) validates against `GameCampaignCatalog` + `GameItemCatalog` + `GamePassiveCatalog`, swaps/reloads the destination zone atomically, places player and camera cleanly, and clears transient `WorldPickup`s.
