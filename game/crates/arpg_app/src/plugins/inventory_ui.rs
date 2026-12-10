@@ -3,6 +3,7 @@
 use arpg_domain::equipment::compare_item_with_equipped;
 use arpg_domain::inventory::INVENTORY_CAPACITY;
 use arpg_domain::item::{EquipmentSlot, ItemRarity};
+use arpg_domain::progression::xp_required_for_next_level;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -14,6 +15,7 @@ use crate::plugins::items::{
     PlayerEquipment, PlayerInventory, SaveLoadRequest, SelectedItemTarget, UiInputCapture,
 };
 use crate::plugins::player::Player;
+use crate::plugins::progression::{PlayerProgression, ProgressionPanelState};
 use crate::states::AppState;
 
 /// Registers the minimal Phase 4 Bevy UI overlay and pointer-capture systems.
@@ -56,6 +58,7 @@ impl Plugin for InventoryUiPlugin {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 enum UiActionButton {
     ToggleInventory,
+    ToggleProgression,
     CloseInventory,
     SelectInventorySlot(usize),
     SelectEquipmentSlot(EquipmentSlot),
@@ -66,7 +69,7 @@ enum UiActionButton {
 
 /// Marker on UI containers that block world pointer input when hovered.
 #[derive(Component, Debug)]
-struct UiBlockerNode;
+pub(crate) struct UiBlockerNode;
 
 /// Marker on the toggleable Inventory/Equipment modal panel root.
 #[derive(Component, Debug)]
@@ -132,6 +135,13 @@ fn spawn_inventory_ui(mut commands: Commands) {
                 TextColor(Color::srgb(0.92, 0.90, 0.85)),
             ));
             spawn_ui_button(bar, "Bag [I]", UiActionButton::ToggleInventory, 76.0, 28.0);
+            spawn_ui_button(
+                bar,
+                "Char [P]",
+                UiActionButton::ToggleProgression,
+                82.0,
+                28.0,
+            );
             spawn_ui_button(bar, "Save [F5]", UiActionButton::SaveGame, 82.0, 28.0);
             spawn_ui_button(bar, "Load [F9]", UiActionButton::LoadGame, 82.0, 28.0);
         });
@@ -372,6 +382,7 @@ fn spawn_ui_button(
 #[derive(SystemParam)]
 struct UiButtonEvents<'w> {
     panel_state: ResMut<'w, InventoryPanelState>,
+    progression_panel: ResMut<'w, ProgressionPanelState>,
     ui_capture: ResMut<'w, UiInputCapture>,
     eq_commands: MessageWriter<'w, EquipmentCommandRequest>,
     save_requests: MessageWriter<'w, SaveLoadRequest>,
@@ -407,6 +418,18 @@ fn handle_ui_button_interactions(
         match *action {
             UiActionButton::ToggleInventory => {
                 events.panel_state.is_open = !events.panel_state.is_open;
+                if events.panel_state.is_open {
+                    events.progression_panel.is_open = false;
+                    events.progression_panel.confirm_respec = false;
+                }
+            }
+            UiActionButton::ToggleProgression => {
+                events.progression_panel.is_open = !events.progression_panel.is_open;
+                if events.progression_panel.is_open {
+                    events.panel_state.is_open = false;
+                } else {
+                    events.progression_panel.confirm_respec = false;
+                }
             }
             UiActionButton::CloseInventory => {
                 events.panel_state.is_open = false;
@@ -579,13 +602,14 @@ fn sync_inventory_ui(
             &PlayerInventory,
             &PlayerEquipment,
             &PlayerEffectiveStats,
+            &PlayerProgression,
         ),
         With<Player>,
     >,
     mut text_queries: UiSyncQueries,
     mut slot_queries: UiSlotQueries,
 ) {
-    let Ok((health, inventory, equipment, effective)) = player_query.single() else {
+    let Ok((health, inventory, equipment, effective, progression)) = player_query.single() else {
         return;
     };
 
@@ -600,10 +624,19 @@ fn sync_inventory_ui(
         }
     }
 
+    let prog = &progression.progression;
+    let xp_readout = match xp_required_for_next_level(prog.level()) {
+        Some(next) => format!("{}/{next}", prog.xp()),
+        None => "MAX".to_owned(),
+    };
     let hud_str = format!(
-        "HP {:.0}/{:.0} | Bag {}/{} | {}",
+        "Lv.{} ({}) | HP {:.0}/{:.0} | Pts {}A/{}P | Bag {}/{} | {}",
+        prog.level(),
+        xp_readout,
         health.health.current(),
         health.health.maximum(),
+        prog.available_attribute_points(),
+        prog.available_passive_points(),
         inventory.inventory.used_slots(),
         inventory.inventory.capacity(),
         panel_state.status_message
@@ -619,8 +652,13 @@ fn sync_inventory_ui(
     }
 
     let b = effective.breakdown;
+    let attrs = prog.attributes();
     let stats_str = format!(
-        "HP {:.0}/{:.0} | +Flat {:.1} | Dmg x{:.2} | Move x{:.2} | Action x{:.2}",
+        "Lv.{} (M:{} V:{} A:{}) | HP {:.0}/{:.0} | +Flat {:.1} | Dmg x{:.2} | Move x{:.2} | Action x{:.2}",
+        prog.level(),
+        attrs.might,
+        attrs.vitality,
+        attrs.agility,
         health.health.current(),
         b.max_health,
         b.flat_strike_damage,

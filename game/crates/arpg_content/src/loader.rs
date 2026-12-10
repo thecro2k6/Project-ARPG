@@ -8,7 +8,7 @@ use serde::de::DeserializeOwned;
 
 use crate::definitions::{
     EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
-    ModifierContentDefinition, SkillContentDefinition, ZoneMetadata,
+    ModifierContentDefinition, PassiveNodeContentDefinition, SkillContentDefinition, ZoneMetadata,
 };
 
 /// A deserialized content record paired with its source path.
@@ -35,6 +35,8 @@ pub struct ContentBundle {
     pub items: Vec<LoadedRecord<ItemContentDefinition>>,
     /// Loaded deterministic enemy loot tables.
     pub loot_tables: Vec<LoadedRecord<LootTableContentDefinition>>,
+    /// Loaded Phase 5 passive progression nodes.
+    pub passives: Vec<LoadedRecord<PassiveNodeContentDefinition>>,
 }
 
 /// Errors encountered while reading or deserializing content definitions.
@@ -56,6 +58,8 @@ pub enum ContentError {
     NoItemFiles(PathBuf),
     /// An existing loot_tables directory contains no RON files.
     NoLootTableFiles(PathBuf),
+    /// An existing passives directory contains no RON files.
+    NoPassiveFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -117,6 +121,11 @@ impl fmt::Display for ContentError {
                 "loot_tables directory '{}' contains no RON files",
                 path.display()
             ),
+            Self::NoPassiveFiles(path) => write!(
+                f,
+                "passives directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -137,7 +146,8 @@ impl std::error::Error for ContentError {
             | Self::NoEnemyFiles(_)
             | Self::NoModifierFiles(_)
             | Self::NoItemFiles(_)
-            | Self::NoLootTableFiles(_) => None,
+            | Self::NoLootTableFiles(_)
+            | Self::NoPassiveFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -206,6 +216,15 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
             return Err(ContentError::NoLootTableFiles(loot_dir));
         }
         bundle.loot_tables = parse_ron_records(&loot_files)?;
+    }
+
+    let passives_dir = root.join("passives");
+    if passives_dir.is_dir() {
+        let passive_files = collect_ron_files(&passives_dir)?;
+        if passive_files.is_empty() {
+            return Err(ContentError::NoPassiveFiles(passives_dir));
+        }
+        bundle.passives = parse_ron_records(&passive_files)?;
     }
 
     Ok(bundle)
@@ -306,6 +325,7 @@ mod tests {
         assert_eq!(bundle.modifiers.len(), 5);
         assert_eq!(bundle.items.len(), 6);
         assert_eq!(bundle.loot_tables.len(), 2);
+        assert_eq!(bundle.passives.len(), 7);
         Ok(())
     }
 }

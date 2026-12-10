@@ -17,4 +17,5 @@
         range: 1.8,
         half_angle_radians: 0.9,
     ),
+    xp_reward: 0,
 )

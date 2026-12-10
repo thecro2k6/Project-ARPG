@@ -3,9 +3,12 @@
 use arpg_domain::action::ActionSpec;
 use arpg_domain::combat::EnemyCombatConfig;
 use arpg_domain::evade::EvadeSpec;
-use arpg_domain::ids::{EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId, SkillId, ZoneId};
+use arpg_domain::ids::{
+    EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId, PassiveNodeId, SkillId, ZoneId,
+};
 use arpg_domain::item::{AffixDefinition, ItemCategory, ItemDefinition, StatModifier};
 use arpg_domain::loot::{LootEntry, LootTable};
+use arpg_domain::passives::PassiveNodeDefinition;
 use arpg_domain::skills::SkillDefinition;
 use arpg_domain::targeting::{AreaShape, TargetingMode};
 use serde::{Deserialize, Serialize};
@@ -100,6 +103,8 @@ pub struct EnemyContentDefinition {
     pub cooldown_seconds: f32,
     /// Spatial attack geometry locked on entering `Telegraphing`.
     pub attack_shape: AreaShape,
+    /// Experience points awarded to the player strictly once on enemy death (`1..=100_000`).
+    pub xp_reward: u32,
     /// Optional deterministic loot table dropped once upon defeat.
     #[serde(default)]
     pub loot_table_id: Option<LootTableId>,
@@ -124,6 +129,7 @@ impl EnemyContentDefinition {
             recovery_seconds: self.recovery_seconds,
             cooldown_seconds: self.cooldown_seconds,
             attack_shape: self.attack_shape,
+            xp_reward: self.xp_reward,
             loot_table_id: self.loot_table_id.clone(),
         }
     }
@@ -221,6 +227,41 @@ impl LootTableContentDefinition {
             min_rolls: self.min_rolls,
             max_rolls: self.max_rolls,
             entries: self.entries.clone(),
+        }
+    }
+}
+
+/// Versioned RON schema for Phase 5 passive progression graph nodes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PassiveNodeContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable passive node identifier (`passive.<name>`).
+    pub id: PassiveNodeId,
+    /// Human-readable display title shown in the progression UI.
+    pub display_name: String,
+    /// Concise effect and build flavor description.
+    pub description: String,
+    /// Passive skill point cost to allocate (`1..=10`).
+    pub point_cost: u32,
+    /// Prerequisite passive nodes (`[]` for root nodes).
+    #[serde(default)]
+    pub prerequisites: Vec<PassiveNodeId>,
+    /// Bounded stat modifiers granted while allocated.
+    pub modifiers: Vec<StatModifier>,
+}
+
+impl PassiveNodeContentDefinition {
+    /// Converts this RON record into a pure-domain [`PassiveNodeDefinition`].
+    #[must_use]
+    pub fn to_domain(&self) -> PassiveNodeDefinition {
+        PassiveNodeDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            description: self.description.clone(),
+            point_cost: self.point_cost,
+            prerequisites: self.prerequisites.clone(),
+            modifiers: self.modifiers.clone(),
         }
     }
 }

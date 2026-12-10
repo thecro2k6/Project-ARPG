@@ -1,0 +1,14 @@
+(
+    content_version: 1,
+    id: "passive.fixture_origin",
+    display_name: "Fixture Origin",
+    description: "Valid fixture root passive node.",
+    point_cost: 1,
+    prerequisites: [],
+    modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 10.0,
+        ),
+    ],
+)

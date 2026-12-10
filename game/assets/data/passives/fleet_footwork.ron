@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "passive.fleet_footwork",
+    display_name: "Fleet Footwork",
+    description: "Improves repositioning speed and responsiveness during combat.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.battle_origin",
+    ],
+    modifiers: [
+        (
+            stat: MovementSpeedPercent,
+            value: 0.10,
+        ),
+        (
+            stat: ActionSpeedPercent,
+            value: 0.04,
+        ),
+    ],
+)

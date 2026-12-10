@@ -26,7 +26,7 @@ The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](gam
 
 ## Current project status
 
-The current milestone is **Phase 4 — Equipment, Inventory & Loot**. Phase 0, Phase 1, Phase 2, Phase 3, and Phase 4 Rust/Bevy source implementations are in place under `/game` (pure-domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, enemy telegraph combat, items/modifiers, 20-slot inventory, 3-slot equipment, character stat aggregation, deterministic loot generation, and versioned save/load DTOs in `arpg_domain`; RON zone/skill/enemy/modifier/item/loot-table validation in `arpg_content`; plus explicit player skills, Evade, enemy telegraphs, deterministic enemy drops, interactive pickups, dark-fantasy HUD & inventory/equipment UI, live stat integration, and RON save/load in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 5 — Character Progression**. Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 Rust/Bevy source implementations are in place under `/game` (pure-domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, enemy telegraph combat, items/modifiers, 20-slot inventory, 3-slot equipment, character stat aggregation, deterministic loot generation, bounded leveling & XP, core attributes, connected passive DAGs, and versioned `SaveFileV2`/`SaveFileV1`-migration DTOs in `arpg_domain`; RON zone/skill/enemy/modifier/item/loot-table/passive validation in `arpg_content`; plus explicit player skills, Evade, enemy telegraphs, deterministic enemy drops, interactive pickups, dark-fantasy HUD, `[I]` inventory/equipment UI, `[P]` progression UI, live stat integration, and RON save/load in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
 
 ## Start here
 
@@ -42,6 +42,7 @@ The current milestone is **Phase 4 — Equipment, Inventory & Loot**. Phase 0, P
 10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
 11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
 12. [Phase 4 Specification](docs/phase-4/PHASE_4_SPEC.md) — Equipment, inventory, deterministic loot, comparison UI, stat integration, and versioned save/load.
+13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and `SaveFileV2`/migration.
 
 ## Repository layout
 
@@ -56,6 +57,7 @@ The current milestone is **Phase 4 — Equipment, Inventory & Loot**. Phase 0, P
 │   ├── phase-2/
 │   ├── phase-3/
 │   ├── phase-4/
+│   ├── phase-5/
 │   └── ...
 └── game/                   # Rust/Bevy game workspace
     ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
@@ -73,13 +75,14 @@ The current milestone is **Phase 4 — Equipment, Inventory & Loot**. Phase 0, P
     │   ├── enemies/
     │   ├── modifiers/
     │   ├── items/
-    │   └── loot_tables/
+    │   ├── loot_tables/
+    │   └── passives/
     └── tests/fixtures/
 ```
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Phase 0 through Phase 4 currently have detailed implementation specifications. Phases 5 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+Phase 0 through Phase 5 currently have detailed implementation specifications. Phases 6 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
 
 ## Source-of-truth rules
 

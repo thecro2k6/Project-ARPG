@@ -280,6 +280,8 @@ pub struct EnemyCombatConfig {
     pub cooldown_seconds: f32,
     /// Spatial attack geometry locked on entering `Telegraphing`.
     pub attack_shape: AreaShape,
+    /// Experience points awarded to the player strictly once when this enemy dies (`1..=100_000`).
+    pub xp_reward: u32,
     /// Optional deterministic loot table rolled once on enemy death.
     pub loot_table_id: Option<LootTableId>,
 }
@@ -347,6 +349,11 @@ impl EnemyCombatConfig {
                 "cooldown_seconds must be finite and non-negative",
             ));
         }
+        if self.xp_reward == 0 || self.xp_reward > 100_000 {
+            return Err(CombatError::InvalidEnemyConfig(
+                "xp_reward must be within 1..=100000",
+            ));
+        }
         self.attack_shape.validate()?;
         Ok(())
     }
@@ -372,6 +379,7 @@ impl EnemyCombatConfig {
                 range: 1.9,
                 half_angle_radians: 55.0_f32.to_radians(),
             },
+            xp_reward: 60,
             loot_table_id: Some(static_loot_id("loot.ashen_stalker")),
         }
     }
@@ -397,6 +405,7 @@ impl EnemyCombatConfig {
                 range: 2.4,
                 half_width: 0.85,
             },
+            xp_reward: 110,
             loot_table_id: Some(static_loot_id("loot.ashen_mauler")),
         }
     }
@@ -839,9 +848,13 @@ mod tests {
         bad_telegraph.telegraph_seconds = 0.0;
         assert!(bad_telegraph.validate().is_err());
 
-        let mut bad_damage = valid;
+        let mut bad_damage = valid.clone();
         bad_damage.damage = -5.0;
         assert!(bad_damage.validate().is_err());
+
+        let mut bad_xp = valid;
+        bad_xp.xp_reward = 0;
+        assert!(bad_xp.validate().is_err());
     }
 
     #[test]

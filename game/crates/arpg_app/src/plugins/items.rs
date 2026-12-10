@@ -13,12 +13,10 @@ use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
 use arpg_domain::loot::{DeterministicRng, LootTableCatalog, roll_loot_table};
 use arpg_domain::navigation::PlanarPoint;
-use arpg_domain::save::{
-    SaveFileV1, restore_from_save_file, to_save_file_v1,
-};
+use arpg_domain::save::{restore_from_save_ron, to_save_file_v2};
 use arpg_domain::stats::{
     BaseCharacterStats, CharacterStatsBreakdown, ExternalStatModifiers,
-    aggregate_character_stats,
+    aggregate_character_stats_with_progression,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -29,6 +27,9 @@ use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyDropMeta};
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
     resolve_player_combat,
+};
+use crate::plugins::progression::{
+    GamePassiveCatalog, PlayerProgression, ProgressionPanelState,
 };
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
@@ -790,22 +791,26 @@ fn process_equipment_commands(
 }
 
 #[derive(SystemParam)]
-struct SaveLoadParams<'w, 's> {
+pub(crate) struct SaveLoadParams<'w, 's> {
     commands: Commands<'w, 'static>,
     requests: MessageReader<'w, 's, SaveLoadRequest>,
     save_config: Res<'w, SaveFileConfig>,
     nav_world: Res<'w, NavWorld>,
     item_catalog: Res<'w, GameItemCatalog>,
+    passive_catalog: Res<'w, GamePassiveCatalog>,
     id_counter: ResMut<'w, ItemIdCounter>,
     panel_state: ResMut<'w, InventoryPanelState>,
+    progression_panel: ResMut<'w, ProgressionPanelState>,
 }
 
-fn process_save_load_requests(
+pub(crate) fn process_save_load_requests(
     mut params: SaveLoadParams,
     mut player_query: Query<
         (
+            Entity,
             &mut PlayerInventory,
             &mut PlayerEquipment,
+            &mut PlayerProgression,
             &PlayerBaseStats,
             &mut PlayerEffectiveStats,
             &mut PlayerMovementModifiers,
@@ -820,8 +825,10 @@ fn process_save_load_requests(
     world_pickups: Query<Entity, With<WorldPickup>>,
 ) {
     let Ok((
+        player_entity,
         mut player_inv,
         mut player_eq,
+        mut player_prog,
         base_stats,
         mut effective_stats,
         mut movement_mods,
@@ -839,10 +846,11 @@ fn process_save_load_requests(
     for request in params.requests.read() {
         match request {
             SaveLoadRequest::Save => {
-                let dto = to_save_file_v1(
+                let dto = to_save_file_v2(
                     params.id_counter.generator,
                     &player_inv.inventory,
                     &player_eq.equipment,
+                    &player_prog.progression,
                     &player_health.health,
                     movement_state.state.position,
                 );
@@ -852,8 +860,9 @@ fn process_save_load_requests(
                 ) {
                     Ok(text) => text,
                     Err(err) => {
-                        params.panel_state.status_message =
-                            format!("Save serialization failed: {err}");
+                        let msg = format!("Save serialization failed: {err}");
+                        params.panel_state.status_message = msg.clone();
+                        params.progression_panel.status_message = msg;
                         continue;
                     }
                 };
@@ -861,52 +870,61 @@ fn process_save_load_requests(
                     && !parent.as_os_str().is_empty()
                     && let Err(err) = fs::create_dir_all(parent)
                 {
-                    params.panel_state.status_message =
-                        format!("Save failed creating directory: {err}");
+                    let msg = format!("Save failed creating directory: {err}");
+                    params.panel_state.status_message = msg.clone();
+                    params.progression_panel.status_message = msg;
                     continue;
                 }
                 match write_save_atomically(&params.save_config.path, encoded.as_bytes()) {
                     Ok(()) => {
-                        params.panel_state.status_message = format!(
+                        let msg = format!(
                             "Saved to '{}'.",
                             params.save_config.path.display()
                         );
+                        params.panel_state.status_message = msg.clone();
+                        params.progression_panel.status_message = msg;
                     }
                     Err(err) => {
-                        params.panel_state.status_message = format!("Save write failed: {err}");
+                        let msg = format!("Save write failed: {err}");
+                        params.panel_state.status_message = msg.clone();
+                        params.progression_panel.status_message = msg;
                     }
                 }
             }
             SaveLoadRequest::Load => {
+                if let Some(load_err) = &params.passive_catalog.load_error {
+                    let msg = format!(
+                        "Load rejected: passive catalog unavailable ({load_err})"
+                    );
+                    params.panel_state.status_message = msg.clone();
+                    params.progression_panel.status_message = msg;
+                    continue;
+                }
                 let raw = match fs::read_to_string(&params.save_config.path) {
                     Ok(content) => content,
                     Err(err) => {
-                        params.panel_state.status_message = format!(
+                        let msg = format!(
                             "Load failed reading '{}': {err}",
                             params.save_config.path.display()
                         );
+                        params.panel_state.status_message = msg.clone();
+                        params.progression_panel.status_message = msg;
                         continue;
                     }
                 };
-                let parsed: SaveFileV1 = match ron::from_str(&raw) {
-                    Ok(dto) => dto,
-                    Err(err) => {
-                        params.panel_state.status_message =
-                            format!("Load failed parsing RON save: {err}");
-                        continue;
-                    }
-                };
-                let restored = match restore_from_save_file(
-                    parsed,
+                let restored = match restore_from_save_ron(
+                    &raw,
                     &params.item_catalog.items,
+                    &params.passive_catalog.catalog,
                     &base_stats.base,
                     &base_stats.external,
                     Some(params.nav_world.grid()),
                 ) {
                     Ok(state) => state,
                     Err(err) => {
-                        params.panel_state.status_message =
-                            format!("Load rejected invalid save: {err}");
+                        let msg = format!("Load rejected invalid save: {err}");
+                        params.panel_state.status_message = msg.clone();
+                        params.progression_panel.status_message = msg;
                         continue;
                     }
                 };
@@ -915,7 +933,13 @@ fn process_save_load_requests(
                 params.id_counter.generator = restored.id_generator;
                 player_inv.inventory = restored.inventory;
                 player_eq.equipment = restored.equipment;
+                player_prog.progression = restored.progression;
                 player_health.health = restored.health;
+                if player_health.health.is_alive() {
+                    params.commands.entity(player_entity).remove::<CombatantDead>();
+                } else {
+                    params.commands.entity(player_entity).insert(CombatantDead);
+                }
                 movement_state.state =
                     arpg_domain::movement::PlanarMovementState::new(restored.position, 0.0);
                 player_tf.translation = Vec3::new(restored.position.x, 0.0, restored.position.z);
@@ -924,8 +948,12 @@ fn process_save_load_requests(
                 action_state.active_evade = None;
                 pickup_approach.target = None;
 
-                let breakdown = aggregate_character_stats(
+                let prog_mods = player_prog
+                    .progression
+                    .stat_modifiers(&params.passive_catalog.catalog);
+                let breakdown = aggregate_character_stats_with_progression(
                     &base_stats.base,
+                    &prog_mods,
                     &base_stats.external,
                     &player_eq.equipment,
                     &params.item_catalog.items,
@@ -942,10 +970,13 @@ fn process_save_load_requests(
                 }
 
                 params.panel_state.selected = SelectedItemTarget::None;
-                params.panel_state.status_message = format!(
+                params.progression_panel.confirm_respec = false;
+                let msg = format!(
                     "Loaded save from '{}'.",
                     params.save_config.path.display()
                 );
+                params.panel_state.status_message = msg.clone();
+                params.progression_panel.status_message = msg;
             }
         }
     }
@@ -953,10 +984,12 @@ fn process_save_load_requests(
 
 fn sync_player_effective_stats(
     item_catalog: Res<GameItemCatalog>,
+    passive_catalog: Res<GamePassiveCatalog>,
     mut player_query: Query<
         (
             &PlayerEquipment,
             &PlayerBaseStats,
+            &PlayerProgression,
             &mut PlayerEffectiveStats,
             &mut PlayerMovementModifiers,
             &mut CombatantHealth,
@@ -966,14 +999,20 @@ fn sync_player_effective_stats(
             Or<(
                 Changed<PlayerEquipment>,
                 Changed<PlayerBaseStats>,
+                Changed<PlayerProgression>,
                 Added<PlayerEffectiveStats>,
             )>,
         ),
     >,
 ) {
-    for (equipment, base, mut effective, mut move_mods, mut health) in &mut player_query {
-        let breakdown = aggregate_character_stats(
+    for (equipment, base, progression, mut effective, mut move_mods, mut health) in &mut player_query
+    {
+        let prog_mods = progression
+            .progression
+            .stat_modifiers(&passive_catalog.catalog);
+        let breakdown = aggregate_character_stats_with_progression(
             &base.base,
+            &prog_mods,
             &base.external,
             &equipment.equipment,
             &item_catalog.items,
@@ -982,7 +1021,7 @@ fn sync_player_effective_stats(
         move_mods.modifiers.movement_speed_multiplier = breakdown.movement_speed_multiplier;
         move_mods.modifiers.action_speed_multiplier = breakdown.action_speed_multiplier;
         if let Err(err) = health.health.reconcile_max_health(breakdown.max_health) {
-            error!("Failed reconciling player max health after gear change: {err}");
+            error!("Failed reconciling player max health after stat change: {err}");
         }
     }
 }

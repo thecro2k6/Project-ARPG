@@ -10,6 +10,7 @@ pub mod input;
 pub mod inventory_ui;
 pub mod items;
 pub mod player;
+pub mod progression;
 pub mod world;
 
 pub use camera::CameraPlugin;
@@ -20,6 +21,7 @@ pub use input::InputPlugin;
 pub use inventory_ui::InventoryUiPlugin;
 pub use items::ItemsPlugin;
 pub use player::PlayerPlugin;
+pub use progression::ProgressionPlugin;
 pub use world::WorldPlugin;
 
 /// Ordered runtime stages executed each frame during [`crate::states::AppState::InWorld`].

@@ -10,7 +10,7 @@ use bevy::window::WindowResolution;
 
 use crate::plugins::{
     CameraPlugin, CombatPlugin, CorePlugin, EnemyPlugin, InputPlugin, InventoryUiPlugin,
-    ItemsPlugin, PlayerPlugin, WorldPlugin,
+    ItemsPlugin, PlayerPlugin, ProgressionPlugin, WorldPlugin,
 };
 
 /// Builds the full graphical Bevy application for Project ARPG.
@@ -22,7 +22,7 @@ pub fn build_app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Project ARPG — Phase 4".to_owned(),
+                    title: "Project ARPG — Phase 5".to_owned(),
                     resolution: WindowResolution::new(1920, 1080),
                     ..default()
                 }),
@@ -44,6 +44,7 @@ pub fn build_app() -> App {
         EnemyPlugin,
         ItemsPlugin,
         InventoryUiPlugin::default(),
+        ProgressionPlugin::default(),
     ));
 
     app
@@ -77,6 +78,7 @@ pub fn build_headless_gameplay_app() -> App {
         EnemyPlugin,
         ItemsPlugin,
         InventoryUiPlugin::headless(),
+        ProgressionPlugin::headless(),
     ));
     app
 }
@@ -91,12 +93,14 @@ mod tests {
     use std::time::Duration;
 
     use arpg_domain::action::ActionPhase;
+    use arpg_domain::attributes::AttributeId;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
-    use arpg_domain::ids::ItemDefinitionId;
+    use arpg_domain::ids::{ItemDefinitionId, PassiveNodeId};
     use arpg_domain::inventory::INVENTORY_CAPACITY;
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
+    use arpg_domain::save::to_save_file_v1;
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
@@ -122,6 +126,10 @@ mod tests {
     };
     use crate::plugins::player::{
         Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
+    };
+    use crate::plugins::progression::{
+        EnemyXpAwarded, PlayerLevelUpMessage, PlayerProgression, ProgressionCommandRequest,
+        ProgressionPanelState,
     };
     use crate::plugins::world::{GroundPlane, NavWorld};
     use crate::states::AppState;
@@ -1958,6 +1966,515 @@ mod tests {
                 eq.equipment.get(EquipmentSlot::Armor).map(|i| i.instance_id),
                 Some(hauberk_id),
                 "corrupt load must not clobber existing state"
+            );
+        }
+
+        let _ = std::fs::remove_file(&save_path);
+    }
+
+    fn player_progression_snapshot(
+        app: &mut App,
+    ) -> arpg_domain::progression::CharacterProgression {
+        let mut q = app
+            .world_mut()
+            .query_filtered::<&PlayerProgression, With<Player>>();
+        let Ok(prog) = q.single(app.world()) else {
+            panic!("expected single PlayerProgression");
+        };
+        prog.progression.clone()
+    }
+
+    fn passive_id(raw: &str) -> PassiveNodeId {
+        let Ok(id) = PassiveNodeId::new(raw) else {
+            panic!("invalid passive ID literal: {raw}");
+        };
+        id
+    }
+
+    #[test]
+    fn enemy_defeat_awards_xp_once_levels_up_and_preserves_missing_hp() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(0.0, 0.0, -4.5));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+
+        // Injure player to 75/100 HP first to ensure leveling up never grants a silent heal.
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut CombatantHealth, With<Player>>();
+            let Ok(mut hp) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player CombatantHealth");
+            };
+            hp.health.apply_damage(25.0);
+        }
+
+        // Defeat Ashen Stalker (60 XP -> Level 1 with 60/100 XP).
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: heavy_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+        });
+        for _ in 0..55 {
+            app.update();
+        }
+        for _ in 0..2 {
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: basic_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..30 {
+                app.update();
+            }
+        }
+        assert!(app.world().get::<CombatantDead>(stalker).is_some());
+        assert!(app.world().get::<EnemyXpAwarded>(stalker).is_some());
+
+        let after_stalker = player_progression_snapshot(&mut app);
+        assert_eq!(after_stalker.level(), 1);
+        assert_eq!(after_stalker.xp(), 60);
+
+        // Advance past death presentation despawn — Stalker XP must never double-count.
+        for _ in 0..50 {
+            app.update();
+        }
+        assert_eq!(player_progression_snapshot(&mut app).xp(), 60);
+
+        // Move Mauler into range and defeat it (110 XP -> total 170 XP => Level 2 with 70/200 XP).
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -4.5));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+        let mut level_up_events: Vec<PlayerLevelUpMessage> = Vec::new();
+        for _ in 0..2 {
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: heavy_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..85 {
+                app.update();
+                let mut reader = app.world_mut().resource_mut::<Messages<PlayerLevelUpMessage>>();
+                for msg in reader.drain() {
+                    level_up_events.push(msg);
+                }
+            }
+        }
+        for _ in 0..5 {
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: basic_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..35 {
+                app.update();
+                let mut reader = app.world_mut().resource_mut::<Messages<PlayerLevelUpMessage>>();
+                for msg in reader.drain() {
+                    level_up_events.push(msg);
+                }
+            }
+            if app.world().get::<CombatantDead>(mauler).is_some() {
+                break;
+            }
+        }
+        assert!(app.world().get::<CombatantDead>(mauler).is_some());
+
+        let after_mauler = player_progression_snapshot(&mut app);
+        assert_eq!(after_mauler.level(), 2);
+        assert_eq!(after_mauler.xp(), 70);
+        assert_eq!(after_mauler.available_attribute_points(), 2);
+        assert_eq!(after_mauler.available_passive_points(), 1);
+        assert_eq!(level_up_events.len(), 1);
+        assert_eq!(level_up_events[0].previous_level, 1);
+        assert_eq!(level_up_events[0].new_level, 2);
+        assert_eq!(level_up_events[0].levels_gained, 1);
+
+        // Player HP remained at 75.0 (or below if hit by Mauler) — never healed back to 100.0!
+        assert!(player_health_current(&mut app) <= 75.0);
+    }
+
+    #[test]
+    fn allocating_attributes_and_passives_updates_live_combat_damage_health_and_evade_zero_damage() {
+        let mut app = setup_in_world_gameplay_app();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -4.5));
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+
+        // Injure player to 75/100 HP and advance to Level 3 (4 attr pts, 2 passive pts).
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&mut CombatantHealth, &mut PlayerProgression), With<Player>>();
+            let Ok((mut hp, mut prog)) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player health & progression");
+            };
+            hp.health.apply_damage(25.0);
+            let Ok(_) = prog.progression.award_xp(300) else {
+                panic!("award 300 XP");
+            };
+        }
+
+        // Equip Oak Maul (+8 flat strike, +10% strike damage).
+        let oak_maul = make_catalog_item(&mut app, "item.oak_maul", ItemRarity::Normal);
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(oak_maul, &catalog) else {
+                panic!("add oak_maul");
+            };
+        }
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Vitality));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Agility));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.battle_origin",
+            )));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.heavy_impact",
+            )));
+        app.update();
+
+        let stats = player_effective_breakdown(&mut app);
+        // Max HP = 100 base + 8 (1 Vitality) + 15 (Battle Origin) = 123.0; current HP stays 75.0!
+        assert!((stats.max_health - 123.0).abs() < 1e-4);
+        assert_eq!(player_health_current(&mut app), 75.0);
+        // Flat strike = 8.0 (Oak Maul) + 3.0 (2 Might) + 3.0 (Heavy Impact) = 14.0.
+        assert!((stats.flat_strike_damage - 14.0).abs() < 1e-4);
+        // Damage mult = 1.0 + 0.10 (Oak Maul) + 0.06 (2 Might) + 0.08 (Battle Origin) + 0.10 (Heavy Impact) = 1.34.
+        assert!((stats.damage_multiplier - 1.34).abs() < 1e-4);
+        assert!((stats.action_speed_multiplier - 1.02).abs() < 1e-4);
+        assert!((stats.movement_speed_multiplier - 1.015).abs() < 1e-4);
+
+        // Evade must remain strictly zero-damage even with +14 flat & x1.34 multipliers!
+        let mauler_hp_before = entity_health(&app, mauler);
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+        });
+        for _ in 0..35 {
+            app.update();
+        }
+        assert_eq!(entity_health(&app, mauler), mauler_hp_before);
+
+        // Basic Strike (12 base) -> (12 + 14) * 1.34 = 34.84 damage!
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+        teleport_enemy(&mut app, mauler, Vec3::new(0.0, 0.0, -4.5));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+        });
+        for _ in 0..25 {
+            app.update();
+        }
+        let expected_hp = mauler_hp_before - 34.84;
+        assert!(
+            (entity_health(&app, mauler) - expected_hp).abs() < 1e-2,
+            "expected Mauler HP {expected_hp:.2}, got {:.2}",
+            entity_health(&app, mauler)
+        );
+    }
+
+    #[test]
+    fn passive_prerequisites_refund_and_full_respec_enforce_graph_invariants() {
+        let mut app = setup_in_world_gameplay_app();
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&mut CombatantHealth, &mut PlayerProgression), With<Player>>();
+            let Ok((mut hp, mut prog)) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player");
+            };
+            hp.health.apply_damage(20.0);
+            let Ok(_) = prog.progression.award_xp(300) else {
+                panic!("award 300 XP");
+            };
+        }
+
+        // Cannot allocate child node before root prerequisite.
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.heavy_impact",
+            )));
+        app.update();
+        let snap = player_progression_snapshot(&mut app);
+        assert!(snap.allocated_passives().is_empty());
+        assert_eq!(snap.available_passive_points(), 2);
+
+        // Allocate parent then child cleanly.
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.battle_origin",
+            )));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.heavy_impact",
+            )));
+        app.update();
+        assert_eq!(
+            player_progression_snapshot(&mut app).available_passive_points(),
+            0
+        );
+
+        // Cannot refund parent while dependent child is allocated.
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::RefundPassive(passive_id(
+                "passive.battle_origin",
+            )));
+        app.update();
+        assert_eq!(
+            player_progression_snapshot(&mut app)
+                .allocated_passives()
+                .len(),
+            2
+        );
+
+        // Refund child leaf then parent root -> succeeds.
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::RefundPassive(passive_id(
+                "passive.heavy_impact",
+            )));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::RefundPassive(passive_id(
+                "passive.battle_origin",
+            )));
+        app.update();
+        let snap = player_progression_snapshot(&mut app);
+        assert!(snap.allocated_passives().is_empty());
+        assert_eq!(snap.available_passive_points(), 2);
+
+        // Allocate attributes + passives then trigger RespecAll -> everything restores cleanly!
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Vitality,
+            ));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.battle_origin",
+            )));
+        app.update();
+        assert!(player_effective_breakdown(&mut app).max_health > 120.0);
+
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::RespecAll);
+        app.update();
+        let after_respec = player_progression_snapshot(&mut app);
+        assert_eq!(after_respec.attributes().might, 5);
+        assert_eq!(after_respec.attributes().vitality, 5);
+        assert_eq!(after_respec.attributes().agility, 5);
+        assert_eq!(after_respec.available_attribute_points(), 4);
+        assert_eq!(after_respec.available_passive_points(), 2);
+        assert!(after_respec.allocated_passives().is_empty());
+        assert_eq!(player_effective_breakdown(&mut app).max_health, 100.0);
+        assert_eq!(player_health_current(&mut app), 80.0);
+    }
+
+    #[test]
+    fn progression_panel_key_p_toggles_and_blocks_world_movement_and_skills() {
+        let mut app = setup_in_world_gameplay_app();
+        let spawn = app.world().resource::<NavWorld>().spawn_position();
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
+        teleport_enemy(&mut app, mauler, Vec3::new(-24.0, 0.0, -24.0));
+        teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
+
+        // Open Inventory first, then press [P] -> opens Progression and closes Inventory cleanly.
+        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyP);
+        app.update();
+        assert!(app.world().resource::<ProgressionPanelState>().is_open);
+        assert!(!app.world().resource::<InventoryPanelState>().is_open);
+
+        // Simulate LMB + Space while [P] modal is open -> player actions must stay blocked.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::KeyP);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        assert_eq!(
+            player_translation(&mut app),
+            Vec3::new(spawn.x, 0.0, spawn.z)
+        );
+        assert_eq!(player_phase(&mut app), MovementPhase::Idle);
+        assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
+
+        // Press [P] again to close Progression -> Space Evade works again.
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .reset_all();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyP);
+        app.update();
+        assert!(!app.world().resource::<ProgressionPanelState>().is_open);
+
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.update();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Space);
+        app.update();
+        assert_ne!(player_action_phase(&mut app), ActionPhase::Idle);
+    }
+
+    #[test]
+    fn save_v2_roundtrip_and_v1_migration_and_corrupt_progression_rejection() {
+        let mut app = setup_in_world_gameplay_app();
+        let save_path = std::env::temp_dir().join(format!(
+            "project_arpg_phase5_save_test_{}.ron",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&save_path);
+        app.insert_resource(SaveFileConfig {
+            path: save_path.clone(),
+        });
+
+        let cleaver = make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Normal);
+        let cleaver_id = cleaver.instance_id;
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app.world_mut().query_filtered::<(
+                &mut PlayerInventory,
+                &mut PlayerProgression,
+                &mut CombatantHealth,
+            ), With<Player>>();
+            let Ok((mut inv, mut prog, mut hp)) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player components");
+            };
+            let Ok(_) = inv.inventory.add_item(cleaver, &catalog) else {
+                panic!("add cleaver");
+            };
+            let Ok(_) = prog.progression.award_xp(160) else {
+                panic!("award 160 XP");
+            };
+            hp.health.apply_damage(35.0);
+        }
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
+                "passive.battle_origin",
+            )));
+        teleport_player(&mut app, Vec3::new(2.0, 0.0, 5.0));
+        app.update();
+
+        // Save V2 snapshot.
+        app.world_mut().write_message(SaveLoadRequest::Save);
+        app.update();
+        let Ok(saved_text) = std::fs::read_to_string(&save_path) else {
+            panic!("expected V2 save file on disk");
+        };
+        assert!(saved_text.contains("schema_version: 2"));
+        assert!(saved_text.contains("progression:"));
+
+        // Mutate player state + spawn pickup, then reload V2 snapshot.
+        let shard = make_catalog_item(&mut app, "item.ashen_shard", ItemRarity::Normal);
+        let _ = spawn_pickup_at(&mut app, PlanarPoint::new(0.0, 4.0), shard);
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::RespecAll);
+        teleport_player(&mut app, Vec3::new(-4.0, 0.0, 7.0));
+        app.update();
+
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert!(world_pickup_entities(&mut app).is_empty());
+        assert_eq!(player_translation(&mut app), Vec3::new(2.0, 0.0, 5.0));
+        let restored_prog = player_progression_snapshot(&mut app);
+        assert_eq!(restored_prog.level(), 2);
+        assert_eq!(restored_prog.xp(), 60);
+        assert_eq!(restored_prog.attributes().might, 6);
+        assert_eq!(restored_prog.available_attribute_points(), 1);
+        assert_eq!(restored_prog.available_passive_points(), 0);
+        assert!(
+            restored_prog
+                .allocated_passives()
+                .contains(&passive_id("passive.battle_origin"))
+        );
+        assert_eq!(player_health_current(&mut app), 65.0);
+
+        // Corrupt progression save must reject cleanly without mutating live player state.
+        let bad_prog_save = saved_text.replace("available_attribute_points: 1", "available_attribute_points: 99");
+        let Ok(()) = std::fs::write(&save_path, bad_prog_save) else {
+            panic!("failed writing corrupt progression save");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        let status = &app.world().resource::<ProgressionPanelState>().status_message;
+        assert!(
+            status.contains("Load rejected") || status.contains("Load failed"),
+            "expected error diagnostic, got: {status}"
+        );
+        assert_eq!(player_progression_snapshot(&mut app).level(), 2);
+        assert_eq!(player_progression_snapshot(&mut app).attributes().might, 6);
+
+        // Legacy Phase 4 SaveFileV1 on disk migrates cleanly to Level 1 while preserving gear/HP/pos.
+        let v1_dto = {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(&PlayerInventory, &PlayerEquipment, &CombatantHealth), With<Player>>();
+            let Ok((inv, eq, hp)) = q.single(app.world()) else {
+                panic!("expected Player state");
+            };
+            to_save_file_v1(
+                app.world().resource::<ItemIdCounter>().generator,
+                &inv.inventory,
+                &eq.equipment,
+                &hp.health,
+                PlanarPoint::new(1.0, 3.0),
+            )
+        };
+        let Ok(v1_ron) = ron::ser::to_string_pretty(&v1_dto, ron::ser::PrettyConfig::default()) else {
+            panic!("serialize v1 fixture");
+        };
+        let Ok(()) = std::fs::write(&save_path, v1_ron) else {
+            panic!("write v1 fixture");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        let migrated = player_progression_snapshot(&mut app);
+        assert_eq!(migrated.level(), 1);
+        assert_eq!(migrated.xp(), 0);
+        assert_eq!(migrated.attributes().might, 5);
+        assert_eq!(player_translation(&mut app), Vec3::new(1.0, 0.0, 3.0));
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&PlayerEquipment, With<Player>>();
+            let Ok(eq) = q.single(app.world()) else {
+                panic!("expected PlayerEquipment");
+            };
+            assert_eq!(
+                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                Some(cleaver_id)
             );
         }
 

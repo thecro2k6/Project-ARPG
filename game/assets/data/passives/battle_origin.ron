@@ -1,0 +1,18 @@
+(
+    content_version: 1,
+    id: "passive.battle_origin",
+    display_name: "Battle Origin",
+    description: "Foundational combat conditioning at the start of the passive path.",
+    point_cost: 1,
+    prerequisites: [],
+    modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 10.0,
+        ),
+        (
+            stat: FlatStrikeDamage,
+            value: 1.0,
+        ),
+    ],
+)

@@ -1,0 +1,16 @@
+(
+    content_version: 1,
+    id: "passive.iron_constitution",
+    display_name: "Iron Constitution",
+    description: "Bolsters maximum vitality to withstand heavy enemy telegraphs.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.battle_origin",
+    ],
+    modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 24.0,
+        ),
+    ],
+)

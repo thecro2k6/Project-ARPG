@@ -18,6 +18,7 @@ use crate::plugins::items::{
     WorldPickupProxy,
 };
 use crate::plugins::player::Player;
+use crate::plugins::progression::ProgressionPanelState;
 use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
 use crate::states::AppState;
 
@@ -42,7 +43,9 @@ pub struct ActionBindings {
     pub pickup_key: KeyCode,
     /// Keyboard binding to toggle the Inventory & Equipment panel (default: `KeyCode::KeyI`).
     pub toggle_inventory_key: KeyCode,
-    /// Keyboard binding to save character inventory/equipment/health state (default: `KeyCode::F5`).
+    /// Keyboard binding to toggle the Character Progression panel (default: `KeyCode::KeyP`).
+    pub toggle_progression_key: KeyCode,
+    /// Keyboard binding to save character inventory/equipment/progression/health state (default: `KeyCode::F5`).
     pub save_key: KeyCode,
     /// Keyboard binding to load saved state (default: `KeyCode::F9`).
     pub load_key: KeyCode,
@@ -58,6 +61,7 @@ impl Default for ActionBindings {
             evade_key: KeyCode::Space,
             pickup_key: KeyCode::KeyF,
             toggle_inventory_key: KeyCode::KeyI,
+            toggle_progression_key: KeyCode::KeyP,
             save_key: KeyCode::F5,
             load_key: KeyCode::F9,
         }
@@ -438,6 +442,7 @@ pub(crate) struct InputStateParams<'w> {
     cursor_aim: ResMut<'w, CursorWorldAim>,
     pointer_state: ResMut<'w, PointerActionState>,
     panel_state: ResMut<'w, InventoryPanelState>,
+    progression_panel: ResMut<'w, ProgressionPanelState>,
     ui_capture: Res<'w, UiInputCapture>,
 }
 
@@ -448,9 +453,21 @@ pub(crate) fn handle_ground_click(
     queries: InputPickQueries,
     mut writers: InputWriters,
 ) {
-    // Allow UI toggle and Save/Load shortcuts regardless of whether panel is open.
+    // Allow UI toggle and Save/Load shortcuts regardless of whether panels are open.
     if keys.just_pressed(state.bindings.toggle_inventory_key) {
         state.panel_state.is_open = !state.panel_state.is_open;
+        if state.panel_state.is_open {
+            state.progression_panel.is_open = false;
+            state.progression_panel.confirm_respec = false;
+        }
+    }
+    if keys.just_pressed(state.bindings.toggle_progression_key) {
+        state.progression_panel.is_open = !state.progression_panel.is_open;
+        if state.progression_panel.is_open {
+            state.panel_state.is_open = false;
+        } else {
+            state.progression_panel.confirm_respec = false;
+        }
     }
     if keys.just_pressed(state.bindings.save_key) {
         writers.save_requests.write(SaveLoadRequest::Save);
@@ -469,7 +486,7 @@ pub(crate) fn handle_ground_click(
 
     if state
         .ui_capture
-        .blocks_world_input(state.panel_state.is_open)
+        .blocks_world_input(state.panel_state.is_open || state.progression_panel.is_open)
     {
         if classify_move_button(&buttons).is_none() {
             state.pointer_state.mode = LmbCaptureMode::Idle;

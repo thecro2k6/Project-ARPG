@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "passive.keen_edge",
+    display_name: "Keen Edge",
+    description: "Sharpens follow-through and offensive strike scaling.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.heavy_impact",
+    ],
+    modifiers: [
+        (
+            stat: PercentStrikeDamage,
+            value: 0.15,
+        ),
+        (
+            stat: ActionSpeedPercent,
+            value: 0.05,
+        ),
+    ],
+)

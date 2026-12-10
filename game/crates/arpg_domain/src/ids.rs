@@ -193,6 +193,12 @@ define_namespaced_id!(
     "Strongly typed identifier for a deterministic loot table."
 );
 
+define_namespaced_id!(
+    PassiveNodeId,
+    "passive",
+    "Strongly typed identifier for a data-driven passive progression node."
+);
+
 /// Error returned when constructing or incrementing a runtime [`ItemInstanceId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceIdError {
@@ -396,6 +402,10 @@ mod tests {
         let loot = LootTableId::parse("loot.ashen_stalker")?;
         assert_eq!(loot.as_str(), "loot.ashen_stalker");
         assert!(LootTableId::parse("enemy.ashen_stalker").is_err());
+
+        let passive = PassiveNodeId::parse("passive.battle_origin")?;
+        assert_eq!(passive.as_str(), "passive.battle_origin");
+        assert!(PassiveNodeId::parse("skill.battle_origin").is_err());
         Ok(())
     }
 

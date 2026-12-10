@@ -1,12 +1,12 @@
-# Engineering Audit Findings — Phase 0 through Phase 4
+# Engineering Audit Findings — Phase 0 through Phase 5
 
 **Audit date:** 2026-12-10  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 4 source implementation plus R-019–R-021 integrity and persistence corrections completed; Rust toolchain and native runtime validation not available.  
-**Phase state:** Phase 0 through Phase 4 remain unaccepted (**In progress** / awaiting Cargo & native validation).
+**Audit state:** Phase 5 source implementation completed; Rust toolchain and native runtime validation not available.  
+**Phase state:** Phase 0 through Phase 5 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
@@ -192,6 +192,7 @@ At the time of this update, no Rust toolchain was available in the working conta
 | Phase 2 manual combat smoke test | NOT VERIFIED |
 | Phase 3 manual action-combat smoke test | NOT VERIFIED |
 | Phase 4 manual loot, pickup, equip, UI & save/load smoke test | NOT VERIFIED |
+| Phase 5 manual XP, attribute, passive, `[P]` UI & `SaveFileV2`/migration smoke test | NOT VERIFIED |
 
 ### Required PC validation sequence
 
@@ -396,3 +397,17 @@ This ledger supplements those documents; it does not replace phase specification
 
 - Source-level test definitions: **119 total** (63 `arpg_domain`, 8 `arpg_content`, 2 `arpg_content_check`, 46 `arpg_app`). Counts are source inventory only, not test results.
 - `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native Bevy launch, and manual gameplay/save-recovery testing: **NOT RUN / NOT VERIFIED**.
+
+## 16. Phase 5 character progression source implementation — 2026-12-10
+
+- Implemented Phase 5 (`docs/phase-5/PHASE_5_SPEC.md`, `ADR-P023` through `ADR-P027`) across:
+  - `arpg_domain`: `ids::PassiveNodeId`, `attributes` (`AttributeId`, `Attributes`, `ProgressionStatModifiers`), `passives` (`PassiveNodeDefinition`, `PassiveCatalog` DAG validation & `baseline_phase5()`), `progression` (`CharacterProgression`, bounded `1..=10` XP curve, multi-level carryover & level-cap clamping, prerequisite-checked allocation, leaf-only refund, `respec_all`, `from_parts_validated`), `combat` (`EnemyCombatConfig.xp_reward`), `stats` (`aggregate_character_stats_with_progression`), and `save` (`SAVE_SCHEMA_VERSION = 2` `SaveFileV2`, `SavedProgression`, explicit `migrate_v1_to_v2`, `parse_and_migrate_save_ron`, `to_save_file_v2`, `restore_from_save_ron`).
+  - `arpg_content` / `arpg_content_check`: `EnemyContentDefinition.xp_reward`, `PassiveNodeContentDefinition`, `passives/*.ron` loading & DAG cross-validation, CLI count reporting, and `tests/fixtures/invalid_passive`.
+  - `game/assets/data/passives/*.ron`: 7 connected passive DAG nodes (`battle_origin` root + offensive, defensive, and tempo branches), plus `xp_reward` on `ashen_stalker.ron` (`60`) and `ashen_mauler.ron` (`110`).
+  - `arpg_app`: `ProgressionPlugin` (`GamePassiveCatalog` preserving explicit `load_error` without silent default fallback when on-disk `assets/data/passives` fails validation, `PlayerProgression`, once-per-enemy-death `EnemyXpAwarded` / `award_xp_on_enemy_death`, `PlayerLevelUpMessage`, `ProgressionCommandRequest`, interactive `[P]` progression UI overlay with 2-click respec confirmation), `items.rs` (`SaveFileV2` save & `V1`/`V2` load migration + unified stat sync without free heals), `input.rs` (`[P]` toggle + modal `UiInputCapture` blocking), `inventory_ui.rs` (`Lv.` / `XP` / unspent points HUD readout & `Char [P]` button), `player.rs` (`PlayerProgression::default()`), and `app.rs` (5 new Phase 5 headless integration tests).
+- Static hygiene checks run on 2026-12-10 across all `39` `.rs` files and `48` `.ron` files: **136 source-level `#[test]` functions** (`73` `arpg_domain`, `9` `arpg_content`, `2` `arpg_content_check`, `52` `arpg_app`), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy code references in `arpg_domain`, zero missing `pub` item/field/enum doc comments, balanced RON delimiters, and verified passive DAG & enemy XP cross-references. Static checks are not compilation or runtime validation.
+
+### R-022 — Phase 5 XP curve, attribute coefficients, and passive node magnitudes remain provisional
+
+- `xp_required_for_next_level(level) = 100 * level`, `MAX_CHARACTER_LEVEL = 10`, enemy `xp_reward` (`60`/`110`), per-point attribute bonuses (`Might`/`Vitality`/`Agility`), and the `7`-node passive DAG magnitudes authored in `assets/data/passives/*.ron` are initial vertical-slice tuning values awaiting native combat pacing and progression feel verification.
+- **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–5 smoke tests. Phase 5 remains **In progress / unaccepted** until verified on a Rust-enabled PC.

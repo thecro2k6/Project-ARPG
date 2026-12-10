@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "passive.unyielding_frame",
+    display_name: "Unyielding Frame",
+    description: "Hardens posture and durability while retaining offensive leverage.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.iron_constitution",
+    ],
+    modifiers: [
+        (
+            stat: MaxHealthBonus,
+            value: 36.0,
+        ),
+        (
+            stat: PercentStrikeDamage,
+            value: 0.08,
+        ),
+    ],
+)

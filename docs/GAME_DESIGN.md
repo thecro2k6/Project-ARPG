@@ -1,7 +1,7 @@
 # Game Design Baseline
 
 **Status:** Baseline; details intentionally incomplete  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 This document records approved high-level design constraints. It is not a complete game design document. Unspecified mechanics remain open questions and must not be invented as if already approved.
 
@@ -63,10 +63,12 @@ Prefer data-driven definitions for items, enemies, skills, zones, and other tuna
 
 The Phase 4 equipment, inventory, and loot vertical slice establishes `Weapon`, `Armor`, and `Trinket` slots, `Normal`/`Magic`/`Rare` rarities, a bounded `5` stat modifiers (`FlatStrikeDamage`, `PercentStrikeDamage`, `MaxHealthBonus`, `MovementSpeedPercent`, `ActionSpeedPercent`), a fixed `20`-slot inventory, deterministic weighted loot tables, and explicit comparison/equip/save flows in [Phase 4 Specification](phase-4/PHASE_4_SPEC.md).
 
+The Phase 5 character progression vertical slice establishes bounded leveling (`Level 1..=10`), combat XP rewards, three core attributes (`Might`, `Vitality`, `Agility`), a `7`-node connected data-driven passive skill DAG (`assets/data/passives/*.ron`), point-preserving refund/respec rules, interactive `[P]` progression UI, and `SaveFileV2` (with `SaveFileV1 -> SaveFileV2` migration) in [Phase 5 Specification](phase-5/PHASE_5_SPEC.md).
+
 The following remain open design decisions for future phases, not omissions to be filled by implementation agents:
 - Setting, narrative premise, factions, and world lore.
 - Character classes or classless starting model.
-- Leveling, XP, passive trees, and broader defense matrices (armour/evasion/resistances/ailments).
+- Broader defense matrices (armour, evasion, resistances, status ailments), endgame/paragon scaling beyond Level 10, and multi-branch/class passive trees.
 - Skill acquisition, skill customization, and support gems.
 - Expanded item slots (helm, boots, gloves, belt, amulet), vendor economy, stash tabs, crafting/rerolling, and loot filters.
 - Enemy families, bosses, and multi-zone campaign pacing.

@@ -1,0 +1,21 @@
+(
+    content_version: 1,
+    id: "passive.combat_tempo",
+    display_name: "Combat Tempo",
+    description: "Unites footwork and strike power for rapid committed execution.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.fleet_footwork",
+        "passive.heavy_impact",
+    ],
+    modifiers: [
+        (
+            stat: ActionSpeedPercent,
+            value: 0.10,
+        ),
+        (
+            stat: FlatStrikeDamage,
+            value: 2.0,
+        ),
+    ],
+)

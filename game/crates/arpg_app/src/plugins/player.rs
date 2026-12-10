@@ -33,6 +33,7 @@ use crate::plugins::items::{
     PICKUP_INTERACT_RANGE, PickupInteractRequest, PlayerBaseStats, PlayerEffectiveStats,
     PlayerEquipment, PlayerInventory, PlayerPickupApproach, WorldPickup,
 };
+use crate::plugins::progression::PlayerProgression;
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
 
@@ -139,6 +140,7 @@ fn spawn_player(
             PlayerEquipment::default(),
             PlayerBaseStats::default(),
             PlayerEffectiveStats::default(),
+            PlayerProgression::default(),
             PlayerPickupApproach::default(),
             PlayerActionState::default(),
             ActionAnticipationState::default(),

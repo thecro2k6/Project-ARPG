@@ -1,0 +1,20 @@
+(
+    content_version: 1,
+    id: "passive.heavy_impact",
+    display_name: "Heavy Impact",
+    description: "Channels decisive force behind melee and AoE strikes.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.battle_origin",
+    ],
+    modifiers: [
+        (
+            stat: FlatStrikeDamage,
+            value: 2.5,
+        ),
+        (
+            stat: PercentStrikeDamage,
+            value: 0.10,
+        ),
+    ],
+)

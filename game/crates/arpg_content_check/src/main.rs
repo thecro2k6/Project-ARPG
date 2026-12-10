@@ -18,6 +18,7 @@ struct CheckSummary {
     modifiers: usize,
     items: usize,
     loot_tables: usize,
+    passives: usize,
 }
 
 fn run_check(root: &Path) -> Result<CheckSummary, String> {
@@ -32,6 +33,7 @@ fn run_check(root: &Path) -> Result<CheckSummary, String> {
             modifiers: bundle.modifiers.len(),
             items: bundle.items.len(),
             loot_tables: bundle.loot_tables.len(),
+            passives: bundle.passives.len(),
         });
     }
 
@@ -51,13 +53,14 @@ fn main() -> ExitCode {
     match run_check(&target) {
         Ok(summary) => {
             println!(
-                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s), {} modifier(s), {} item(s), {} loot table(s) checked in '{}').",
+                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s), {} modifier(s), {} item(s), {} loot table(s), {} passive node(s) checked in '{}').",
                 summary.zones,
                 summary.skills,
                 summary.enemies,
                 summary.modifiers,
                 summary.items,
                 summary.loot_tables,
+                summary.passives,
                 target.display()
             );
             ExitCode::SUCCESS
@@ -81,6 +84,7 @@ mod tests {
         };
         assert!(fixture_summary.items >= 1);
         assert!(fixture_summary.loot_tables >= 1);
+        assert!(fixture_summary.passives >= 1);
 
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let Ok(summary) = run_check(&assets) else {
@@ -92,6 +96,7 @@ mod tests {
         assert_eq!(summary.modifiers, 5);
         assert_eq!(summary.items, 6);
         assert_eq!(summary.loot_tables, 2);
+        assert_eq!(summary.passives, 7);
     }
 
     #[test]
@@ -102,6 +107,7 @@ mod tests {
             "invalid_enemy",
             "invalid_item",
             "invalid_loot",
+            "invalid_passive",
         ] {
             let path = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../tests/fixtures")

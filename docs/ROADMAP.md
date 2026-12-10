@@ -60,6 +60,8 @@ Specification: [Phase 4](phase-4/PHASE_4_SPEC.md).
 
 Expected outcomes include approved attributes and progression rules, passive progression interface/data, respec policy if applicable, and deterministic tests.
 
+Specification: [Phase 5](phase-5/PHASE_5_SPEC.md).
+
 ## Phase 6 — Zones and campaign loop
 
 **Goal:** Connect handcrafted zones into a playable progression path.

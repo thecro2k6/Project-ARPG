@@ -4,11 +4,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::attributes::ProgressionStatModifiers;
 use crate::combat::{MAX_ACTION_SPEED_MULTIPLIER, PLAYER_MAX_HEALTH};
 use crate::equipment::EquipmentState;
 use crate::item::{ItemCatalog, StatId};
 
-/// Baseline character stats before equipment or non-level modifiers.
+/// Baseline character stats before equipment or progression/external modifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BaseCharacterStats {
     /// Baseline maximum health (`100.0`).
@@ -50,7 +51,7 @@ pub struct ExternalStatModifiers {
     pub action_speed_percent: f32,
 }
 
-/// Aggregated effective character stats derived from base + external + equipped gear.
+/// Aggregated effective character stats derived from base + progression + external + equipped gear.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CharacterStatsBreakdown {
     /// Effective maximum health (`>= 1.0`).
@@ -77,21 +78,29 @@ impl Default for CharacterStatsBreakdown {
     }
 }
 
-/// Aggregates `base + external + equipment` cleanly with finite clamping guarantees.
+/// Single authoritative stat aggregation combining `base + progression + external + equipment`.
+///
+/// Guarantees finite clamping, zero negative/overflow multipliers, and strict Level 1 preservation.
 #[must_use]
-pub fn aggregate_character_stats(
+pub fn aggregate_character_stats_with_progression(
     base: &BaseCharacterStats,
+    progression: &ProgressionStatModifiers,
     external: &ExternalStatModifiers,
     equipment: &EquipmentState,
     catalog: &ItemCatalog,
 ) -> CharacterStatsBreakdown {
     let mut flat_damage = sanitize_finite(base.flat_strike_damage, 0.0)
+        + sanitize_finite(progression.flat_strike_damage, 0.0)
         + sanitize_finite(external.flat_strike_damage, 0.0);
     let mut pct_damage = sanitize_finite(base.percent_strike_damage, 0.0)
+        + sanitize_finite(progression.percent_strike_damage, 0.0)
         + sanitize_finite(external.percent_strike_damage, 0.0);
-    let mut max_hp_bonus = sanitize_finite(external.max_health_bonus, 0.0);
-    let mut move_speed_pct = sanitize_finite(external.movement_speed_percent, 0.0);
-    let mut action_speed_pct = sanitize_finite(external.action_speed_percent, 0.0);
+    let mut max_hp_bonus = sanitize_finite(progression.max_health_bonus, 0.0)
+        + sanitize_finite(external.max_health_bonus, 0.0);
+    let mut move_speed_pct = sanitize_finite(progression.movement_speed_percent, 0.0)
+        + sanitize_finite(external.movement_speed_percent, 0.0);
+    let mut action_speed_pct = sanitize_finite(progression.action_speed_percent, 0.0)
+        + sanitize_finite(external.action_speed_percent, 0.0);
 
     for (_slot, maybe_item) in equipment.iter_slots() {
         let Some(item) = maybe_item else {
@@ -126,6 +135,23 @@ pub fn aggregate_character_stats(
     }
 }
 
+/// Aggregates `base + external + equipment` cleanly when progression modifiers are zero.
+#[must_use]
+pub fn aggregate_character_stats(
+    base: &BaseCharacterStats,
+    external: &ExternalStatModifiers,
+    equipment: &EquipmentState,
+    catalog: &ItemCatalog,
+) -> CharacterStatsBreakdown {
+    aggregate_character_stats_with_progression(
+        base,
+        &ProgressionStatModifiers::default(),
+        external,
+        equipment,
+        catalog,
+    )
+}
+
 /// Computes effective skill damage from base `skill.damage` and [`CharacterStatsBreakdown`].
 ///
 /// Zero-damage utility skills (for example `skill.evade`) always return `0.0`.
@@ -149,9 +175,13 @@ fn sanitize_finite(value: f32, fallback: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attributes::AttributeId;
+    use crate::combat::Health;
     use crate::equipment::EquipmentState;
-    use crate::ids::{ItemDefinitionId, ItemInstanceIdGenerator, ModId};
+    use crate::ids::{ItemDefinitionId, ItemInstanceIdGenerator, ModId, PassiveNodeId};
     use crate::item::{EquipmentSlot, ItemRarity, RolledModifier, StatModifier};
+    use crate::passives::PassiveCatalog;
+    use crate::progression::CharacterProgression;
 
     #[test]
     fn empty_equipment_preserves_phase3_combat_and_movement_baseline() {
@@ -249,6 +279,80 @@ mod tests {
         assert!((compute_effective_skill_damage(12.0, &stats) - 19.2).abs() < 1e-4);
         // Utility evade remains 0 damage.
         assert_eq!(compute_effective_skill_damage(0.0, &stats), 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn progression_attributes_and_passives_combine_with_equipment_without_free_heal()
+    -> Result<(), String> {
+        let item_catalog = ItemCatalog::baseline_phase4();
+        let passive_catalog = PassiveCatalog::baseline_phase5();
+        let mut gen = ItemInstanceIdGenerator::default();
+        let mut eq = EquipmentState::default();
+
+        let cleaver_def = item_catalog
+            .item(&ItemDefinitionId::parse("item.iron_cleaver").map_err(|e| e.to_string())?)
+            .ok_or_else(|| "missing cleaver".to_owned())?;
+        let cleaver = crate::item::ItemInstance::new(
+            gen.allocate().map_err(|e| e.to_string())?,
+            cleaver_def,
+            ItemRarity::Normal,
+            1,
+            Vec::new(),
+        )
+        .map_err(|e| e.to_string())?;
+        eq.set_slot_validated(EquipmentSlot::Weapon, cleaver, &item_catalog)
+            .map_err(|e| e.to_string())?;
+
+        let mut prog = CharacterProgression::new();
+        // Level 3 -> 4 attribute points, 2 passive points.
+        prog.award_xp(300).map_err(|e| e.to_string())?;
+        prog.allocate_attribute(AttributeId::Might)
+            .map_err(|e| e.to_string())?;
+        prog.allocate_attribute(AttributeId::Vitality)
+            .map_err(|e| e.to_string())?;
+        prog.allocate_attribute(AttributeId::Agility)
+            .map_err(|e| e.to_string())?;
+        prog.allocate_passive(
+            &PassiveNodeId::parse("passive.battle_origin").map_err(|e| e.to_string())?,
+            &passive_catalog,
+        )
+        .map_err(|e| e.to_string())?;
+        prog.allocate_passive(
+            &PassiveNodeId::parse("passive.heavy_impact").map_err(|e| e.to_string())?,
+            &passive_catalog,
+        )
+        .map_err(|e| e.to_string())?;
+
+        let prog_mods = prog.stat_modifiers(&passive_catalog);
+        let stats = aggregate_character_stats_with_progression(
+            &BaseCharacterStats::default(),
+            &prog_mods,
+            &ExternalStatModifiers::default(),
+            &eq,
+            &item_catalog,
+        );
+
+        // Max HP: 100 base + 8 (1 Vitality) + 10 (Battle Origin) = 118.0
+        assert!((stats.max_health - 118.0).abs() < 1e-4);
+        // Flat Dmg: 4.0 (Iron Cleaver) + 1.5 (1 Might) + 1.0 (Battle Origin) + 2.5 (Heavy Impact) = 9.0
+        assert!((stats.flat_strike_damage - 9.0).abs() < 1e-4);
+        // Mult: 1.0 + 0.03 (Might) + 0.10 (Heavy Impact) = 1.13
+        assert!((stats.damage_multiplier - 1.13).abs() < 1e-4);
+        // Move: 1.0 + 0.015 (Agility) = 1.015
+        assert!((stats.movement_speed_multiplier - 1.015).abs() < 1e-4);
+        // Action: 1.0 + 0.02 (Agility) = 1.02
+        assert!((stats.action_speed_multiplier - 1.02).abs() < 1e-4);
+        // Evade still 0 damage.
+        assert_eq!(compute_effective_skill_damage(0.0, &stats), 0.0);
+
+        // Increasing max HP reconciles without refilling missing HP.
+        let mut health = Health::from_parts(72.0, 100.0).map_err(|e| e.to_string())?;
+        health
+            .reconcile_max_health(stats.max_health)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(health.current(), 72.0);
+        assert_eq!(health.maximum(), 118.0);
         Ok(())
     }
 }

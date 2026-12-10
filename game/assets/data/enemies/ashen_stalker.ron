@@ -17,5 +17,6 @@
         range: 1.9,
         half_angle_radians: 0.959931,
     ),
+    xp_reward: 60,
     loot_table_id: Some("loot.ashen_stalker"),
 )

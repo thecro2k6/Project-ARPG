@@ -4,6 +4,7 @@
 //! domain rules can be compiled and tested independently.
 
 pub mod action;
+pub mod attributes;
 pub mod combat;
 pub mod equipment;
 pub mod evade;
@@ -13,6 +14,8 @@ pub mod item;
 pub mod loot;
 pub mod movement;
 pub mod navigation;
+pub mod passives;
+pub mod progression;
 pub mod save;
 pub mod skills;
 pub mod stats;

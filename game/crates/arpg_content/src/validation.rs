@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use arpg_domain::item::ItemCatalog;
+use arpg_domain::passives::PassiveCatalog;
 
 use crate::definitions::CURRENT_CONTENT_VERSION;
 use crate::loader::ContentBundle;
@@ -82,6 +83,15 @@ pub enum ValidationIssue {
         /// Specific domain validation diagnostic.
         reason: String,
     },
+    /// A passive node or passive graph failed domain validation (cycle, missing prerequisite, unreachable node).
+    InvalidPassive {
+        /// File path of the offending passive record (or passives root summary).
+        path: PathBuf,
+        /// Passive identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
 }
 
 impl fmt::Display for ValidationIssue {
@@ -134,6 +144,11 @@ impl fmt::Display for ValidationIssue {
             Self::InvalidLootTable { path, id, reason } => write!(
                 f,
                 "{}: invalid loot table '{id}': {reason}",
+                path.display()
+            ),
+            Self::InvalidPassive { path, id, reason } => write!(
+                f,
+                "{}: invalid passive node '{id}': {reason}",
                 path.display()
             ),
         }
@@ -286,6 +301,54 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
         }
     }
 
+    if !bundle.passives.is_empty() {
+        let mut passive_paths = HashMap::new();
+        let mut passive_defs = Vec::with_capacity(bundle.passives.len());
+        let mut has_duplicate_passive = false;
+        for record in &bundle.passives {
+            let data = &record.data;
+            let id_str = data.id.as_str().to_owned();
+            if seen_ids.contains_key(&id_str) {
+                has_duplicate_passive = true;
+            }
+            check_common_header(
+                &record.source_path,
+                data.content_version,
+                &id_str,
+                &data.display_name,
+                &mut seen_ids,
+                &mut issues,
+            );
+            passive_paths.insert(id_str, record.source_path.clone());
+            passive_defs.push(data.to_domain());
+        }
+        if !has_duplicate_passive && let Err(err) = PassiveCatalog::new(passive_defs) {
+            let offending_id = match &err {
+                arpg_domain::passives::PassiveGraphError::DuplicateNode(id)
+                | arpg_domain::passives::PassiveGraphError::InvalidNodeDefinition { id, .. }
+                | arpg_domain::passives::PassiveGraphError::InvalidModifier { id, .. }
+                | arpg_domain::passives::PassiveGraphError::SelfPrerequisite(id)
+                | arpg_domain::passives::PassiveGraphError::CycleDetected(id)
+                | arpg_domain::passives::PassiveGraphError::UnreachableNode(id) => id.as_str(),
+                arpg_domain::passives::PassiveGraphError::DuplicatePrerequisite { node, .. }
+                | arpg_domain::passives::PassiveGraphError::MissingPrerequisite { node, .. } => {
+                    node.as_str()
+                }
+                arpg_domain::passives::PassiveGraphError::EmptyCatalog => "passive.catalog",
+            };
+            let path = passive_paths
+                .get(offending_id)
+                .cloned()
+                .or_else(|| bundle.passives.first().map(|r| r.source_path.clone()))
+                .unwrap_or_else(|| PathBuf::from("passives"));
+            issues.push(ValidationIssue::InvalidPassive {
+                path,
+                id: offending_id.to_owned(),
+                reason: err.to_string(),
+            });
+        }
+    }
+
     issues
 }
 
@@ -326,7 +389,7 @@ fn check_common_header(
 #[cfg(test)]
 mod tests {
     use arpg_domain::combat::EnemyCombatConfig;
-    use arpg_domain::ids::{IdError, ItemDefinitionId, LootTableId, ModId, ZoneId};
+    use arpg_domain::ids::{IdError, ItemDefinitionId, LootTableId, ModId, PassiveNodeId, ZoneId};
     use arpg_domain::item::{ItemCategory, StatId, StatModifier};
     use arpg_domain::loot::{LootEntry, RarityWeights};
     use arpg_domain::skills::basic_strike;
@@ -334,7 +397,8 @@ mod tests {
     use super::*;
     use crate::definitions::{
         EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
-        ModifierContentDefinition, SkillContentDefinition, ZoneMetadata,
+        ModifierContentDefinition, PassiveNodeContentDefinition, SkillContentDefinition,
+        ZoneMetadata,
     };
     use crate::loader::LoadedRecord;
 
@@ -386,6 +450,7 @@ mod tests {
                     recovery_seconds: enemy.recovery_seconds,
                     cooldown_seconds: enemy.cooldown_seconds,
                     attack_shape: enemy.attack_shape,
+                    xp_reward: enemy.xp_reward,
                     loot_table_id: enemy.loot_table_id,
                 },
             }],
@@ -439,6 +504,21 @@ mod tests {
                     }],
                 },
             }],
+            passives: vec![LoadedRecord {
+                source_path: PathBuf::from("passives/origin.ron"),
+                data: PassiveNodeContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: PassiveNodeId::parse("passive.battle_origin")?,
+                    display_name: "Battle Origin".to_owned(),
+                    description: "Foundational conditioning.".to_owned(),
+                    point_cost: 1,
+                    prerequisites: Vec::new(),
+                    modifiers: vec![StatModifier {
+                        stat: StatId::MaxHealthBonus,
+                        value: 10.0,
+                    }],
+                },
+            }],
         };
 
         assert!(validate_bundle(&bundle).is_empty());
@@ -488,12 +568,14 @@ mod tests {
                     recovery_seconds: bad_enemy.recovery_seconds,
                     cooldown_seconds: bad_enemy.cooldown_seconds,
                     attack_shape: bad_enemy.attack_shape,
+                    xp_reward: bad_enemy.xp_reward,
                     loot_table_id: None,
                 },
             }],
             modifiers: Vec::new(),
             items: Vec::new(),
             loot_tables: Vec::new(),
+            passives: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -556,6 +638,7 @@ mod tests {
                     }],
                 },
             }],
+            passives: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -595,6 +678,7 @@ mod tests {
             modifiers: Vec::new(),
             items: Vec::new(),
             loot_tables: Vec::new(),
+            passives: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -605,6 +689,73 @@ mod tests {
         ));
         assert!(matches!(issues[1], ValidationIssue::EmptyDisplayName { .. }));
         assert!(matches!(issues[2], ValidationIssue::DuplicateId { .. }));
+        Ok(())
+    }
+
+    #[test]
+    fn detects_passive_cycle_and_missing_prerequisite() -> Result<(), IdError> {
+        let cycle_bundle = ContentBundle {
+            passives: vec![
+                LoadedRecord {
+                    source_path: PathBuf::from("passives/a.ron"),
+                    data: PassiveNodeContentDefinition {
+                        content_version: CURRENT_CONTENT_VERSION,
+                        id: PassiveNodeId::parse("passive.a")?,
+                        display_name: "Node A".to_owned(),
+                        description: "Cycle node A".to_owned(),
+                        point_cost: 1,
+                        prerequisites: vec![PassiveNodeId::parse("passive.b")?],
+                        modifiers: vec![StatModifier {
+                            stat: StatId::MaxHealthBonus,
+                            value: 5.0,
+                        }],
+                    },
+                },
+                LoadedRecord {
+                    source_path: PathBuf::from("passives/b.ron"),
+                    data: PassiveNodeContentDefinition {
+                        content_version: CURRENT_CONTENT_VERSION,
+                        id: PassiveNodeId::parse("passive.b")?,
+                        display_name: "Node B".to_owned(),
+                        description: "Cycle node B".to_owned(),
+                        point_cost: 1,
+                        prerequisites: vec![PassiveNodeId::parse("passive.a")?],
+                        modifiers: vec![StatModifier {
+                            stat: StatId::FlatStrikeDamage,
+                            value: 1.0,
+                        }],
+                    },
+                },
+            ],
+            ..ContentBundle::default()
+        };
+        let issues = validate_bundle(&cycle_bundle);
+        assert!(issues.iter().any(|i| matches!(i, ValidationIssue::InvalidPassive { .. })));
+
+        let missing_bundle = ContentBundle {
+            passives: vec![LoadedRecord {
+                source_path: PathBuf::from("passives/orphan.ron"),
+                data: PassiveNodeContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: PassiveNodeId::parse("passive.orphan")?,
+                    display_name: "Orphan".to_owned(),
+                    description: "Missing prereq".to_owned(),
+                    point_cost: 1,
+                    prerequisites: vec![PassiveNodeId::parse("passive.nonexistent")?],
+                    modifiers: vec![StatModifier {
+                        stat: StatId::MaxHealthBonus,
+                        value: 5.0,
+                    }],
+                },
+            }],
+            ..ContentBundle::default()
+        };
+        let issues_missing = validate_bundle(&missing_bundle);
+        assert!(
+            issues_missing
+                .iter()
+                .any(|i| matches!(i, ValidationIssue::InvalidPassive { .. }))
+        );
         Ok(())
     }
 }

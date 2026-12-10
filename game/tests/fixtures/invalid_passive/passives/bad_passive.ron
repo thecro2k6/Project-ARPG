@@ -1,0 +1,16 @@
+(
+    content_version: 1,
+    id: "passive.broken_branch",
+    display_name: "Broken Branch",
+    description: "Invalid passive fixture referencing a missing prerequisite.",
+    point_cost: 1,
+    prerequisites: [
+        "passive.does_not_exist",
+    ],
+    modifiers: [
+        (
+            stat: FlatStrikeDamage,
+            value: 2.0,
+        ),
+    ],
+)

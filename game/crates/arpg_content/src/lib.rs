@@ -6,7 +6,8 @@ pub mod validation;
 
 pub use definitions::{
     CURRENT_CONTENT_VERSION, EnemyContentDefinition, ItemContentDefinition,
-    LootTableContentDefinition, ModifierContentDefinition, SkillContentDefinition, ZoneMetadata,
+    LootTableContentDefinition, ModifierContentDefinition, PassiveNodeContentDefinition,
+    SkillContentDefinition, ZoneMetadata,
 };
 pub use loader::{ContentBundle, ContentError, LoadedRecord, load_content_directory};
 pub use validation::{ValidationIssue, validate_bundle};
