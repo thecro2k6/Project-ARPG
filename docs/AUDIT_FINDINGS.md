@@ -653,7 +653,7 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Severity:** High — fail-closed startup / campaign integrity.
 - **Affected phases:** Phase 6 and every later phase using the campaign runtime.
 - **Evidence:** `game/crates/arpg_app/src/plugins/player.rs` registers `spawn_player` directly on `OnEnter(AppState::InWorld)`. Its parameters include `NavWorld` and optional render assets, but not `GameCampaignCatalog`; the function validates only that the current navigation spawn point is walkable and that player health can be created. By contrast, `game/crates/arpg_app/src/plugins/world.rs::setup_test_environment` returns when `GameCampaignCatalog::is_valid()` is false, and input/enemy/campaign systems also contain validity checks. `WorldPlugin` orders environment setup before the same `spawn_player` system, but ordering is not a guard and does not prevent the independently registered player spawn.
-- **Impact:** When required authored campaign content is missing or invalid, the app can enter `InWorld` and create a controllable Player entity even though campaign world setup and normal world input are disabled. This violates the Phase 6 fail-closed contract and means R-032 is not fully resolved.
+- **Impact:** When required authored campaign content is missing or invalid, the independently registered spawn system still creates a Player entity and initializes its gameplay components even though campaign world setup returns early. Normal world-input handlers have their own validity checks, so this audit does not claim that ordinary mouse input remains usable; the defect is the unauthorized player/world-state creation itself. This violates the Phase 6 fail-closed contract and means R-032 is not fully resolved.
 - **Required correction:** Add an authoritative `GameCampaignCatalog::is_valid()` check to `spawn_player` before entity creation. Preserve the existing walkability and health checks. Emit a clear diagnostic/status when refusing to spawn. Add a headless regression test that constructs an invalid campaign catalog, enters `AppState::InWorld`, and asserts that no entity with `Player` exists; also assert valid authored content still spawns exactly one player.
 - **TDD / implementation status:** Production correction deliberately **not applied** in this pass. No `cargo` or `rustc` executable is installed in the execution container, so the regression test could not be run RED before the fix and GREEN afterward. The plan explicitly requires preserving this test-first gate rather than applying an unverified source patch.
 - **Validation:** Static call-site/registration inspection only. Focused regression test, workspace tests, compile, Clippy, and native startup verification are **NOT RUN**.
@@ -720,3 +720,14 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-041 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
 
 **Review limitation:** No independent reviewer/subagent tool was available. This was an author self-review of repository contents, not independent approval.
+
+
+### R-042 — Invalid-version fixture is not exercised by the content-check CLI test matrix
+
+- **Severity:** Low — regression-fixture coverage.
+- **Affected files:** game/tests/fixtures/invalid_version/zones/bad_version.ron; game/crates/arpg_content_check/src/main.rs:123–145.
+- **Evidence:** The invalid_version fixture directory contains a zone with content_version 99, but fails_on_invalid_fixtures iterates the other invalid fixture directories and omits invalid_version. The arpg_content validation unit test constructs an in-memory bad-version record, so version rejection has some unit coverage, but this on-disk fixture is not exercised by the CLI fixture matrix.
+- **Impact:** The fixture can become stale or stop exercising the filesystem loader/CLI path without the existing fixture test noticing.
+- **Required correction:** Add invalid_version to the fails_on_invalid_fixtures directory list and assert the CLI rejects it. No production behavior change is required.
+- **Status:** Open — test-matrix update pending.
+- **Validation:** Static fixture/test-list comparison only; tests NOT RUN.
