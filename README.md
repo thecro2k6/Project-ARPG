@@ -20,7 +20,7 @@ The repository is licensed under the custom [Project ARPG Non-Commercial Attribu
 - Commercial use is not permitted without prior, express written approval from the copyright holder. Any commercial fee and terms must be agreed separately in writing.
 - Third-party dependencies and materials remain under their own licences.
 
-**Historical licence notice:** an earlier revision of the Rust workspace included an MIT/Apache-2.0 dual-licence notice. This update cannot retroactively revoke rights already granted for copies or versions distributed under those earlier terms. See section 11 of [LICENSE](LICENSE).
+**Historical licence notice:** an earlier revision of the Rust workspace included an MIT/Apache-2.0 dual-licence notice. This update cannot retroactively revoke rights already granted for copies or versions distributed under those earlier terms. See section 10 of [LICENSE](LICENSE).
 
 The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](game/LICENSE). The custom licence does not replace third-party dependency licences.
 
