@@ -606,6 +606,24 @@ mod tests {
     }
 
     #[test]
+    fn zero_windup_action_reports_immediate_single_resolution() {
+        let mut skill = basic_strike();
+        skill.lifecycle.windup_seconds = 0.0;
+        let mut runtime = ActionRuntime::new();
+        let started = runtime
+            .try_begin_action(
+                &skill.lifecycle,
+                None,
+                ActionInterruptReason::SkillReplace,
+                dummy_target(),
+            )
+            .expect("valid zero-windup action should start");
+        assert!(started.entered_active);
+        assert!(started.resolve_strike_window);
+        assert_eq!(runtime.phase(), ActionPhase::Active);
+    }
+
+    #[test]
     fn action_lifecycle_transitions_cleanly_and_resolves_once() {
         let skill = basic_strike();
         let spec = &skill.lifecycle;
