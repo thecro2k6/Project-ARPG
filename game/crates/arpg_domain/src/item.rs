@@ -346,15 +346,22 @@ impl ItemInstance {
                 max_stack: definition.max_stack,
             });
         }
-        if !definition.category.is_equippable() && !self.rolled_modifiers.is_empty() {
-            return Err(ItemError::InvalidRolledModifiers(
-                "non-equippable items cannot carry rolled modifiers",
-            ));
+        if !definition.category.is_equippable() {
+            if self.rarity != ItemRarity::Normal {
+                return Err(ItemError::InvalidRolledModifiers(
+                    "non-equippable items must have Normal rarity",
+                ));
+            }
+            if !self.rolled_modifiers.is_empty() {
+                return Err(ItemError::InvalidRolledModifiers(
+                    "non-equippable items cannot carry rolled modifiers",
+                ));
+            }
         }
-        let max_mods = self.rarity.rolled_mod_count();
-        if self.rolled_modifiers.len() > max_mods {
+        let expected_mods = self.rarity.rolled_mod_count();
+        if self.rolled_modifiers.len() != expected_mods {
             return Err(ItemError::InvalidRolledModifiers(
-                "rolled modifiers exceed item rarity limit",
+                "rolled modifier count must exactly match item rarity",
             ));
         }
         let mut seen = BTreeSet::new();
