@@ -455,14 +455,14 @@ fn encode_items(
 
 /// Validates and converts a [`SaveFileV2`] DTO into atomic domain state without partial updates.
 pub fn restore_from_save_file(
-    raw_save: impl Into<SaveFileV3>,
+    raw_save: SaveFileV3,
     item_catalog: &ItemCatalog,
     passive_catalog: &PassiveCatalog,
     base_stats: &BaseCharacterStats,
     external_mods: &ExternalStatModifiers,
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
-    let save = migrate_save_to_current(raw_save.into())?;
+    let save = migrate_save_to_current(raw_save)?;
     let mut id_generator = ItemInstanceIdGenerator::from_next_id(save.next_item_instance_id)
         .map_err(SaveError::InvalidInstanceId)?;
 
@@ -629,7 +629,7 @@ mod tests {
     use crate::navigation::NavGridConfig;
 
     #[test]
-    fn save_v2_round_trip_preserves_progression_inventory_equipment_health_and_id_floor()
+    fn save_v3_round_trip_preserves_progression_inventory_equipment_health_and_reward_ledger()
     -> Result<(), SaveError> {
         let item_catalog = ItemCatalog::baseline_phase4();
         let passive_catalog = PassiveCatalog::baseline_phase5();
@@ -700,7 +700,13 @@ mod tests {
         // Base 100 + Brigandine 20 + Vitality 8 + Battle Origin 10 = 138.0 max HP.
         let health = Health::from_parts(132.5, 138.0).map_err(SaveError::InvalidHealth)?;
         let pos = PlanarPoint::new(1.5, -2.5);
-        let save = to_save_file_v2(id_gen, &inventory, &equipment, &progression, &health, pos);
+        let paid = BTreeSet::from([
+            EnemySpawnId::parse("spawn.courtyard_ashen_stalker")
+                .map_err(|_| SaveError::InvalidPosition)?,
+        ]);
+        let save = to_save_file_v3(
+            id_gen, &inventory, &equipment, &progression, &paid, &health, pos,
+        );
         let encoded =
             ron::to_string(&save).map_err(|e| SaveError::MalformedFormat(e.to_string()))?;
 
@@ -726,6 +732,7 @@ mod tests {
         assert_eq!(restored.health.maximum(), 138.0);
         assert_eq!(restored.position, pos);
         assert_eq!(restored.id_generator.peek_next(), 3);
+        assert_eq!(restored.paid_enemy_xp, paid);
         Ok(())
     }
 
@@ -773,6 +780,25 @@ mod tests {
         assert_eq!(restored.health.current(), 95.0);
         assert_eq!(restored.health.maximum(), 120.0);
         assert_eq!(restored.id_generator.peek_next(), 2);
+        assert!(restored.paid_enemy_xp.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn schema_v2_migrates_to_v3_with_empty_reward_history() -> Result<(), SaveError> {
+        let v2 = to_save_file_v2(
+            ItemInstanceIdGenerator::default(),
+            &Inventory::default(),
+            &EquipmentState::default(),
+            &CharacterProgression::new(),
+            &Health::new(100.0).map_err(SaveError::InvalidHealth)?,
+            PlanarPoint::ZERO,
+        );
+        let encoded = ron::to_string(&v2)
+            .map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+        let migrated = parse_and_migrate_save_ron(&encoded)?;
+        assert_eq!(migrated.schema_version, 3);
+        assert!(migrated.paid_enemy_xp.is_empty());
         Ok(())
     }
 
@@ -780,11 +806,12 @@ mod tests {
     fn rejects_bad_version_corrupt_ron_and_invalid_progression_fields() -> Result<(), SaveError> {
         let item_catalog = ItemCatalog::baseline_phase4();
         let passive_catalog = PassiveCatalog::baseline_phase5();
-        let base_save = to_save_file_v2(
+        let base_save = to_save_file_v3(
             ItemInstanceIdGenerator::default(),
             &Inventory::default(),
             &EquipmentState::default(),
             &CharacterProgression::new(),
+            &BTreeSet::new(),
             &Health::new(100.0).map_err(SaveError::InvalidHealth)?,
             PlanarPoint::ZERO,
         );
