@@ -1,0 +1,12 @@
+(
+    content_version: 1,
+    id: "campaign.ashen_march",
+    display_name: "The Ashen March",
+    starting_zone: "zone.phase0_test_ground",
+    starting_checkpoint: Some("chk.courtyard_brazier"),
+    zones: [
+        "zone.phase0_test_ground",
+        "zone.forgotten_ruins",
+        "zone.obsidian_sanctum",
+    ],
+)
