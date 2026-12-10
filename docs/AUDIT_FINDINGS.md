@@ -550,7 +550,7 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 
 - **Severity:** High — authored-content integrity / acceptance risk.
 - **Original finding:** `GameCampaignCatalog::load_or_report` installed `CampaignCatalog::baseline_phase6()` even when authored content failed, while some runtime entry points could still consult the fallback.
-- **Correction applied:** Added `GameCampaignCatalog::is_valid()`. Missing campaign content now sets `load_error` rather than reporting success. Initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations now check validity and refuse campaign gameplay when authored content is unavailable. The baseline catalog remains only as an inert placeholder needed to construct dependent resources; it is not a valid gameplay source.
+- **Correction applied:** Added `GameCampaignCatalog::is_valid()`. Missing campaign content now sets `load_error` rather than reporting success. Initial world setup, world input, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations now check validity and refuse campaign gameplay when authored content is unavailable. The loader also requires exactly one campaign manifest and exact coverage of its authored zone list. The baseline catalog remains only as an inert placeholder needed to construct dependent resources; it is not a valid gameplay source.
 - **Status:** Source correction applied; **execution and headless regression tests NOT RUN**. Verify all gameplay/input systems remain inert on invalid content and consider replacing the placeholder catalog with an explicit unavailable state in a future refactor.
 
 ### R-033 — Encounter/reward persistence and loot lifecycle
@@ -559,10 +559,11 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - **Original finding:** Partial encounter clears and save/load ordering could leave an encounter with every spawn's XP already paid but no persisted encounter-clear event. The previous implementation also discarded uncollected world drops on zone unload/save load without an explicit player-facing policy.
 - **Corrections applied:**
   - Campaign tracking now reconciles every authored encounter against the stable `PaidEnemyXpLedger`. If all spawn IDs are paid while `cleared_encounters` lacks the encounter, it applies `EncounterCleared` and grants only rewards not already in `consumed_rewards`.
-  - Adopted ADR-P035: `WorldPickup` drops are explicitly transient and are forfeited on leaving a zone, loading a save, or cross-zone checkpoint recovery. Player-facing status messages warn when drops are discarded. Collected inventory items remain persistent.
+  - Adopted ADR-P035: `WorldPickup` drops are explicitly transient and are forfeited on leaving a zone, loading a save, or cross-zone checkpoint recovery. Player-facing status messages warn when saving excludes drops and when drops are discarded by transition, load, or checkpoint recovery. Collected inventory items remain persistent.
   - Added ADR-P036 for paid-spawn reconciliation and updated SaveFileV4 documentation to state the transient-drop contract.
 - **Trade-off:** Unclaimed loot is intentionally lost on those zone reload boundaries. There is no persistent world-drop ledger or save DTO for unclaimed ground items. This is an explicit design decision rather than a persistence guarantee.
-- **Status:** Source/documentation correction applied; **adversarial regression tests and native verification NOT RUN**. Confirm reward idempotency, partial encounter restoration, and all warning paths locally.
+- **Regression coverage added:** Pure-domain tests cover partial paid-spawn sets, fully paid encounter reconciliation, objective completion, and idempotent repeat reconciliation.
+- **Status:** Source/documentation correction and source-level regression tests applied; tests and native verification **NOT RUN**. Confirm reward idempotency, partial encounter restoration, and all warning paths locally.
 
 ### Phase 6 validation debt
 
