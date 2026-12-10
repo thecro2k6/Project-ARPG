@@ -54,34 +54,38 @@ Update this file when a milestone starts, changes state, or is accepted. A miles
 
 
 
-## Phase 6 — Zones and Campaign Loop (source implementation; audit pending)
+## Phase 6 — Zones and Campaign Loop (source corrections applied; validation pending)
 
-Latest observed implementation commit: `7c167b6c790f08f935010b3aa38022f64a54344f` (2026-12-10).
+Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010b3aa38022f64a54344f`. The independent static correction pass found and corrected incomplete campaign content and two persistence/runtime defects.
 
-The latest `main` contains a substantial Phase 6 implementation:
-- Pure-domain campaign model in `arpg_domain::campaign`, including stable campaign, transition, checkpoint, location, objective, encounter and reward IDs; zone topology; objective prerequisite DAG; encounter state; campaign events; reward idempotency; checkpoint recovery.
-- RON-authored campaign manifest, four objective definitions, and three zone layouts: Ashen Courtyard, Forgotten Ruins and Obsidian Sanctum.
-- Content loading and cross-reference validation in `arpg_content`; CLI summary and invalid fixtures in `arpg_content_check`.
-- Bevy campaign plugin with explicit `[E]` transitions/checkpoints, zone-scoped entity replacement, navigation rebuild, player/camera repositioning, objective event tracking, death recovery and campaign HUD.
-- `SaveFileV4` with campaign state and V1/V2/V3 migration paths; restoration validates against the campaign catalog and destination-zone navigation grid.
-- Phase 5 paid enemy XP ledger is retained and integrated with encounter spawn suppression.
+### Corrections applied
+- Populated the previously zero-byte authored campaign manifest, all four objective definitions, and all three zone layouts. The Ashen Courtyard, Forgotten Ruins, and Obsidian Sanctum now have concrete RON layout, topology, and encounter data.
+- Repaired the valid content-check fixture's zone, campaign, and objective files so the positive fixture is no longer empty.
+- Added `GameCampaignCatalog::is_valid()`. Missing required content now produces a load error rather than reporting success with a baseline fallback.
+- Gated initial world setup, enemy spawning, campaign encounter/location tracking, interactions, pending zone reloads, and save/load operations on validated authored campaign content. The built-in baseline catalog is an inert resource-construction placeholder only.
+- Reconciled authored encounter spawn IDs against `PaidEnemyXpLedger` during campaign tracking. If all spawns are already paid but the encounter-clear event was not persisted, the clear event and only unconsumed campaign/objective rewards are applied.
+- Adopted ADR-P035: unclaimed ground drops are transient and forfeited on zone departure, save load, or cross-zone checkpoint recovery. Player-facing status messages warn when this occurs. Collected inventory items remain persistent.
+- Added ADR-P036 for encounter reconciliation and updated the Phase 6 specification.
 
-This is a source-level implementation assessment, not acceptance. Google AI Studio's latest commit did not update `docs/PROJECT_STATUS.md` or `docs/AUDIT_FINDINGS.md`; this entry records the observed state. The Phase 6 specification was created and claims source implementation, but a full independent audit and PC validation are still required.
+### Current assessment
+These source corrections address the fail-open campaign fallback and the save-boundary encounter-completion edge case. The formerly empty campaign assets are now populated. Unclaimed world drops are intentionally not persisted; this is an explicit design trade-off, not a claim that loot survives zone/application reloads. Phase 6 remains **In progress**, not accepted.
 
-### Phase 6 validation status
+### Validation status
 - `cargo generate-lockfile`: **NOT RUN**
 - `cargo fmt --all --check`: **NOT RUN**
 - `cargo check --workspace`: **NOT RUN**
 - `cargo test --workspace`: **NOT RUN**
 - `cargo clippy --workspace --all-targets`: **NOT RUN**
 - `cargo run -p arpg_content_check -- assets/data`: **NOT RUN**
-- Native three-zone transition, encounter revisit, checkpoint death recovery, save/restart/load and reward anti-duplication tests: **NOT VERIFIED**
+- Content-check positive/negative fixtures: **NOT EXECUTED**
+- Native three-zone transitions, partial encounter clear/revisit, checkpoint recovery, save/restart/load, and loot-forfeiture feedback: **NOT VERIFIED**
 
-### Phase 6 audit items still open
-- Verify runtime fail-closed behavior when authored campaign content is invalid; `GameCampaignCatalog` currently stores a load error but also constructs a built-in baseline catalog, so every runtime entry point must be checked to ensure it cannot proceed using that fallback.
-- Verify encounter reward persistence and loot idempotency independently from XP idempotency, including partial encounter clears and zone revisits.
-- Verify save restoration and zone reload ordering, especially that no encounter can spawn or award before restored campaign and paid-XP ledgers are applied.
-- Verify visual environment geometry corresponds to authored obstacle footprints and all interactables are reachable in native play.
-- Verify death recovery clears all transient combat/action state and resets surviving encounter enemies without duplicating rewards.
-- Review migration behavior for legacy V1/V2/V3 saves and campaign progression reconstruction against actual authored definitions.
+### Remaining risks
+- RON deserialization and all cross-references need execution through the content checker; Cargo is unavailable in this environment.
+- Fail-closed guards are source-level only; verify all gameplay/input systems remain inert enough when authored campaign loading fails.
+- Verify reconciliation ordering relative to XP award, save/load restoration, and encounter spawning on a Rust-enabled PC.
+- Verify native geometry, obstacle/navigation parity, reachable interactables, UI warnings, and cross-zone recovery.
+- Legacy V1/V2/V3 migration behavior still requires executed regression tests against the actual authored campaign catalog.
 
+### Current next milestone
+On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, and `cargo run -p arpg_content_check -- assets/data`; then launch the native app and execute the Phase 6 transition, encounter, loot-policy, checkpoint, and save/restart scenarios. Do not mark Phase 0–6 accepted without recorded evidence.
