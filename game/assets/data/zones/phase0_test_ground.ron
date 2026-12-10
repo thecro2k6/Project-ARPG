@@ -1,5 +1,46 @@
 (
     content_version: 1,
     id: "zone.phase0_test_ground",
-    display_name: "Ashen Courtyard (Phase 0)",
+    display_name: "Ashen Courtyard",
+    layout: Some((
+        half_extent: 32.0,
+        cell_size: 0.50,
+        agent_radius: 0.45,
+        max_click_clamp_radius: 4.0,
+        default_entry: (x: 0.0, z: 3.5),
+        obstacles: [
+            Circle(center: (x: 0.0, z: 0.0), radius: 1.35),
+            Aabb(center: (x: -7.5, z: -7.5), half_extents: (x: 0.55, z: 0.55)),
+            Aabb(center: (x: 7.5, z: -7.5), half_extents: (x: 0.55, z: 0.55)),
+            Aabb(center: (x: -7.5, z: 7.5), half_extents: (x: 0.55, z: 0.55)),
+            Aabb(center: (x: 7.5, z: 7.5), half_extents: (x: 0.55, z: 0.55)),
+        ],
+        transitions: [
+            (
+                id: "tr.courtyard_to_ruins",
+                display_name: "Ruins Gate",
+                position: (x: 0.0, z: -14.0),
+                interact_radius: 2.6,
+                destination_zone: "zone.forgotten_ruins",
+                arrival_point: (x: 0.0, z: 14.0),
+                required_objective: Some("obj.clear_courtyard"),
+            ),
+        ],
+        checkpoints: [
+            (id: "chk.courtyard_brazier", display_name: "Courtyard Brazier", position: (x: 0.0, z: 6.5), interact_radius: 2.6),
+        ],
+        location_triggers: [],
+        encounters: [
+            (
+                id: "enc.courtyard_vanguard",
+                display_name: "Courtyard Vanguard",
+                spawns: [
+                    (spawn_id: "spawn.courtyard_ashen_stalker", archetype_id: "enemy.ashen_stalker", position: (x: -4.0, z: -5.5)),
+                    (spawn_id: "spawn.courtyard_ashen_mauler", archetype_id: "enemy.ashen_mauler", position: (x: 2.5, z: -6.0)),
+                ],
+                reward_id: Some("rew.courtyard_vanguard"),
+                reward_xp: 25,
+            ),
+        ],
+    )),
 )
