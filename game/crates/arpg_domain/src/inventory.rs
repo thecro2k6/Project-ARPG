@@ -111,6 +111,59 @@ impl Inventory {
         self.slots.iter().position(Option::is_none)
     }
 
+    /// Returns the quantity of a supply definition across all matching stacks.
+    #[must_use]
+    pub fn quantity_of(&self, definition_id: &crate::ids::ItemDefinitionId) -> u64 {
+        self.slots.iter().flatten()
+            .filter(|item| &item.definition_id == definition_id)
+            .map(|item| u64::from(item.quantity))
+            .sum()
+    }
+
+    /// Consumes an exact quantity across matching stacks. Failure never mutates inventory.
+    pub fn consume_definition_quantity(
+        &mut self,
+        definition_id: &crate::ids::ItemDefinitionId,
+        quantity: u32,
+    ) -> Result<(), InventoryError> {
+        if quantity == 0 || self.quantity_of(definition_id) < u64::from(quantity) {
+            return Err(InventoryError::Full);
+        }
+        let mut remaining = quantity;
+        for slot in &mut self.slots {
+            if let Some(item) = slot
+                && &item.definition_id == definition_id
+            {
+                let consumed = item.quantity.min(remaining);
+                item.quantity -= consumed;
+                remaining -= consumed;
+                if item.quantity == 0 {
+                    *slot = None;
+                }
+                if remaining == 0 {
+                    return Ok(());
+                }
+            }
+        }
+        Err(InventoryError::Full)
+    }
+
+    /// Replaces an owned item while preserving its stable instance identity.
+    pub fn replace_instance(
+        &mut self,
+        replacement: ItemInstance,
+        catalog: &ItemCatalog,
+    ) -> Result<(), InventoryError> {
+        catalog.validate_instance(&replacement).map_err(InventoryError::InvalidItem)?;
+        let Some(slot) = self.slots.iter_mut().find(|entry| {
+            entry.as_ref().is_some_and(|item| item.instance_id == replacement.instance_id)
+        }) else {
+            return Err(InventoryError::SlotEmpty(usize::MAX));
+        };
+        *slot = Some(replacement);
+        Ok(())
+    }
+
     /// Returns a reference to the item at `slot`, if valid and occupied.
     #[must_use]
     pub fn get(&self, slot: usize) -> Option<&ItemInstance> {
