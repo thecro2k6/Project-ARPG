@@ -247,6 +247,74 @@ define_namespaced_id!(
     "Strongly typed identifier for an idempotent campaign or encounter reward."
 );
 
+define_namespaced_id!(
+    BossId,
+    "boss",
+    "Strongly typed identifier for an authored multi-phase boss."
+);
+
+define_namespaced_id!(
+    BossAttackId,
+    "boss_attack",
+    "Strongly typed identifier for a boss attack pattern."
+);
+
+define_namespaced_id!(
+    RecipeId,
+    "recipe",
+    "Strongly typed identifier for an authored crafting recipe."
+);
+
+/// Unique non-zero persisted identity for a single replay challenge run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "u64", into = "u64")]
+pub struct ReplayRunId(u64);
+
+impl ReplayRunId {
+    /// Constructs a validated non-zero replay run identity.
+    pub const fn new(raw: u64) -> Result<Self, InstanceIdError> {
+        if raw == 0 {
+            Err(InstanceIdError::ZeroNotAllowed)
+        } else {
+            Ok(Self(raw))
+        }
+    }
+
+    /// Returns the underlying run sequence.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+
+    /// Returns the next monotonically increasing run ID without wrapping.
+    pub const fn next(self) -> Result<Self, InstanceIdError> {
+        match self.0.checked_add(1) {
+            Some(next) => Self::new(next),
+            None => Err(InstanceIdError::Exhausted),
+        }
+    }
+}
+
+impl fmt::Display for ReplayRunId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "replay#{}", self.0)
+    }
+}
+
+impl TryFrom<u64> for ReplayRunId {
+    type Error = InstanceIdError;
+
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl From<ReplayRunId> for u64 {
+    fn from(value: ReplayRunId) -> Self {
+        value.0
+    }
+}
+
 /// Error returned when constructing or incrementing a runtime [`ItemInstanceId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceIdError {
@@ -390,6 +458,27 @@ fn is_valid_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_phase_seven_namespaced_ids() {
+        assert!(BossId::parse("boss.obsidian_warden").is_ok());
+        assert!(BossAttackId::parse("boss_attack.shardfall").is_ok());
+        assert!(RecipeId::parse("recipe.temper_equipment").is_ok());
+        assert!(BossId::parse("enemy.obsidian_warden").is_err());
+        assert!(RecipeId::parse("recipe.").is_err());
+    }
+
+    #[test]
+    fn replay_run_ids_are_nonzero_and_checked() {
+        assert_eq!(ReplayRunId::new(0), Err(InstanceIdError::ZeroNotAllowed));
+        let first = ReplayRunId::new(1);
+        assert!(first.is_ok());
+        if let Ok(id) = first {
+            assert_eq!(id.next().map(ReplayRunId::get), Ok(2));
+        }
+        let last = ReplayRunId::new(u64::MAX);
+        assert!(matches!(last, Ok(id) if id.next() == Err(InstanceIdError::Exhausted)));
+    }
 
     #[test]
     fn parses_valid_content_id() -> Result<(), IdError> {
