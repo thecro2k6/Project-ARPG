@@ -89,3 +89,44 @@ These source corrections address the fail-open campaign fallback and the save-bo
 
 ### Current next milestone
 On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, and `cargo run -p arpg_content_check -- assets/data`; then launch the native app and execute the Phase 6 transition, encounter, loot-policy, checkpoint, and save/restart scenarios. Do not mark Phase 0–6 accepted without recorded evidence.
+
+
+## Phase 7 — Bosses, Crafting, and Replay (In Progress)
+
+**Specification:** [Phase 7](phase-7/PHASE_7_SPEC.md).  
+**Design decisions:** ADR-P037 through ADR-P041.  
+**Implementation base:** Current source changes are direct commits to main after Phase 6 HEAD.
+
+### Source foundations implemented
+- Added strongly typed BossId, BossAttackId, RecipeId, and non-zero monotonic ReplayRunId.
+- Added pure-domain boss definitions and runtime state in arpg_domain::boss:
+  - Three health-threshold phases with deferred excess damage so a single hit cannot skip transition intervals.
+  - Authored per-phase attack availability, committed telegraph origin/facing/shape, deterministic attack sequence, one-shot resolution, cooldowns, and validation.
+  - Domain tests for sequential thresholds, immutable committed attack geometry, one-shot resolution, cooldown, and invalid configuration.
+- Added pure-domain deterministic crafting in arpg_domain::crafting:
+  - Normal→Magic and Magic→Rare tempering recipe model.
+  - Catalog/category-filtered weighted affix selection from deterministic sequence + item identity.
+  - Atomic inventory/equipment staging, stable ItemInstanceId preservation, material consumption, and output validation.
+  - Domain tests for successful tempering and failure atomicity.
+- Added inventory/equipment primitives for exact material quantity consumption and stable-instance replacement, with explicit inventory errors.
+- Added pure-domain Echo replay lifecycle in arpg_domain::replay:
+  - Atomic entry-material consumption + monotonic run allocation.
+  - Deterministic run seed, active/completed/failed/abandoned states, and idempotent rewarded-run ledger.
+  - Domain tests for entry transaction, failed entry rollback, completion, and reward idempotency.
+- Registered boss, crafting, and replay modules in arpg_domain.
+
+### Not implemented yet
+- Boss/recipe/replay authored RON schemas, loader/catalog integration, and content-check validation.
+- Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
+- Crafting station world interaction, crafting UI, and equipped-item runtime stat refresh.
+- Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
+- SaveFileV5, migrations, replay/crafting state persistence, and runtime save/load guards.
+- Full positive/negative content fixtures and end-to-end tests.
+
+### Validation status
+- Rust formatting, workspace check, workspace tests, Clippy, and content checker: **NOT RUN** (no local Rust execution in this environment).
+- Native boss combat, crafting UI, Echo replay, save/restart, and loot/reward tests: **NOT VERIFIED**.
+- Source tests are authored but not executed; no claim of compilation or passing tests is made.
+
+### Phase 7 assessment
+Phase 7 is **In Progress**. The pure-domain foundations are present, but the game does not yet expose the boss, crafting station, or replay challenge in the Bevy runtime. Phase 6 remains In Progress and unaccepted pending its own PC/native validation.
