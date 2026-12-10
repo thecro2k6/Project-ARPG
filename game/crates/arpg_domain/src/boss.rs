@@ -181,7 +181,7 @@ impl BossRuntimeState {
     }
 
     pub fn commit_attack(&mut self, definition: &BossDefinition, attack_id: &BossAttackId, origin: PlanarPoint, facing_yaw: f32) -> Result<CommittedBossAttack, BossError> {
-        if self.committed_attack.is_some() || !facing_yaw.is_finite() { return Err(BossError::InvalidState); }
+        if self.committed_attack.is_some() || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite() { return Err(BossError::InvalidState); }
         let phase = match self.phase {
             BossPhaseState::PhaseOne => BossPhase::PhaseOne,
             BossPhaseState::PhaseTwo => BossPhase::PhaseTwo,
@@ -207,6 +207,7 @@ impl BossRuntimeState {
 
     pub fn finish_attack(&mut self, definition: &BossDefinition) -> Result<(), BossError> {
         let attack = self.committed_attack.take().ok_or(BossError::NoCommittedAttack)?;
+        if !attack.resolved { self.committed_attack = Some(attack); return Err(BossError::InvalidState); }
         let authored = definition.attacks.iter().find(|a| a.id == attack.attack_id).ok_or(BossError::UnknownAttack)?;
         self.cooldowns.insert(attack.attack_id, authored.cooldown_seconds);
         Ok(())
