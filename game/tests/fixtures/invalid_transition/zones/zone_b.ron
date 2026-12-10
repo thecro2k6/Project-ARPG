@@ -1,0 +1,11 @@
+(
+ content_version: 1,
+ id: "zone.transition_b",
+ display_name: "Transition B",
+ layout: Some((
+  half_extent: 12.0, cell_size: 0.5, agent_radius: 0.45, max_click_clamp_radius: 4.0,
+  default_entry: (x: 0.0, z: 2.0),
+  obstacles: [Circle(center: (x: 0.0, z: 0.0), radius: 2.0)],
+  transitions: [], checkpoints: [], location_triggers: [], encounters: [],
+ )),
+)
