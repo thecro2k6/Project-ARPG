@@ -139,6 +139,17 @@ impl LootEntry {
                 "non-equippable items cannot roll Magic or Rare rarities",
             ));
         }
+        let available_affixes = catalog.affixes_for_category(def.category).len();
+        if self.rarity_weights.magic > 0 && available_affixes < 1 {
+            return Err(LootError::InvalidTable(
+                "Magic rarity requires at least one eligible affix for the item category",
+            ));
+        }
+        if self.rarity_weights.rare > 0 && available_affixes < 2 {
+            return Err(LootError::InvalidTable(
+                "Rare rarity requires at least two distinct eligible affixes for the item category",
+            ));
+        }
         Ok(())
     }
 }
