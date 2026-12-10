@@ -1031,14 +1031,16 @@ pub(crate) fn process_save_load_requests(
 
                 // Clear transient world pickups when restoring a save snapshot. These are deliberately
                 // zone-instance scoped: loading a save starts with no unclaimed ground drops.
+                let forfeited_unclaimed_drops = !world_pickups.is_empty();
                 for entity in &world_pickups {
                     params.commands.entity(entity).despawn();
                 }
 
                 params.panel_state.selected = SelectedItemTarget::None;
                 params.progression_panel.confirm_respec = false;
+                let drop_notice = if forfeited_unclaimed_drops { " Unclaimed ground drops were forfeited when loading." } else { "" };
                 let msg = format!(
-                    "Loaded save from '{}'.",
+                    "Loaded save from '{}'.{drop_notice}",
                     params.save_config.path.display()
                 );
                 params.panel_state.status_message = msg.clone();
