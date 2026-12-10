@@ -1631,6 +1631,46 @@ impl CampaignRuntimeState {
         outcome
     }
 
+    /// Reconciles incomplete encounter state against the durable set of enemy spawns whose XP was paid.
+    ///
+    /// This closes the save boundary where the final spawn XP ledger entry is persisted but
+    /// the corresponding encounter-clear event has not yet been applied. Reward IDs remain
+    /// idempotent through apply_event.
+    pub fn reconcile_paid_enemy_xp(
+        &mut self,
+        paid_enemy_xp: &BTreeSet<EnemySpawnId>,
+        catalog: &CampaignCatalog,
+    ) -> CampaignEventOutcome {
+        let completed_encounters: Vec<EncounterId> = catalog
+            .zones()
+            .flat_map(|zone| zone.encounters.iter())
+            .filter(|encounter| {
+                !self.cleared_encounters.contains(&encounter.id)
+                    && !encounter.spawns.is_empty()
+                    && encounter
+                        .spawns
+                        .iter()
+                        .all(|spawn| paid_enemy_xp.contains(&spawn.spawn_id))
+            })
+            .map(|encounter| encounter.id.clone())
+            .collect();
+
+        let mut combined = CampaignEventOutcome::default();
+        for encounter_id in completed_encounters {
+            let outcome = self.apply_event(
+                &CampaignEvent::EncounterCleared(encounter_id),
+                catalog,
+            );
+            combined
+                .newly_activated_objectives
+                .extend(outcome.newly_activated_objectives);
+            combined.completed_objectives.extend(outcome.completed_objectives);
+            combined.claimed_rewards.extend(outcome.claimed_rewards);
+            combined.granted_xp = combined.granted_xp.saturating_add(outcome.granted_xp);
+        }
+        combined
+    }
+
     fn activate_ready_objectives(&mut self, catalog: &CampaignCatalog) -> Vec<ObjectiveId> {
         let mut newly_activated = Vec::new();
         for def in catalog.objectives_ordered() {
@@ -1823,6 +1863,50 @@ mod tests {
         assert_eq!(state.current_zone, courtyard_id);
         assert_eq!(revisit_outcome.granted_xp, 0);
         Ok(())
+    }
+
+    #[test]
+    fn paid_spawn_reconciliation_completes_encounter_and_rewards_exactly_once() {
+        let catalog = CampaignCatalog::baseline_phase6();
+        let mut state = CampaignRuntimeState::new(&catalog);
+        let courtyard = catalog
+            .zone(&parse_zone("zone.phase0_test_ground"))
+            .expect("baseline courtyard exists");
+        let paid: BTreeSet<_> = courtyard.encounters[0]
+            .spawns
+            .iter()
+            .map(|spawn| spawn.spawn_id.clone())
+            .collect();
+
+        let first = state.reconcile_paid_enemy_xp(&paid, &catalog);
+        assert!(state
+            .cleared_encounters
+            .contains(&parse_enc("enc.courtyard_vanguard")));
+        assert_eq!(first.granted_xp, 65);
+        assert_eq!(
+            state.objective_status(&parse_obj("obj.clear_courtyard")),
+            ObjectiveStatus::Completed
+        );
+
+        let repeated = state.reconcile_paid_enemy_xp(&paid, &catalog);
+        assert_eq!(repeated.granted_xp, 0);
+        assert!(repeated.claimed_rewards.is_empty());
+    }
+
+    #[test]
+    fn paid_partial_encounter_does_not_clear_or_grant_encounter_reward() {
+        let catalog = CampaignCatalog::baseline_phase6();
+        let mut state = CampaignRuntimeState::new(&catalog);
+        let courtyard = catalog
+            .zone(&parse_zone("zone.phase0_test_ground"))
+            .expect("baseline courtyard exists");
+        let paid = BTreeSet::from([courtyard.encounters[0].spawns[0].spawn_id.clone()]);
+
+        let outcome = state.reconcile_paid_enemy_xp(&paid, &catalog);
+        assert_eq!(outcome.granted_xp, 0);
+        assert!(!state
+            .cleared_encounters
+            .contains(&parse_enc("enc.courtyard_vanguard")));
     }
 
     #[test]
