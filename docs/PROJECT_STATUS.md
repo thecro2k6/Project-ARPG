@@ -143,3 +143,12 @@ Phase 7 is **In Progress**. The pure-domain foundations are present, but the gam
 - The eventual Bevy Echo integration must stage all item IDs, inventory mutations, and world-drop data before committing the returned reward. The legacy complete_run API must not be used for fallible loot generation.
 - Commit: 2578aeb953459107fa14977fac7fa87c6a2b638f.
 - Rust formatting, compilation, and tests remain **NOT RUN**.
+
+
+### Phase 7 correction — replay transaction and save-history validation (2026-12-10)
+
+- Made the raw replay completion state transition private so app code cannot bypass the transactional reward-preparation API.
+- Strengthened ReplayState validation: active/last run must be the immediately preceding allocated identity; an empty history must retain next_run_id = 1; and previously rewarded IDs must precede the last resolved run.
+- Added malformed-history regression test source.
+- Commits: 39a0426e36caddad58313a9bad51edfc193dab89; f3cb4acd7b5886a601c6e599cd12c27c957638ae.
+- All validation remains **NOT RUN**.
