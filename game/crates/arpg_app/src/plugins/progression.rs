@@ -7,7 +7,7 @@ use arpg_domain::attributes::{AttributeId, BASE_ATTRIBUTE_VALUE, MAX_ATTRIBUTE_V
 use arpg_domain::ids::PassiveNodeId;
 use arpg_domain::passives::PassiveCatalog;
 use arpg_domain::progression::{
-    CharacterProgression, MAX_CHARACTER_LEVEL, xp_required_for_next_level,
+    CharacterProgression, MAX_CHARACTER_LEVEL, ProgressionError, xp_required_for_next_level,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -906,10 +906,12 @@ fn sync_progression_ui(
         };
         let state_tag = if prog.allocated_passives().contains(&node.id) {
             "ALLOCATED"
-        } else if prog.can_allocate_passive(&node.id, &passive_catalog.catalog).is_ok() {
-            "AVAILABLE"
         } else {
-            "LOCKED"
+            match prog.can_allocate_passive(&node.id, &passive_catalog.catalog) {
+                Ok(()) => "AVAILABLE",
+                Err(ProgressionError::InsufficientPassivePoints { .. }) => "NEED PTS",
+                Err(_) => "LOCKED",
+            }
         };
         let prereq_text = if node.prerequisites.is_empty() {
             "Root".to_owned()
