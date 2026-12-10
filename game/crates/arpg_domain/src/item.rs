@@ -475,6 +475,7 @@ impl ItemCatalog {
             }
             if rolled.display_name != affix.display_name
                 || rolled.modifier.stat != affix.modifier.stat
+                || rolled.modifier.value != affix.modifier.value
             {
                 return Err(ItemError::InvalidRolledModifiers(
                     "rolled modifier identity, display name, or stat does not match catalog",
