@@ -1,3 +1,4 @@
+pub mod crafting;
 pub mod boss;
 //! Pure Rust game-domain types and rules for Project ARPG.
 //!
