@@ -5,7 +5,7 @@
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Audit state:** Phase 5 source implementation is present; R-030 persistent enemy reward ledger remains an open acceptance gap; Rust toolchain and native runtime validation not available.  
+**Audit state:** R-030 persistent enemy reward ledger corrected in source and documentation; Rust toolchain and native runtime validation remain unavailable.  
 **Phase state:** Phase 0 through Phase 5 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
@@ -490,7 +490,7 @@ This ledger supplements those documents; it does not replace phase specification
 - **Severity:** High — progression exploit / acceptance gap.
 - **Finding:** `EnemyXpAwarded` is an ECS marker only. `SaveFileV2` persists player progression, inventory, equipment, health, and position, but no stable encounter/enemy reward ledger. Enemies are freshly spawned on a new application session, so the same courtyard encounter enemies can be killed again and award XP again after loading a save. The marker prevents repeated processing only while the original enemy entity exists in the current runtime.
 - **Required correction:** Introduce stable authored encounter/enemy identity and persist the set of already-paid enemy reward identities in the versioned save DTO. Restore the ledger before subsequent enemy deaths can award XP; add V1/V2 migration defaults and tests proving a killed enemy cannot pay again after restart/load. Do not use transient Bevy `Entity` IDs or only an array index that can silently change when encounter ordering changes.
-- **Status:** **Open — not corrected.** Phase 5 cannot satisfy the stated no-repeat-after-reload requirement until this is implemented.
+- **Status at original audit:** Open. **Resolution (2026-12-10):** Corrected in source by schema-3 persistence and stable encounter spawn identities; see Section 18. Legacy V1/V2 saves migrate with an empty ledger because prior reward history is not recoverable from those formats.
 
 ### R-031 — Passive UI did not distinguish insufficient points from unmet prerequisites
 
@@ -498,3 +498,38 @@ This ledger supplements those documents; it does not replace phase specification
 - **Finding:** The UI displayed every unallocatable node as `LOCKED`, even when prerequisites were met and the only failure was insufficient passive points. The Phase 5 UI contract includes a distinct `NEED PTS` state.
 - **Correction:** Passive node labels now map `InsufficientPassivePoints` to `NEED PTS`, `PrerequisiteNotMet` and other failures to `LOCKED`, and successful allocation eligibility to `AVAILABLE`.
 - **Status:** Corrected in source; native UI verification **NOT RUN**.
+
+
+## 18. R-030 persistent enemy XP ledger correction — 2026-12-10
+
+**Correction base:** main after the Phase 5 audit corrections and R-030 open-gap documentation.  
+**Review type:** static source review through GitHub. No local Rust toolchain, Cargo build, automated test execution, or native runtime was available.
+
+### Source corrections
+
+- Added typed EnemySpawnId (spawn.<name>) to arpg_domain::ids.
+- Added stable IDs to the authored courtyard encounter slots:
+  - spawn.courtyard_ashen_stalker
+  - spawn.courtyard_ashen_mauler
+- Enemy spawn metadata carries the stable identity independently of the array index used for deterministic loot seeding. Duplicate spawn IDs in one encounter configuration are rejected.
+- Added PaidEnemyXpLedger as a runtime resource containing a BTreeSet<EnemySpawnId>.
+- XP award processing records the stable identity before awarding XP and checks the ledger as a second idempotency boundary. The transient EnemyXpAwarded marker remains a same-runtime optimization, not the persistent source of truth.
+- On OnEnter(InWorld), the ledger is restored from the configured save envelope before spawn_enemies. Previously paid enemy spawns are omitted from the encounter, preventing repeat XP and repeat loot from those authored spawns. F9 load also replaces the live ledger with the restored snapshot.
+- Bumped SAVE_SCHEMA_VERSION to 3 and introduced SaveFileV3 with paid_enemy_xp. SaveFileV1 migrates through V2 to V3; V2 migrates directly to V3. Both legacy migrations initialize an empty ledger because the old schemas contain no stable enemy reward history.
+- Save restoration returns the validated ledger alongside progression, inventory, equipment, health, and position. Save/load applies it only after the full snapshot has validated.
+
+### Regression coverage added or extended
+
+- Domain save round-trip verifies a paid EnemySpawnId survives V3 serialization, parsing, and restoration.
+- Domain migration test verifies a V2 save migrates to V3 with an empty ledger.
+- Existing V1 migration test now verifies the V3 result has an empty ledger.
+- Runtime save/load test verifies the ledger is restored and an already-paid enemy death cannot award XP again.
+- Runtime startup test writes a V3 save, enters InWorld, and verifies the paid enemy is not spawned; the unpaid enemy remains present.
+
+### Remaining compatibility and validation limits
+
+- A V1/V2 save cannot distinguish previously killed enemies from enemies never killed. Its required migration default is an empty ledger; therefore the first run after upgrading such a legacy save cannot reconstruct old reward history. Once saved as V3, subsequent restarts preserve the ledger.
+- Stable spawn IDs are authored encounter identity. Renaming an ID intentionally creates a new reward identity and can make that spawn eligible again; keep IDs stable across encounter edits.
+- Source-level test inventory after this correction: **139** definitions (**75** arpg_domain, **9** arpg_content, **2** arpg_content_check, **53** arpg_app). This is not a test-pass count.
+- cargo generate-lockfile, cargo fmt --all --check, cargo check --workspace, cargo test --workspace, cargo clippy --workspace --all-targets, cargo run -p arpg_content_check -- assets/data, native Bevy launch, and restart/load gameplay verification remain **NOT RUN / NOT VERIFIED**.
+- Phase 0 through Phase 5 remain **In progress / unaccepted** pending actual local validation evidence.
