@@ -106,6 +106,8 @@ pub struct BossRuntimeState {
     pub phase: BossPhaseState,
     pub current_health: f32,
     pub pending_phase: Option<BossPhase>,
+    /// Excess damage held until the pending phase transition completes.
+    pub pending_damage: f32,
     pub committed_attack: Option<CommittedBossAttack>,
     pub cooldowns: BTreeMap<BossAttackId, f32>,
     pub next_attack_sequence: u64,
@@ -114,7 +116,7 @@ pub struct BossRuntimeState {
 impl BossRuntimeState {
     pub fn new(definition: &BossDefinition) -> Result<Self, BossError> {
         definition.validate()?;
-        Ok(Self { phase: BossPhaseState::Dormant, current_health: definition.max_health, pending_phase: None, committed_attack: None, cooldowns: BTreeMap::new(), next_attack_sequence: 1 })
+        Ok(Self { phase: BossPhaseState::Dormant, current_health: definition.max_health, pending_phase: None, pending_damage: 0.0, committed_attack: None, cooldowns: BTreeMap::new(), next_attack_sequence: 1 })
     }
 
     pub fn engage(&mut self) -> Result<(), BossError> {
@@ -127,36 +129,53 @@ impl BossRuntimeState {
         if !amount.is_finite() || amount < 0.0 { return Err(BossError::InvalidDamage); }
         if matches!(self.phase, BossPhaseState::Dormant | BossPhaseState::Defeated) { return Err(BossError::InvalidState); }
         if self.phase == BossPhaseState::PhaseTransition { return Ok(0.0); }
-        let applied = amount.min(self.current_health);
+        self.apply_damage_with_phase_cap(amount, definition)
+    }
+
+    fn apply_damage_with_phase_cap(&mut self, amount: f32, definition: &BossDefinition) -> Result<f32, BossError> {
+        let threshold = match self.phase {
+            BossPhaseState::PhaseOne => Some(definition.max_health * definition.phase_two_threshold),
+            BossPhaseState::PhaseTwo => Some(definition.max_health * definition.phase_three_threshold),
+            BossPhaseState::PhaseThree => None,
+            _ => return Err(BossError::InvalidState),
+        };
+        let applied = if let Some(threshold) = threshold {
+            amount.min((self.current_health - threshold).max(0.0))
+        } else {
+            amount.min(self.current_health)
+        };
         self.current_health = (self.current_health - applied).max(0.0);
-        if self.current_health == 0.0 {
+        let remainder = (amount - applied).max(0.0);
+        if self.current_health <= 0.0 {
             self.phase = BossPhaseState::Defeated;
             self.pending_phase = None;
+            self.pending_damage = 0.0;
             self.committed_attack = None;
             return Ok(applied);
         }
-        let fraction = self.current_health / definition.max_health;
         let next = match self.phase {
-            BossPhaseState::PhaseOne if fraction <= definition.phase_two_threshold => Some(BossPhase::PhaseTwo),
-            BossPhaseState::PhaseTwo if fraction <= definition.phase_three_threshold => Some(BossPhase::PhaseThree),
+            BossPhaseState::PhaseOne if self.current_health / definition.max_health <= definition.phase_two_threshold => Some(BossPhase::PhaseTwo),
+            BossPhaseState::PhaseTwo if self.current_health / definition.max_health <= definition.phase_three_threshold => Some(BossPhase::PhaseThree),
             _ => None,
         };
         if let Some(next) = next {
             self.pending_phase = Some(next);
+            self.pending_damage = self.pending_damage.saturating_add(remainder);
             self.phase = BossPhaseState::PhaseTransition;
             self.committed_attack = None;
         }
         Ok(applied)
     }
 
-    /// Completes one transition interval; a hit crossing both thresholds needs two intervals.
+    /// Completes one transition interval and then applies any deferred overkill to the next phase.
+    /// A single hit crossing both thresholds therefore requires two distinct transition intervals.
     pub fn complete_phase_transition(&mut self, definition: &BossDefinition) -> Result<(), BossError> {
         if self.phase != BossPhaseState::PhaseTransition { return Err(BossError::InvalidState); }
         let next = self.pending_phase.take().ok_or(BossError::InvalidState)?;
         self.phase = match next { BossPhase::PhaseOne => BossPhaseState::PhaseOne, BossPhase::PhaseTwo => BossPhaseState::PhaseTwo, BossPhase::PhaseThree => BossPhaseState::PhaseThree };
-        if self.phase == BossPhaseState::PhaseTwo && self.current_health / definition.max_health <= definition.phase_three_threshold {
-            self.pending_phase = Some(BossPhase::PhaseThree);
-            self.phase = BossPhaseState::PhaseTransition;
+        let deferred = std::mem::take(&mut self.pending_damage);
+        if deferred > 0.0 {
+            let _ = self.apply_damage_with_phase_cap(deferred, definition)?;
         }
         Ok(())
     }
@@ -252,14 +271,16 @@ mod tests {
     #[test]
     fn thresholds_are_sequential_even_when_one_hit_crosses_both() -> Result<(), BossError> {
         let def = sample()?; let mut state = BossRuntimeState::new(&def)?; state.engage()?;
-        state.apply_damage(800.0, &def)?;
+        state.apply_damage(1000.0, &def)?;
         assert_eq!(state.phase, BossPhaseState::PhaseTransition);
         assert_eq!(state.pending_phase, Some(BossPhase::PhaseTwo));
+        assert_eq!(state.current_health, 700.0);
         state.complete_phase_transition(&def)?;
         assert_eq!(state.phase, BossPhaseState::PhaseTransition);
         assert_eq!(state.pending_phase, Some(BossPhase::PhaseThree));
+        assert_eq!(state.current_health, 350.0);
         state.complete_phase_transition(&def)?;
-        assert_eq!(state.phase, BossPhaseState::PhaseThree);
+        assert_eq!(state.phase, BossPhaseState::Defeated);
         Ok(())
     }
 
