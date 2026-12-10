@@ -212,8 +212,8 @@ pub fn temper_equipment(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::ItemInstanceId;
-    use crate::item::{ItemInstance, ItemRarity};
+    use crate::ids::{ItemInstanceId, ModId};
+    use crate::item::{EquipmentSlot, ItemInstance, ItemRarity, RolledModifier};
 
     fn recipe() -> Result<CraftingRecipe, CraftingError> {
         Ok(CraftingRecipe {
@@ -244,6 +244,34 @@ mod tests {
         assert_eq!(inventory.get(0).map(|item| item.instance_id), Some(target_id));
         assert_eq!(inventory.get(0).map(|item| item.rolled_modifiers.len()), Some(1));
         assert_eq!(inventory.quantity_of(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| CraftingError::UnknownMaterial)?), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn magic_equipped_item_temper_preserves_identity_and_adds_second_affix() -> Result<(), CraftingError> {
+        let catalog = ItemCatalog::baseline_phase4();
+        let weapon = catalog.item(&ItemDefinitionId::parse("item.iron_cleaver").map_err(|_| CraftingError::InvalidOutput)?).ok_or(CraftingError::InvalidOutput)?;
+        let shard = catalog.item(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| CraftingError::UnknownMaterial)?).ok_or(CraftingError::UnknownMaterial)?;
+        let existing_affix = catalog.affix(&ModId::parse("mod.of_brutality").map_err(|_| CraftingError::InvalidOutput)?).ok_or(CraftingError::InvalidOutput)?;
+        let target_id = ItemInstanceId::new(21).map_err(|_| CraftingError::InvalidOutput)?;
+        let target = ItemInstance::new(target_id, weapon, ItemRarity::Magic, 1, vec![RolledModifier {
+            mod_id: existing_affix.id.clone(),
+            display_name: existing_affix.display_name.clone(),
+            modifier: existing_affix.modifier,
+        }]).map_err(|_| CraftingError::InvalidOutput)?;
+        let material = ItemInstance::new(ItemInstanceId::new(22).map_err(|_| CraftingError::InvalidOutput)?, shard, ItemRarity::Normal, 3, Vec::new()).map_err(|_| CraftingError::InvalidOutput)?;
+        let mut inventory = Inventory::default();
+        inventory.add_item(material, &catalog).map_err(CraftingError::Inventory)?;
+        let mut equipment = EquipmentState::default();
+        equipment.set_slot_validated(EquipmentSlot::Weapon, target, &catalog).map_err(CraftingError::Equipment)?;
+
+        let outcome = temper_equipment(&mut inventory, &mut equipment, &catalog, &recipe()?, CraftingTarget::EquipmentSlot(EquipmentSlot::Weapon), target_id, 44)?;
+        let crafted = equipment.get(EquipmentSlot::Weapon).ok_or(CraftingError::InvalidTarget)?;
+        assert_eq!(outcome.new_rarity, ItemRarity::Rare);
+        assert_eq!(crafted.instance_id, target_id);
+        assert_eq!(crafted.rolled_modifiers.len(), 2);
+        assert_ne!(crafted.rolled_modifiers[0].mod_id, crafted.rolled_modifiers[1].mod_id);
+        assert_eq!(inventory.quantity_of(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| CraftingError::UnknownMaterial)?), 0);
         Ok(())
     }
 
