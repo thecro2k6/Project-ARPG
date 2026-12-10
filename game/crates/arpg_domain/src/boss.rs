@@ -160,6 +160,10 @@ impl BossRuntimeState {
     }
 
     pub fn apply_damage(&mut self, amount: f32, definition: &BossDefinition) -> Result<f32, BossError> {
+        definition.validate()?;
+        if !self.current_health.is_finite() || self.current_health < 0.0 || self.current_health > definition.max_health {
+            return Err(BossError::InvalidState);
+        }
         if !amount.is_finite() || amount < 0.0 { return Err(BossError::InvalidDamage); }
         if matches!(self.phase, BossPhaseState::Dormant | BossPhaseState::Defeated) { return Err(BossError::InvalidState); }
         if self.phase == BossPhaseState::PhaseTransition { return Ok(0.0); }
@@ -204,6 +208,7 @@ impl BossRuntimeState {
     /// Completes one transition interval and then applies any deferred overkill to the next phase.
     /// A single hit crossing both thresholds therefore requires two distinct transition intervals.
     pub fn complete_phase_transition(&mut self, definition: &BossDefinition) -> Result<(), BossError> {
+        definition.validate()?;
         if self.phase != BossPhaseState::PhaseTransition { return Err(BossError::InvalidState); }
         let next = self.pending_phase.take().ok_or(BossError::InvalidState)?;
         self.phase = match next { BossPhase::PhaseOne => BossPhaseState::PhaseOne, BossPhase::PhaseTwo => BossPhaseState::PhaseTwo, BossPhase::PhaseThree => BossPhaseState::PhaseThree };
@@ -227,13 +232,14 @@ impl BossRuntimeState {
             .filter(|attack| attack.phases.contains(&phase)
                 && self.cooldowns.get(&attack.id).copied().unwrap_or(0.0) <= 0.0)
             .collect();
-        if ready.is_empty() { return None; }
+        if ready.is_empty() || self.next_attack_sequence == 0 { return None; }
         let index = ((self.next_attack_sequence - 1) % ready.len() as u64) as usize;
         Some(ready[index].id.clone())
     }
 
     pub fn commit_attack(&mut self, definition: &BossDefinition, attack_id: &BossAttackId, origin: PlanarPoint, facing_yaw: f32) -> Result<CommittedBossAttack, BossError> {
-        if self.committed_attack.is_some() || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite() { return Err(BossError::InvalidState); }
+        definition.validate()?;
+        if self.committed_attack.is_some() || self.next_attack_sequence == 0 || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite() { return Err(BossError::InvalidState); }
         let phase = match self.phase {
             BossPhaseState::PhaseOne => BossPhase::PhaseOne,
             BossPhaseState::PhaseTwo => BossPhase::PhaseTwo,
@@ -267,6 +273,7 @@ impl BossRuntimeState {
 
     pub fn tick_cooldowns(&mut self, delta_seconds: f32) -> Result<(), BossError> {
         if !delta_seconds.is_finite() || delta_seconds < 0.0 { return Err(BossError::InvalidDelta); }
+        if self.cooldowns.values().any(|value| !value.is_finite() || *value < 0.0) { return Err(BossError::InvalidState); }
         for value in self.cooldowns.values_mut() { *value = (*value - delta_seconds).max(0.0); }
         self.cooldowns.retain(|_, value| *value > 0.0);
         Ok(())
