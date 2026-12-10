@@ -95,7 +95,7 @@ mod tests {
     use arpg_domain::action::ActionPhase;
     use arpg_domain::attributes::AttributeId;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
-    use arpg_domain::ids::{EnemySpawnId, ItemDefinitionId, PassiveNodeId};
+    use arpg_domain::ids::{ItemDefinitionId, PassiveNodeId};
     use arpg_domain::inventory::INVENTORY_CAPACITY;
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
