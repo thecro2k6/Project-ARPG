@@ -1,0 +1,8 @@
+(
+ content_version: 1,
+ id: "campaign.invalid_reference",
+ display_name: "Invalid Campaign",
+ starting_zone: "zone.fixture_a",
+ starting_checkpoint: None,
+ zones: ["zone.fixture_a", "zone.missing_zone"],
+)
