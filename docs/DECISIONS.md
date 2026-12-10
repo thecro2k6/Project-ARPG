@@ -80,8 +80,8 @@ This is the authoritative record of decisions that materially constrain product 
 - Camera zoom range and wall/geometry occlusion fading (Phase 1 covers fixed-angle follow and zone-edge clamping only).
 - Character classes/ascendancies and skill/support gem customization.
 - Broader combat resources (mana/flasks), damage types, and defense matrices (armour/evasion/resistances/ailments).
-- Expanded item slots (helm, boots, gloves, belt, amulet), vendor/currency respec pricing, crafting, stash tabs, and loot filters.
-- Broader campaign narrative acts, NPC dialogue/quest journals, bosses beyond the Phase 6 slice, and endgame systems.
+- Expanded item slots (helm, boots, gloves, belt, amulet), vendor/currency respec pricing, advanced crafting, stash tabs, and loot filters.
+- Broader campaign narrative acts, NPC dialogue/quest journals, bosses beyond the Phase 7 Obsidian Warden, and endgame systems.
 - Full UI framework polish and accessibility/localization requirements.
 - Audio pipeline and production asset standards.
 - Multi-slot save management beyond the current single-slot `SaveFileV4` workflow.
