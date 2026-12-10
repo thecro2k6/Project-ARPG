@@ -180,6 +180,7 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
     }
 
     let mut valid_items = Vec::new();
+    let mut valid_affixes = Vec::new();
     for record in &bundle.modifiers {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
@@ -192,12 +193,13 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
             &mut issues,
         );
         let domain = data.to_domain();
-        if let Err(err) = domain.validate() {
-            issues.push(ValidationIssue::InvalidModifier {
+        match domain.validate() {
+            Ok(()) => valid_affixes.push(domain),
+            Err(err) => issues.push(ValidationIssue::InvalidModifier {
                 path: record.source_path.clone(),
                 id: id_str,
                 reason: err.to_string(),
-            });
+            }),
         }
     }
 
@@ -230,7 +232,7 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
             unique_items.push(item);
         }
     }
-    let item_catalog = ItemCatalog::new(unique_items, Vec::new()).unwrap_or_default();
+    let item_catalog = ItemCatalog::new(unique_items, valid_affixes).unwrap_or_default();
 
     let mut known_loot_ids = BTreeSet::new();
     for record in &bundle.loot_tables {
