@@ -402,7 +402,7 @@ struct EnemyCombatWriters<'w> {
     death_events: MessageWriter<'w, CombatDeathMessage>,
 }
 
-fn resolve_enemy_combat(
+pub(super) fn resolve_enemy_combat(
     time: Res<Time>,
     combat_catalog: Res<GameCombatCatalog>,
     mut combat_selection: ResMut<CombatTargetSelection>,
