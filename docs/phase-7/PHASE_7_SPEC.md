@@ -91,7 +91,7 @@ Add strongly typed BossId (boss.<name>) and RecipeId (recipe.<name>), plus Repla
 
 ### 3.3 Crafting domain
 
-- New pure-domain module arpg_domain::crafting owns recipe definitions, validation, material cost, eligible-affix selection, deterministic roll, and atomic application. A Bevy crafting request processor is wired; station/UI remains pending.
+- New pure-domain module arpg_domain::crafting owns recipe definitions, validation, material cost, eligible-affix selection, deterministic roll, and atomic application. A Bevy crafting request processor, authored Wayfarer's Anvil trigger, [C] proximity interaction, and selected-item temper UI are wired in source; native interaction and equipped-item stat reconciliation remain unverified.
 - Operate against existing Inventory, EquipmentState, ItemCatalog, and ItemInstance; do not duplicate those models.
 - A crafting command identifies target by stable ItemInstanceId and location (inventory slot or equipment slot). Validate that location still contains that exact item.
 - Calculate and validate complete result before committing material consumption and target replacement together.
@@ -122,7 +122,7 @@ All required Phase 7 authored files must be non-empty. Invalid authored content 
 - Keep boss behavior in a dedicated plugin/system set with deterministic ordering relative to player actions, evade, enemy attack resolution, and death.
 - Boss telegraphs resolve after player evade displacement in the established Phase 3 ordering contract.
 - Add boss UI cues without obscuring player/enemy telegraphs or existing UI.
-- Crafting UI opens only at station and respects input capture.
+- Crafting UI opens only at the authored station after the courtyard objective is complete; the request processor independently revalidates station identity, zone, objective, proximity, content validity, and player life state. Native input-capture behavior remains to be verified.
 - Crafting mutations trigger existing stat aggregation and health reconciliation.
 - Echo Altar unlocks only after first-clear boss encounter is recorded.
 - Replay run start, defeat, failure, zone unload, save/load, and reward generation are explicit state transitions, not inferred from entity presence.
@@ -186,7 +186,7 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - Implemented typed BossId, BossAttackId, RecipeId, ReplayRunId and pure-domain boss, crafting, and replay modules with source tests.
 - Added boss/recipe RON schemas, loader and validator integration, production boss/recipe/Echo loot assets, positive fixtures, and invalid boss/recipe fixtures.
 - Added GameItemCatalog Phase 7 catalogs and a fail-closed Phase 7 availability error when required boss/recipe/Echo loot definitions are missing.
-- Added deterministic atomic crafting request processing to the Bevy item plugin; station proximity and UI remain to be connected.
+- Added deterministic atomic crafting request processing to the Bevy item plugin. The Wayfarer's Anvil trigger, [C] proximity interaction, selected-item Temper Selected control, and authoritative station/objective/proximity/alive-state validation are now implemented in source.
 - Added SaveFileV5, V1–V4 migrations, replay-state validation, and runtime save/restore resources. Save/load is temporarily blocked during active Echo runs and rejects V5 snapshots containing an active run until boss reconstruction is implemented.
 - Rust tests, content checker, formatting, Clippy, and native runtime remain **NOT RUN / NOT VERIFIED**.
 
@@ -216,3 +216,11 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - The request processor repeats the station, zone, objective, content-validity, and alive-state checks server-side (authoritative ECS side), so synthetic or stale UI requests cannot bypass the station.
 - R-035 corrected in source.
 - Formatting, compile, test, and native interaction checks remain **NOT RUN**.
+
+
+## 15. Phase 1–7 audit reconciliation (2026-12-10)
+
+- The Wayfarer's Anvil station/UI is implemented in source; it is no longer outstanding implementation work. Native UI/input behavior and equipped-item stat reconciliation are still unverified.
+- The Bevy Obsidian Warden runtime, boss phase/telegraph presentation, first-clear campaign reward integration, Echo Altar interaction, replay boss lifecycle/rewards, and active-run reconstruction remain unimplemented.
+- Phase 6 campaign validity must be enforced before player creation as well as before other gameplay systems. R-038 records that `PlayerPlugin::spawn_player` currently lacks this guard; Phase 6 is not yet fully fail-closed.
+- No Phase 7 acceptance is claimed. Rust formatting, compilation, tests, Clippy, content validation, and native boss/crafting/replay verification remain NOT RUN / NOT VERIFIED.
