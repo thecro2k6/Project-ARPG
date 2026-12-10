@@ -192,6 +192,19 @@ impl ActionSpec {
         self.windup_movement.validate()?;
         self.active_movement.validate()?;
         self.recovery_movement.validate()?;
+
+        // MovementProducing is an active displacement window, not a generic
+        // locomotion policy. The runtime only creates and advances an Evade plan
+        // when the action enters Active; accepting it in Windup/Recovery would
+        // freeze ordinary movement without producing any displacement.
+        if matches!(self.windup_movement, MovementPolicy::MovementProducing)
+            || matches!(self.recovery_movement, MovementPolicy::MovementProducing)
+        {
+            return Err(CombatError::InvalidSkillConfig(
+                "MovementProducing is only supported during the Active phase",
+            ));
+        }
+
         Ok(())
     }
 
@@ -457,8 +470,15 @@ impl ActionRuntime {
         }
 
         let Some(spec) = active_spec else {
+            // The active definition disappeared (for example after a future
+            // hot-reload). Clear the complete active-action snapshot so stale
+            // committed targeting cannot leak into a later action.
             self.phase = ActionPhase::Idle;
             self.active_skill = None;
+            self.phase_remaining = 0.0;
+            self.phase_elapsed = 0.0;
+            self.has_resolved_active_window = false;
+            self.committed_target = None;
             outcome.phase_after = ActionPhase::Idle;
             return outcome;
         };
@@ -553,6 +573,36 @@ mod tests {
             target_point: PlanarPoint::new(0.0, -1.5),
             optional_entity_bits: None,
         }
+    }
+
+    #[test]
+    fn action_spec_rejects_movement_producing_outside_active_phase() {
+        let mut spec = basic_strike().lifecycle;
+        spec.windup_movement = MovementPolicy::MovementProducing;
+        assert!(spec.validate().is_err());
+
+        let mut spec = basic_strike().lifecycle;
+        spec.recovery_movement = MovementPolicy::MovementProducing;
+        assert!(spec.validate().is_err());
+    }
+
+    #[test]
+    fn missing_active_definition_clears_all_committed_action_state() {
+        let mut runtime = ActionRuntime::new();
+        let skill = basic_strike();
+        runtime
+            .try_begin_action(
+                &skill.lifecycle,
+                None,
+                ActionInterruptReason::SkillReplace,
+                dummy_target(),
+            )
+            .expect("baseline skill spec is valid");
+        let outcome = runtime.tick(0.05, 1.0, None);
+        assert_eq!(outcome.phase_after, ActionPhase::Idle);
+        assert_eq!(runtime.phase(), ActionPhase::Idle);
+        assert!(runtime.active_skill().is_none());
+        assert!(runtime.committed_target().is_none());
     }
 
     #[test]
