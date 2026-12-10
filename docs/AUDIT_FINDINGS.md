@@ -375,3 +375,24 @@ This ledger supplements those documents; it does not replace phase specification
 - Static hygiene checks run on 2026-12-10 across all 35 `.rs` files and 38 `.ron` files: **117 total source-level `#[test]` functions** (62 domain, 8 content, 2 CLI, 45 app), zero `unsafe` blocks, zero `.unwrap()`/`.expect()` calls, zero Bevy imports in `arpg_domain`, zero missing `pub` item/field doc comments, and balanced RON delimiters with valid ID cross-references.
 - **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–4 smoke tests. Phase 4 remains **In progress / unaccepted** until verified on a Rust-enabled PC.
 
+
+
+### R-020 — Inventory and equipment accepted catalog-forged rolled modifiers
+
+- **Severity:** High — authoritative item/stat integrity defect.
+- **Finding:** Public item ingress paths validated stack/rarity structure and generic numeric bounds, but did not resolve each rolled `ModId` against the active `ItemCatalog`. A caller could inject an unknown affix, an affix not eligible for the item's category, a forged display/stat identity, or a value that differed from the authored fixed affix magnitude. Inventory insertion/replacement and equipment insertion/equip could therefore admit item state that did not originate from validated content.
+- **Correction:** Added `ItemCatalog::validate_instance` as the authoritative catalog-backed validation boundary. It validates the base definition, rarity/quantity/duplicate rules, affix existence, category eligibility, display name, stat identity, and exact authored magnitude. Inventory acceptance/add/insert/replace and equipment direct insertion/equip now call this method. Save restoration also passes reconstructed instances through the same boundary. Added regression coverage for ineligible and forged modifiers.
+- **Status:** Corrected in source; Rust tests and compilation **NOT RUN**.
+
+### R-021 — Save writes could truncate the previous valid save
+
+- **Severity:** High — persistence durability risk.
+- **Finding:** Runtime save used `fs::write` directly on the destination. A process termination or storage failure during the write could leave the existing save truncated or corrupt.
+- **Correction:** Save output is now written to a uniquely created sibling temporary file, fully written, flushed, and `sync_all`'d before promotion. Rename is used for replacement where supported. On platforms that reject replacing an existing file, the previous save is moved to a sibling backup; failed promotion attempts restore it, and a failed restore reports the backup path. Added a replacement regression test.
+- **Limitations:** This protects the prior file from ordinary partial-write failures and handles common cross-platform rename differences, but it is not a universal power-loss transaction: parent-directory metadata is not explicitly synced, and a crash during the backup fallback can leave the prior save under its backup filename. Rust/native execution remains **NOT RUN**.
+- **Status:** Corrected in source; Rust tests and compilation **NOT RUN**.
+
+### Verification after R-020 / R-021 corrections
+
+- Source-level test definitions: **119 total** (63 `arpg_domain`, 8 `arpg_content`, 2 `arpg_content_check`, 46 `arpg_app`). Counts are source inventory only, not test results.
+- `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native Bevy launch, and manual gameplay/save-recovery testing: **NOT RUN / NOT VERIFIED**.
