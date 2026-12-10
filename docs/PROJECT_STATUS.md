@@ -46,7 +46,7 @@
 
 ## Current next milestone
 
-When a Rust-enabled PC is available, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, content validation (`assets/data` + test fixtures), and the native smoke test against `/game`; fix any compiler, lint, or runtime feel issues exposed, then update Phase 0 through Phase 5 acceptance statuses with executed evidence.
+When a Rust-enabled PC is available, run `cargo generate-lockfile`, formatting, workspace check/tests/Clippy, content validation (`assets/data` + test fixtures), and the native smoke test against `/game`; fix any compiler, lint, or runtime feel issues exposed, then update each affected Phase 0–7 acceptance status only when its own executed evidence is recorded.
 
 ## Status update rule
 
