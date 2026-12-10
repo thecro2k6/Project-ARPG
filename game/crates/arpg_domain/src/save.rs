@@ -359,7 +359,7 @@ pub struct RestoredGameState {
 pub enum SaveError {
     /// RON save file failed syntax or field deserialization.
     MalformedFormat(String),
-    /// Save schema version is unsupported (not one of the supported versions `1..=4`).
+    /// Save schema version is unsupported (not one of the supported versions `1..=5`).
     UnsupportedSchemaVersion {
         /// Found schema version.
         found: u32,
@@ -419,6 +419,8 @@ impl fmt::Display for SaveError {
             Self::Campaign(err) => write!(f, "invalid saved campaign state: {err}"),
             Self::InvalidHealth(err) => write!(f, "invalid saved player health: {err}"),
             Self::InvalidPosition => write!(f, "saved player position is non-finite or blocked"),
+            Self::InvalidCraftingSequence => write!(f, "saved crafting sequence must be non-zero"),
+            Self::Replay(err) => write!(f, "invalid saved Echo replay state: {err}"),
         }
     }
 }
