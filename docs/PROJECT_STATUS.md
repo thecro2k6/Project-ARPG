@@ -152,3 +152,14 @@ Phase 7 is **In Progress**. The pure-domain foundations are present, but the gam
 - Added malformed-history regression test source.
 - Commits: 39a0426e36caddad58313a9bad51edfc193dab89; f3cb4acd7b5886a601c6e599cd12c27c957638ae.
 - All validation remains **NOT RUN**.
+
+
+### Phase 7 runtime correction — crafting station gate and UI (2026-12-10)
+
+- Authored the Wayfarer's Anvil at `loc.crafting_anvil` in the Ashen Courtyard using the existing validated location-trigger schema.
+- Added [C] station interaction and a Temper Selected control to the inventory/equipment interface.
+- Crafting target is resolved from the currently selected inventory/equipment slot and carries the stable ItemInstanceId.
+- The Bevy crafting processor now independently rejects requests unless the player is alive, the authored campaign is valid, the courtyard is active, `obj.clear_courtyard` is complete, and the player is inside the station's authored interaction radius.
+- R-035 is corrected in source; no runtime verification is claimed.
+- Commits: `170f61e`, `cfda079`, `08a5481`.
+- Validation remains **NOT RUN**.
