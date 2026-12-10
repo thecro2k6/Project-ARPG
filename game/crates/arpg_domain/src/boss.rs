@@ -43,7 +43,8 @@ impl BossAttackDefinition {
             (self.recovery_seconds, false, "recovery must be finite and non-negative"),
             (self.cooldown_seconds, false, "cooldown must be finite and non-negative"),
         ] {
-            if !value.is_finite() || if positive { value <= 0.0 } else { value < 0.0 } {
+            let invalid_range = if positive { value <= 0.0 } else { value < 0.0 };
+            if !value.is_finite() || invalid_range {
                 return Err(BossError::InvalidAttack(reason));
             }
         }
