@@ -27,7 +27,7 @@
 ## Decisions & persistence direction
 
 - `ADR-P023`–`ADR-P026` define Phase 5 XP/leveling (`1..=10`), core attributes (`Might`, `Vitality`, `Agility`), connected RON passive DAG rules, unified stat aggregation, and interactive `[P]` UI contracts.
-- `ADR-P027` bumps `SAVE_SCHEMA_VERSION` to `2` (`SaveFileV2` with `SavedProgression`) and defines explicit `SaveFileV1 -> SaveFileV2` migration without losing Phase 4 player gear, inventory, health, or position.
+- `ADR-P027` defines the historical schema-2 progression snapshot. `ADR-P028` bumps `SAVE_SCHEMA_VERSION` to `3` (`SaveFileV3`) with persistent paid enemy spawn identities, startup restoration before encounter spawning, and explicit V1/V2 migration defaults.
 
 ## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
 
