@@ -1,0 +1,8 @@
+(
+ content_version: 1,
+ id: "campaign.invalid_objective",
+ display_name: "Invalid Objective Campaign",
+ starting_zone: "zone.objective_fixture",
+ starting_checkpoint: None,
+ zones: ["zone.objective_fixture"],
+)
