@@ -1869,9 +1869,7 @@ mod tests {
     fn paid_spawn_reconciliation_completes_encounter_and_rewards_exactly_once() {
         let catalog = CampaignCatalog::baseline_phase6();
         let mut state = CampaignRuntimeState::new(&catalog);
-        let courtyard = catalog
-            .zone(&parse_zone("zone.phase0_test_ground"))
-            .expect("baseline courtyard exists");
+        let courtyard = &catalog.definition().zones[0];
         let paid: BTreeSet<_> = courtyard.encounters[0]
             .spawns
             .iter()
@@ -1897,9 +1895,7 @@ mod tests {
     fn paid_partial_encounter_does_not_clear_or_grant_encounter_reward() {
         let catalog = CampaignCatalog::baseline_phase6();
         let mut state = CampaignRuntimeState::new(&catalog);
-        let courtyard = catalog
-            .zone(&parse_zone("zone.phase0_test_ground"))
-            .expect("baseline courtyard exists");
+        let courtyard = &catalog.definition().zones[0];
         let paid = BTreeSet::from([courtyard.encounters[0].spawns[0].spawn_id.clone()]);
 
         let outcome = state.reconcile_paid_enemy_xp(&paid, &catalog);
