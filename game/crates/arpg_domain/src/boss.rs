@@ -264,10 +264,16 @@ impl BossRuntimeState {
     }
 
     pub fn finish_attack(&mut self, definition: &BossDefinition) -> Result<(), BossError> {
-        let attack = self.committed_attack.take().ok_or(BossError::NoCommittedAttack)?;
-        if !attack.resolved { self.committed_attack = Some(attack); return Err(BossError::InvalidState); }
-        let authored = definition.attacks.iter().find(|a| a.id == attack.attack_id).ok_or(BossError::UnknownAttack)?;
-        self.cooldowns.insert(attack.attack_id, authored.cooldown_seconds);
+        definition.validate()?;
+        let attack = self.committed_attack.as_ref().ok_or(BossError::NoCommittedAttack)?;
+        if !attack.resolved { return Err(BossError::InvalidState); }
+        let cooldown = definition.attacks.iter()
+            .find(|candidate| candidate.id == attack.attack_id)
+            .map(|authored| authored.cooldown_seconds)
+            .ok_or(BossError::UnknownAttack)?;
+        let attack_id = attack.attack_id.clone();
+        self.committed_attack = None;
+        self.cooldowns.insert(attack_id, cooldown);
         Ok(())
     }
 
