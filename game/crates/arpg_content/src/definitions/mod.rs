@@ -1,6 +1,8 @@
 //! Strongly typed RON content definition schemas.
 
 use arpg_domain::action::ActionSpec;
+use arpg_domain::boss::{BossAttackDefinition, BossDefinition, BossPhase};
+use arpg_domain::crafting::CraftingRecipe;
 use arpg_domain::campaign::{
     CampaignDefinition, CheckpointDef, EncounterDef, LocationTriggerDef, ObjectiveDefinition,
     ObjectiveRequirement, ObjectiveReward, ZoneDefinition, ZoneTransitionDef,
@@ -8,8 +10,8 @@ use arpg_domain::campaign::{
 use arpg_domain::combat::EnemyCombatConfig;
 use arpg_domain::evade::EvadeSpec;
 use arpg_domain::ids::{
-    CampaignId, CheckpointId, EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId,
-    ObjectiveId, PassiveNodeId, SkillId, ZoneId,
+    BossAttackId, BossId, CampaignId, CheckpointId, EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId,
+    ObjectiveId, PassiveNodeId, RecipeId, SkillId, ZoneId,
 };
 use arpg_domain::item::{AffixDefinition, ItemCategory, ItemDefinition, StatModifier};
 use arpg_domain::loot::{LootEntry, LootTable};
@@ -396,6 +398,80 @@ impl PassiveNodeContentDefinition {
             point_cost: self.point_cost,
             prerequisites: self.prerequisites.clone(),
             modifiers: self.modifiers.clone(),
+        }
+    }
+}
+
+
+/// Versioned RON schema for the Phase 7 multi-phase boss definition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BossContentDefinition {
+    pub content_version: u32,
+    pub id: BossId,
+    pub display_name: String,
+    pub max_health: f32,
+    pub phase_two_threshold: f32,
+    pub phase_three_threshold: f32,
+    pub attacks: Vec<BossAttackContentDefinition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BossAttackContentDefinition {
+    pub id: BossAttackId,
+    pub phases: Vec<BossPhase>,
+    pub shape: AreaShape,
+    pub damage: f32,
+    pub windup_seconds: f32,
+    pub active_seconds: f32,
+    pub recovery_seconds: f32,
+    pub cooldown_seconds: f32,
+}
+
+impl BossContentDefinition {
+    #[must_use]
+    pub fn to_domain(&self) -> BossDefinition {
+        BossDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            max_health: self.max_health,
+            phase_two_threshold: self.phase_two_threshold,
+            phase_three_threshold: self.phase_three_threshold,
+            attacks: self.attacks.iter().map(|attack| BossAttackDefinition {
+                id: attack.id.clone(),
+                phases: attack.phases.clone(),
+                shape: attack.shape,
+                damage: attack.damage,
+                windup_seconds: attack.windup_seconds,
+                active_seconds: attack.active_seconds,
+                recovery_seconds: attack.recovery_seconds,
+                cooldown_seconds: attack.cooldown_seconds,
+            }).collect(),
+        }
+    }
+}
+
+/// Versioned RON schema for a bounded deterministic crafting recipe.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CraftingRecipeContentDefinition {
+    pub content_version: u32,
+    pub id: RecipeId,
+    pub display_name: String,
+    pub material_id: ItemDefinitionId,
+    pub normal_to_magic_cost: u32,
+    pub magic_to_rare_cost: u32,
+    pub allowed_categories: Vec<ItemCategory>,
+}
+
+impl CraftingRecipeContentDefinition {
+    #[must_use]
+    pub fn to_domain(&self) -> CraftingRecipe {
+        CraftingRecipe {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            material_id: self.material_id.clone(),
+            normal_to_magic_cost: self.normal_to_magic_cost,
+            magic_to_rare_cost: self.magic_to_rare_cost,
+            allowed_categories: self.allowed_categories.clone(),
         }
     }
 }
