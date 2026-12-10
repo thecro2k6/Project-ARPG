@@ -160,7 +160,9 @@ impl BossRuntimeState {
         };
         if let Some(next) = next {
             self.pending_phase = Some(next);
-            self.pending_damage = self.pending_damage.saturating_add(remainder);
+            let deferred = self.pending_damage + remainder;
+            if !deferred.is_finite() { return Err(BossError::InvalidDamage); }
+            self.pending_damage = deferred;
             self.phase = BossPhaseState::PhaseTransition;
             self.committed_attack = None;
         }
