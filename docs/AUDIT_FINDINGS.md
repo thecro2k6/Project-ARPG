@@ -626,3 +626,12 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Regression coverage:** Added source tests for reward-preparation failure leaving the active run and reward ledger unchanged, and successful staged reward preparation committing completion exactly once.
 - **Integration requirement:** The future Echo runtime must stage inventory, item-ID allocator, and any world-drop creation before calling this method, then commit the returned reward output only after the replay-state transaction succeeds. Do not use the legacy complete_run method for a reward path that can fail.
 - **Validation:** Tests are authored but **NOT RUN**; no compilation claim is made.
+
+
+### R-037 — Persisted Echo run history accepted impossible sequence gaps
+
+- **Severity:** Medium/High — save integrity and reward ledger correctness.
+- **Finding:** ReplayState validation previously required IDs to be below next_run_id but did not require the active or last run to be the immediately preceding allocated ID. A malformed save could therefore contain gaps or a last-run record older than a reward already present in the ledger.
+- **Correction:** Validation now enforces contiguous allocation at the active/last boundary, requires no-run state to retain the initial sequence, and requires all previously rewarded run IDs to precede the last resolved run. The active run cannot already be rewarded.
+- **Regression coverage:** Added source test covering valid completed-then-failed history and rejection of a regressed last-run identity and skipped next ID.
+- **Validation:** Source tests are **NOT RUN**.
