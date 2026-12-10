@@ -277,7 +277,7 @@ impl BossRuntimeState {
 pub enum BossError {
     InvalidDefinition(&'static str), InvalidAttack(&'static str), DuplicateAttackId(BossAttackId),
     InvalidState, InvalidDamage, InvalidDelta, AttackOnCooldown, UnknownAttack,
-    AttackUnavailableInPhase, NoCommittedAttack, SequenceExhausted,
+    AttackUnavailableInPhase, NoCommittedAttack, SequenceExhausted, InvalidReplayModifiers,
 }
 
 impl fmt::Display for BossError {
