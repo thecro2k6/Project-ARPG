@@ -198,3 +198,11 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - Added regression source tests for preparation failure atomicity and successful completion.
 - The runtime must stage inventory, item-instance ID allocation, and world-drop output together. Do not mark a replay rewarded before the entire loot payload is prepared.
 - Tests remain **NOT RUN**.
+
+
+## 13. Replay save-history hardening (2026-12-10)
+
+- The non-transactional completion primitive is now private; external callers must use complete_run_transactionally for reward-bearing completion.
+- ReplayState validation rejects skipped run IDs, a last-run identity that is not the latest allocation, and reward-ledger entries that are not older than the last resolved run.
+- Added regression source coverage for completed-then-failed history and malformed saved sequence state.
+- Validation remains **NOT RUN**.
