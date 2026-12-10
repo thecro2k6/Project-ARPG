@@ -612,9 +612,9 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 
 ### R-035 — Crafting request processor is not yet station-gated
 
-- **Severity:** Medium — gameplay access / economy integrity.
-- **Finding:** The domain transaction and Bevy CraftingRequest processor are present, but the station entity/proximity interaction and UI sender are not yet implemented. The processor currently trusts that a request originated from an authorized station UI.
-- **Required before crafting UI ships:** Add authored station geometry and a server-side proximity/interaction state check in the request processor. Do not rely solely on the UI hiding the crafting button. Keep UI input capture active and prevent movement/attack input leakage.
+- **Status:** Corrected in source; validation pending. See the correction record below.
+- **Original finding:** The processor previously trusted that a request originated from an authorized station UI. The station geometry, [C] interaction, selected-item request sender, and authoritative proximity/objective checks have since been added.
+- **Remaining verification:** Confirm pointer/keyboard capture and station interaction in the native Bevy runtime. Rust compile/tests remain NOT RUN.
 
 
 
