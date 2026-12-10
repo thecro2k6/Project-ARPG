@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ItemDefinitionId, ReplayRunId};
 use crate::inventory::{Inventory, InventoryError};
+use crate::item::{ItemCatalog, ItemCategory};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReplayRunStatus { Active, Completed, Failed, Abandoned }
@@ -39,12 +40,15 @@ impl ReplayState {
         &mut self,
         inventory: &mut Inventory,
         material_id: &ItemDefinitionId,
+        catalog: &ItemCatalog,
         entry_cost: u32,
         campaign_seed: u64,
     ) -> Result<ReplayRun, ReplayError> {
         self.validate()?;
         if self.active_run.is_some() { return Err(ReplayError::RunAlreadyActive); }
         if entry_cost == 0 { return Err(ReplayError::InvalidEntryCost); }
+        let material = catalog.item(material_id).ok_or(ReplayError::InvalidEntryMaterial)?;
+        if material.category != ItemCategory::Supply { return Err(ReplayError::InvalidEntryMaterial); }
         if inventory.quantity_of(material_id) < u64::from(entry_cost) { return Err(ReplayError::InsufficientEntryMaterial); }
         let id = ReplayRunId::new(self.next_run_id).map_err(|_| ReplayError::RunIdExhausted)?;
         let next = self.next_run_id.checked_add(1).ok_or(ReplayError::RunIdExhausted)?;
@@ -139,7 +143,7 @@ pub const fn mix_replay_seed(campaign_seed: u64, sequence: u64) -> u64 {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayError {
-    InvalidCounter, InvalidSavedState, RunAlreadyActive, InvalidEntryCost,
+    InvalidCounter, InvalidSavedState, RunAlreadyActive, InvalidEntryCost, InvalidEntryMaterial,
     InsufficientEntryMaterial, RunIdExhausted, NoActiveRun, RunIdentityMismatch,
     RunAlreadyResolved, CounterExhausted, Inventory(InventoryError),
 }
@@ -150,6 +154,7 @@ impl fmt::Display for ReplayError {
             Self::InvalidSavedState => f.write_str("saved replay state is inconsistent"),
             Self::RunAlreadyActive => f.write_str("an Echo replay is already active"),
             Self::InvalidEntryCost => f.write_str("replay entry cost must be positive"),
+            Self::InvalidEntryMaterial => f.write_str("replay entry material must be a known supply item"),
             Self::InsufficientEntryMaterial => f.write_str("not enough Ashen Shards to enter the Echo"),
             Self::RunIdExhausted => f.write_str("replay run ID sequence exhausted"),
             Self::NoActiveRun => f.write_str("no Echo replay is active"),
@@ -168,8 +173,7 @@ mod tests {
     use crate::item::{ItemCatalog, ItemInstance, ItemRarity};
     use crate::ids::ItemInstanceId;
 
-    fn inventory_with_shards(quantity: u32) -> Result<Inventory, ReplayError> {
-        let catalog = ItemCatalog::baseline_phase4();
+    fn inventory_with_shards(catalog: &ItemCatalog, quantity: u32) -> Result<Inventory, ReplayError> {
         if quantity == 0 { return Ok(Inventory::default()); }
         let definition = catalog.item(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?)
             .ok_or(ReplayError::InvalidSavedState)?;
@@ -183,9 +187,10 @@ mod tests {
     #[test]
     fn replay_entry_cost_and_run_id_are_committed_together() -> Result<(), ReplayError> {
         let mut state = ReplayState::default();
-        let mut inventory = inventory_with_shards(2)?;
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 2)?;
         let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
-        let run = state.start_run(&mut inventory, &material, 1, 1234)?;
+        let run = state.start_run(&mut inventory, &material, &catalog, 1, 1234)?;
         assert_eq!(run.id.get(), 1);
         assert_eq!(inventory.quantity_of(&material), 1);
         assert_eq!(state.start_run(&mut inventory, &material, 1, 1234), Err(ReplayError::RunAlreadyActive));
@@ -213,9 +218,10 @@ mod tests {
     #[test]
     fn duplicate_completion_is_a_no_op_and_active_state_round_trips() -> Result<(), ReplayError> {
         let mut state = ReplayState::default();
-        let mut inventory = inventory_with_shards(1)?;
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 1)?;
         let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
-        let run = state.start_run(&mut inventory, &material, 1, 777)?;
+        let run = state.start_run(&mut inventory, &material, &catalog, 1, 777)?;
         let encoded = ron::ser::to_string(&state).map_err(|_| ReplayError::InvalidSavedState)?;
         let restored: ReplayState = ron::from_str(&encoded).map_err(|_| ReplayError::InvalidSavedState)?;
         assert_eq!(restored, state);
@@ -228,10 +234,11 @@ mod tests {
     #[test]
     fn failed_entry_does_not_advance_sequence_or_consume_inventory() -> Result<(), ReplayError> {
         let mut state = ReplayState::default();
-        let mut inventory = inventory_with_shards(0)?;
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 0)?;
         let before = inventory.clone();
         let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
-        assert_eq!(state.start_run(&mut inventory, &material, 1, 99), Err(ReplayError::InsufficientEntryMaterial));
+        assert_eq!(state.start_run(&mut inventory, &material, &catalog, 1, 99), Err(ReplayError::InsufficientEntryMaterial));
         assert_eq!(inventory, before);
         assert_eq!(state.next_run_id, 1);
         Ok(())
