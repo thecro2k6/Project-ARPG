@@ -227,6 +227,15 @@ export function validateRonBundle(files: RonZoneFile[]): RonValidationResult {
           syntaxFailed = true;
           break;
         }
+        if (fields.has(key)) {
+          issues.push({
+            code: 'SYNTAX_ERROR',
+            path: file.path,
+            message: `Duplicate field '${key}' in RON struct.`,
+          });
+          syntaxFailed = true;
+          break;
+        }
         fields.set(key, `"${strVal}"`);
       } else {
         let numVal = '';
@@ -239,6 +248,15 @@ export function validateRonBundle(files: RonZoneFile[]): RonValidationResult {
             code: 'SYNTAX_ERROR',
             path: file.path,
             message: `Missing value for field '${key}'.`,
+          });
+          syntaxFailed = true;
+          break;
+        }
+        if (fields.has(key)) {
+          issues.push({
+            code: 'SYNTAX_ERROR',
+            path: file.path,
+            message: `Duplicate field '${key}' in RON struct.`,
           });
           syntaxFailed = true;
           break;
