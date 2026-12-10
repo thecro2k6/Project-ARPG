@@ -748,6 +748,50 @@ mod tests {
     }
 
     #[test]
+    fn catalog_rejects_unknown_ineligible_and_forged_rolled_modifiers() -> Result<(), ItemError> {
+        let catalog = ItemCatalog::baseline_phase4();
+        let cleaver_id = parse_item_id("item.iron_cleaver");
+        let invalid = ItemInstance {
+            instance_id: ItemInstanceId::new(20).map_err(|_| ItemError::DefinitionMismatch)?,
+            definition_id: cleaver_id,
+            rarity: ItemRarity::Magic,
+            quantity: 1,
+            rolled_modifiers: vec![RolledModifier {
+                mod_id: parse_mod_id("mod.of_vitality"),
+                display_name: "of Vitality".to_owned(),
+                modifier: StatModifier {
+                    stat: StatId::MaxHealthBonus,
+                    value: 25.0,
+                },
+            }],
+        };
+        assert!(matches!(
+            catalog.validate_instance(&invalid),
+            Err(ItemError::InvalidRolledModifiers(_))
+        ));
+
+        let forged = ItemInstance {
+            instance_id: ItemInstanceId::new(21).map_err(|_| ItemError::DefinitionMismatch)?,
+            definition_id: parse_item_id("item.iron_cleaver"),
+            rarity: ItemRarity::Magic,
+            quantity: 1,
+            rolled_modifiers: vec![RolledModifier {
+                mod_id: parse_mod_id("mod.of_brutality"),
+                display_name: "of Brutality".to_owned(),
+                modifier: StatModifier {
+                    stat: StatId::MaxHealthBonus,
+                    value: 3.0,
+                },
+            }],
+        };
+        assert!(matches!(
+            catalog.validate_instance(&forged),
+            Err(ItemError::InvalidRolledModifiers(_))
+        ));
+        Ok(())
+    }
+
+    #[test]
     fn enforces_exact_rarity_modifier_counts_and_normal_supply_rarity() -> Result<(), ItemError> {
         let catalog = ItemCatalog::baseline_phase4();
         let cleaver = catalog
