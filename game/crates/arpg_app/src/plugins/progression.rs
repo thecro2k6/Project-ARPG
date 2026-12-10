@@ -1,10 +1,13 @@
 //! Phase 5 character progression runtime, XP awards, attribute/passive allocation, and `[P]` UI.
 
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::Path;
 
 use arpg_content::{load_content_directory, validate_bundle};
 use arpg_domain::attributes::{AttributeId, BASE_ATTRIBUTE_VALUE, MAX_ATTRIBUTE_VALUE};
-use arpg_domain::ids::PassiveNodeId;
+use arpg_domain::ids::{EnemySpawnId, PassiveNodeId};
+use arpg_domain::save::parse_and_migrate_save_ron;
 use arpg_domain::passives::PassiveCatalog;
 use arpg_domain::progression::{
     CharacterProgression, MAX_CHARACTER_LEVEL, ProgressionError, xp_required_for_next_level,
@@ -14,10 +17,10 @@ use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
-use crate::plugins::enemy::EnemyCombatConfigComponent;
+use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyDropMeta, spawn_enemies};
 use crate::plugins::input::handle_ground_click;
 use crate::plugins::inventory_ui::UiBlockerNode;
-use crate::plugins::items::{InventoryPanelState, PlayerEffectiveStats, process_save_load_requests};
+use crate::plugins::items::{InventoryPanelState, PlayerEffectiveStats, SaveFileConfig, process_save_load_requests};
 use crate::plugins::player::{Player, resolve_player_combat};
 use crate::states::AppState;
 
@@ -110,6 +113,13 @@ pub struct PlayerProgression {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct EnemyXpAwarded;
 
+/// Persistent idempotency ledger for enemy XP rewards already granted to this character.
+#[derive(Resource, Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaidEnemyXpLedger {
+    /// Stable authored enemy spawn identities whose XP reward has been consumed.
+    pub paid_spawn_ids: BTreeSet<EnemySpawnId>,
+}
+
 /// Message emitted whenever the player gains one or more character levels from combat XP.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerLevelUpMessage {
@@ -185,7 +195,8 @@ impl ProgressionPlugin {
 
 impl Plugin for ProgressionPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<GamePassiveCatalog>()
+        app.init_resource::<PaidEnemyXpLedger>()
+            .init_resource::<GamePassiveCatalog>()
             .init_resource::<ProgressionPanelState>()
             .add_message::<PlayerLevelUpMessage>()
             .add_message::<ProgressionCommandRequest>()
@@ -200,6 +211,11 @@ impl Plugin for ProgressionPlugin {
                     .in_set(GameplaySet::Combat),
             );
 
+        app.add_systems(
+            OnEnter(AppState::InWorld),
+            restore_paid_enemy_xp_ledger_on_enter.before(spawn_enemies),
+        );
+
         if self.enable_ui {
             app.add_systems(OnEnter(AppState::InWorld), spawn_progression_ui)
                 .add_systems(
@@ -213,18 +229,38 @@ impl Plugin for ProgressionPlugin {
     }
 }
 
+/// Restores reward idempotency before authored enemies are spawned for this session.
+///
+/// This reads only the versioned save envelope; the full character snapshot remains explicitly
+/// user-loaded through F9. V1/V2 migrations have an empty ledger because those schemas did not
+/// record reward history.
+fn restore_paid_enemy_xp_ledger_on_enter(
+    save_config: Res<SaveFileConfig>,
+    mut ledger: ResMut<PaidEnemyXpLedger>,
+) {
+    match fs::read_to_string(&save_config.path) {
+        Ok(raw) => match parse_and_migrate_save_ron(&raw) {
+            Ok(save) => ledger.paid_spawn_ids = save.paid_enemy_xp,
+            Err(err) => warn!("Could not restore enemy XP reward ledger: {err}"),
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => warn!("Could not read save for enemy XP reward ledger: {err}"),
+    }
+}
+
 #[derive(SystemParam)]
 struct XpAwardParams<'w> {
     commands: Commands<'w, 'static>,
     panel_state: ResMut<'w, ProgressionPanelState>,
     level_ups: MessageWriter<'w, PlayerLevelUpMessage>,
+    ledger: ResMut<'w, PaidEnemyXpLedger>,
 }
 
 fn award_xp_on_enemy_death(
     mut params: XpAwardParams,
     mut player_query: Query<&mut PlayerProgression, With<Player>>,
     newly_dead_enemies: Query<
-        (Entity, &EnemyCombatConfigComponent),
+        (Entity, &EnemyCombatConfigComponent, &EnemyDropMeta),
         (With<Enemy>, Added<CombatantDead>, Without<EnemyXpAwarded>),
     >,
 ) {
@@ -232,8 +268,11 @@ fn award_xp_on_enemy_death(
         return;
     };
 
-    for (enemy_entity, enemy_cfg) in &newly_dead_enemies {
+    for (enemy_entity, enemy_cfg, drop_meta) in &newly_dead_enemies {
         params.commands.entity(enemy_entity).insert(EnemyXpAwarded);
+        if !params.ledger.paid_spawn_ids.insert(drop_meta.spawn_id.clone()) {
+            continue;
+        }
         // A confirmed enemy kill pays XP even if the player is also killed in this frame.
         let xp_amount = u64::from(enemy_cfg.config.xp_reward);
         if xp_amount == 0 {
