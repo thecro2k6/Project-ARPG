@@ -713,4 +713,39 @@ mod tests {
         assert!(matches!(res, Err(ItemError::DuplicateModifierOnItem(_))));
         Ok(())
     }
+
+    #[test]
+    fn enforces_exact_rarity_modifier_counts_and_normal_supply_rarity() -> Result<(), ItemError> {
+        let catalog = ItemCatalog::baseline_phase4();
+        let cleaver = catalog
+            .item(&parse_item_id("item.iron_cleaver"))
+            .ok_or(ItemError::DefinitionMismatch)?;
+        let magic_without_affix = ItemInstance::new(
+            ItemInstanceId::new(10).map_err(|_| ItemError::DefinitionMismatch)?,
+            cleaver,
+            ItemRarity::Magic,
+            1,
+            Vec::new(),
+        );
+        assert!(matches!(
+            magic_without_affix,
+            Err(ItemError::InvalidRolledModifiers(_))
+        ));
+
+        let shard = catalog
+            .item(&parse_item_id("item.ashen_shard"))
+            .ok_or(ItemError::DefinitionMismatch)?;
+        let magic_supply = ItemInstance::new(
+            ItemInstanceId::new(11).map_err(|_| ItemError::DefinitionMismatch)?,
+            shard,
+            ItemRarity::Magic,
+            1,
+            Vec::new(),
+        );
+        assert!(matches!(
+            magic_supply,
+            Err(ItemError::InvalidRolledModifiers(_))
+        ));
+        Ok(())
+    }
 }
