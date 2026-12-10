@@ -56,7 +56,7 @@ impl EquipmentState {
         let Some(def) = catalog.item(&item.definition_id) else {
             return Err(EquipmentError::MissingDefinition);
         };
-        item.validate_against_definition(def)
+        catalog.validate_instance(&item)
             .map_err(EquipmentError::InvalidItem)?;
         if item.quantity != 1 {
             return Err(EquipmentError::StackSizeMustBeOne);
@@ -188,8 +188,8 @@ pub fn equip_from_inventory(
     let Some(def) = catalog.item(&candidate.definition_id) else {
         return Err(EquipmentError::MissingDefinition);
     };
-    candidate
-        .validate_against_definition(def)
+    catalog
+        .validate_instance(&candidate)
         .map_err(EquipmentError::InvalidItem)?;
     if candidate.quantity != 1 {
         return Err(EquipmentError::StackSizeMustBeOne);
