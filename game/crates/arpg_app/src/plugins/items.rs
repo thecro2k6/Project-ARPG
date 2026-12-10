@@ -247,7 +247,7 @@ pub struct ItemIdCounter {
 /// Configured save file path resource (overridable in headless persistence tests).
 #[derive(Resource, Debug, Clone, PartialEq, Eq)]
 pub struct SaveFileConfig {
-    /// Path on disk where `SaveFileV1` RON snapshots are written/read.
+    /// Path on disk where current-version RON save snapshots are written/read.
     pub path: PathBuf,
 }
 
