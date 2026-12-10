@@ -39,7 +39,10 @@ use crate::states::AppState;
 /// existing destination with rename, the old file is first moved to a sibling backup and restored
 /// if promotion of the new file fails.
 fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let file_name = path.file_name().ok_or_else(|| {
         io::Error::new(io::ErrorKind::InvalidInput, "save path has no file name")
     })?;
@@ -50,7 +53,11 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
         let mut name = file_name.to_os_string();
         name.push(format!(".tmp-{}-{attempt}", std::process::id()));
         let candidate = parent.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
             Ok(file) => {
                 temp_path = Some(candidate);
                 temp_file = Some(file);
@@ -61,12 +68,14 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
         }
     }
     let temp_path = temp_path.ok_or_else(|| {
-        io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate a unique save temporary file")
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "could not allocate a unique save temporary file",
+        )
     })?;
     let write_result = (|| {
-        let mut file = temp_file.ok_or_else(|| {
-            io::Error::other("save temporary file handle was lost")
-        })?;
+        let mut file = temp_file
+            .ok_or_else(|| io::Error::other("save temporary file handle was lost"))?;
         file.write_all(contents)?;
         file.flush()?;
         file.sync_all()?;
@@ -74,7 +83,7 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
 
         match fs::rename(&temp_path, path) {
             Ok(()) => Ok(()),
-            Err(rename_error) if path.exists() => {
+            Err(_) if path.exists() => {
                 let mut backup = None;
                 for attempt in 0..32_u32 {
                     let mut name = file_name.to_os_string();
@@ -86,7 +95,10 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
                     }
                 }
                 let backup = backup.ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate save backup path")
+                    io::Error::new(
+                        io::ErrorKind::AlreadyExists,
+                        "could not allocate save backup path",
+                    )
                 })?;
                 fs::rename(path, &backup)?;
                 match fs::rename(&temp_path, path) {
