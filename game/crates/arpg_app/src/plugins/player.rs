@@ -61,6 +61,8 @@ pub struct PlayerMovementState {
 pub struct PlayerActionState {
     /// Pure-domain action phase machine and independent skill cooldowns.
     pub runtime: ActionRuntime,
+    /// One-shot strike resolution requested by a zero-windup action started during Navigation.
+    pub pending_active_resolution: bool,
     /// Active grid-validated Evade trajectory while Evade occupies `MovementProducing`.
     pub active_evade: Option<EvadeRuntime>,
 }
@@ -212,6 +214,7 @@ fn handle_player_navigation(
         params.combat_selection.selected_enemy = None;
         params.ground_selection.last_world_position = None;
         action_state.runtime.reset_all();
+        action_state.pending_active_resolution = false;
         action_state.active_evade = None;
         movement.state.stop();
         return;
@@ -255,6 +258,7 @@ fn handle_player_navigation(
                 let _ = action_state
                     .runtime
                     .try_interrupt(active_spec, ActionInterruptReason::PlayerMove);
+                action_state.pending_active_resolution = false;
                 action_state.active_evade = None;
             } else if matches!(
                 active_policy,
@@ -360,6 +364,7 @@ fn handle_player_navigation(
             interrupt_reason,
             committed,
         ) {
+            action_state.pending_active_resolution = start_outcome.resolve_strike_window;
             action_state.active_evade = None;
             movement.state.facing_yaw = facing_yaw;
             player_tf.rotation = Quat::from_rotation_y(facing_yaw);
@@ -604,6 +609,7 @@ pub fn resolve_player_combat(
 
     if player_health.health.is_dead() {
         action_state.runtime.reset_all();
+        action_state.pending_active_resolution = false;
         action_state.active_evade = None;
         anticipation.active = false;
         anticipation.is_heavy = false;
@@ -619,6 +625,11 @@ pub fn resolve_player_combat(
     let active_lifecycle = active_skill.as_ref().map(|def| &def.lifecycle);
     let committed_before = action_state.runtime.committed_target();
 
+    // A zero-windup action enters Active inside Navigation. Its one-shot
+    // resolution flag is carried here because ActionRuntime::tick sees the
+    // already-active phase and therefore cannot emit the entry transition again.
+    let pending_active_resolution =
+        std::mem::take(&mut action_state.pending_active_resolution);
     let outcome = action_state.runtime.tick(
         time.delta_secs(),
         mods.modifiers.action_speed_multiplier,
@@ -691,7 +702,7 @@ pub fn resolve_player_combat(
         return;
     }
 
-    if outcome.resolve_strike_window
+    if (outcome.resolve_strike_window || pending_active_resolution)
         && !matches!(
             skill.lifecycle.active_movement,
             MovementPolicy::MovementProducing
