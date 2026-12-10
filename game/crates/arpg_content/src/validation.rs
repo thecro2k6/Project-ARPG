@@ -4,9 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::PathBuf;
 
-use arpg_domain::boss::BossError;
 use arpg_domain::campaign::{CampaignCatalog, CampaignError};
-use arpg_domain::crafting::CraftingError;
 use arpg_domain::item::ItemCatalog;
 use arpg_domain::passives::PassiveCatalog;
 
