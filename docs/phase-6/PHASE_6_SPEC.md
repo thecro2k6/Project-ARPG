@@ -1,6 +1,6 @@
 # Phase 6 Specification — Zones and Campaign Loop
 
-**Status:** Implemented in source (Rust toolchain/native checks pending on a local Rust host — see `docs/PROJECT_STATUS.md`)  
+**Status:** Substantial source implementation present; independent audit and Rust/native acceptance validation pending (see `docs/PROJECT_STATUS.md` and `docs/AUDIT_FINDINGS.md`).  
 **Authoritative runtime:** `/game` (Rust `1.97.1`, Bevy `=0.20.1`, Pure-domain logic in `arpg_domain`, RON schemas & strict validation in `arpg_content`)  
 **Governing decisions:** `ADR-005`, `ADR-009`, `ADR-010`, `ADR-P028` through `ADR-P034`
 
