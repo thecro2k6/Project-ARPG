@@ -72,9 +72,16 @@ Specification: [Phase 6](phase-6/PHASE_6_SPEC.md).
 
 ## Phase 7 — Bosses, crafting, and replay systems
 
-**Goal:** Add a small number of high-value depth systems after the core loop is stable.
+**Goal:** Add a high-value boss encounter, deterministic equipment crafting, and a replayable boss challenge without compromising campaign or reward integrity.
 
-Potential outcomes include boss mechanics, crafting, advanced loot systems, and replay/endgame activities. Scope is conditional on the quality and completeness of the core game.
+Expected outcomes:
+- Three-phase Obsidian Warden boss with distinct spatial attacks, committed telegraphs, phase transitions, and idempotent first-clear rewards.
+- Authored crafting station and atomic Normal→Magic→Rare affix tempering using existing Ashen Shard materials and catalog affixes.
+- Unlockable Echo replay challenge with persisted run identity, deterministic rewards, entry cost, and no repeatable XP/campaign progression.
+- SaveFileV5 and explicit V1–V4 migrations.
+- Pure-domain boss, crafting, and replay tests; strict RON validation; headless and native vertical-slice verification.
+
+Specification: [Phase 7](phase-7/PHASE_7_SPEC.md).
 
 ## Phase 8 — Polish, optimization, and release
 
