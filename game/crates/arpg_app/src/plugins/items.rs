@@ -13,7 +13,7 @@ use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
 use arpg_domain::loot::{DeterministicRng, LootTableCatalog, roll_loot_table};
 use arpg_domain::navigation::PlanarPoint;
-use arpg_domain::save::{restore_from_save_ron, to_save_file_v2};
+use arpg_domain::save::{restore_from_save_ron, to_save_file_v3};
 use arpg_domain::stats::{
     BaseCharacterStats, CharacterStatsBreakdown, ExternalStatModifiers,
     aggregate_character_stats_with_progression,
@@ -29,7 +29,7 @@ use crate::plugins::player::{
     resolve_player_combat,
 };
 use crate::plugins::progression::{
-    GamePassiveCatalog, PlayerProgression, ProgressionPanelState,
+    GamePassiveCatalog, PaidEnemyXpLedger, PlayerProgression, ProgressionPanelState,
 };
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
@@ -801,6 +801,7 @@ pub(crate) struct SaveLoadParams<'w, 's> {
     id_counter: ResMut<'w, ItemIdCounter>,
     panel_state: ResMut<'w, InventoryPanelState>,
     progression_panel: ResMut<'w, ProgressionPanelState>,
+    paid_enemy_xp: ResMut<'w, PaidEnemyXpLedger>,
 }
 
 pub(crate) fn process_save_load_requests(
@@ -871,11 +872,12 @@ pub(crate) fn process_save_load_requests(
                 movement_mods.modifiers.action_speed_multiplier =
                     current_breakdown.action_speed_multiplier;
 
-                let dto = to_save_file_v2(
+                let dto = to_save_file_v3(
                     params.id_counter.generator,
                     &player_inv.inventory,
                     &player_eq.equipment,
                     &player_prog.progression,
+                    &params.paid_enemy_xp.paid_spawn_ids,
                     &player_health.health,
                     movement_state.state.position,
                 );
@@ -956,6 +958,7 @@ pub(crate) fn process_save_load_requests(
 
                 // Apply restored state atomically once full validation passes.
                 params.id_counter.generator = restored.id_generator;
+                params.paid_enemy_xp.paid_spawn_ids = restored.paid_enemy_xp;
                 player_inv.inventory = restored.inventory;
                 player_eq.equipment = restored.equipment;
                 player_prog.progression = restored.progression;
