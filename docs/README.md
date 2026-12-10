@@ -19,7 +19,7 @@ This folder contains the authoritative project documentation.
 | [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
 | [Phase 3 Specification](phase-3/PHASE_3_SPEC.md) | PoE2-inspired action combat, skills, spatial targeting, Evade, enemy telegraphs, and RON combat schemas |
 | [Phase 4 Specification](phase-4/PHASE_4_SPEC.md) | Equipment, fixed 20-slot inventory, deterministic loot tables, comparison UI, stat sync, and versioned save/load |
-| [Phase 5 Specification](phase-5/PHASE_5_SPEC.md) | Character progression, XP/leveling, attributes, connected RON passive DAG, `[P]` UI, and `SaveFileV2`/migration |
+| [Phase 5 Specification](phase-5/PHASE_5_SPEC.md) | Character progression, XP/leveling, attributes, connected RON passive DAG, `[P]` UI, and `SaveFileV3`/migration with persistent enemy reward history |
 
 ## Licensing
 
