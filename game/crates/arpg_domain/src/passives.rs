@@ -266,7 +266,8 @@ impl PassiveCatalog {
             return Err(PassiveGraphError::UnreachableNode(first_node));
         };
         let mut connected = BTreeSet::new();
-        let mut component_queue = VecDeque::from([first_root]);
+        let mut component_queue = VecDeque::new();
+        component_queue.push_back(first_root);
         while let Some(current) = component_queue.pop_front() {
             if !connected.insert(current.clone()) {
                 continue;
