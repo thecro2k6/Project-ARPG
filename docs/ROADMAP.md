@@ -3,6 +3,8 @@
 **Status:** Directional roadmap; phase details are refined before implementation  
 **Last updated:** 2026-12-10
 
+**Current execution state:** Phase 7 is In Progress. Phase 6 has an open fail-closed startup defect (R-038: player creation is not gated by campaign catalog validity). The Phase 7 Wayfarer's Anvil crafting interaction is implemented in source; Obsidian Warden and Echo replay runtime integration remain incomplete. Phases 0–7 are not accepted pending their required executed validation evidence. See [Project Status](PROJECT_STATUS.md) and [Audit Findings](AUDIT_FINDINGS.md).
+
 The roadmap is ordered to reduce risk: establish a buildable foundation, prove movement and combat, then expand content and progression. A phase is complete only when its acceptance criteria pass and its documentation is updated.
 
 ## Phase 0 — Project foundation
@@ -66,7 +68,7 @@ Specification: [Phase 5](phase-5/PHASE_5_SPEC.md).
 
 **Goal:** Connect handcrafted zones into a playable progression path.
 
-Expected outcomes include zone transitions, encounter placement, persistence/loading policy, checkpoints, campaign objectives, and a representative end-to-end loop.
+Expected outcomes include zone transitions, encounter placement, persistence/loading policy, checkpoints, campaign objectives, and a representative end-to-end loop. Current source contains the three-zone campaign and transient-drop forfeiture policy, but R-038 remains open: invalid campaign content can still allow the independently registered player spawn system to create a Player entity. Do not accept Phase 6 until the test-first spawn guard and full campaign validation are verified.
 
 Specification: [Phase 6](phase-6/PHASE_6_SPEC.md).
 
@@ -75,9 +77,9 @@ Specification: [Phase 6](phase-6/PHASE_6_SPEC.md).
 **Goal:** Add a high-value boss encounter, deterministic equipment crafting, and a replayable boss challenge without compromising campaign or reward integrity.
 
 Expected outcomes:
-- Three-phase Obsidian Warden boss with distinct spatial attacks, committed telegraphs, phase transitions, and idempotent first-clear rewards.
-- Authored crafting station and atomic Normal→Magic→Rare affix tempering using existing Ashen Shard materials and catalog affixes.
-- Unlockable Echo replay challenge with persisted run identity, deterministic rewards, entry cost, and no repeatable XP/campaign progression.
+- Three-phase Obsidian Warden boss with distinct spatial attacks, committed telegraphs, phase transitions, and idempotent first-clear rewards (domain/content foundation present; Bevy runtime and first-clear campaign integration not implemented).
+- Authored Wayfarer's Anvil station interaction and atomic Normal→Magic→Rare affix tempering using existing Ashen Shard materials and catalog affixes (source integration present; native verification pending).
+- Unlockable Echo replay challenge with persisted run identity, deterministic rewards, entry cost, and no repeatable XP/campaign progression (domain/save foundations present; Bevy runtime not implemented).
 - SaveFileV5 and explicit V1–V4 migrations.
 - Pure-domain boss, crafting, and replay tests; strict RON validation; headless and native vertical-slice verification.
 
