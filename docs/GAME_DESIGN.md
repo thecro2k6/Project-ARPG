@@ -77,3 +77,8 @@ The following remain open design decisions for future phases, not omissions to b
 Phase 7 establishes one three-phase Obsidian Warden boss, a deterministic Temper Equipment recipe (Normal→Magic for 2 Ashen Shards; Magic→Rare for 3), and a replayable Echo challenge costing 1 Ashen Shard per run. Echo rewards dedicated loot but no XP or campaign progression. Its full contract is in [Phase 7 Specification](phase-7/PHASE_7_SPEC.md); values remain provisional pending native balance testing.
 
 Open decisions should be resolved just in time for the phase that needs them. Avoid prematurely designing systems that are many milestones away.
+
+
+### Crafting station
+
+The Wayfarer's Anvil is located in the Ashen Courtyard at the authored `loc.crafting_anvil` trigger. After clearing the courtyard vanguard, move within its interaction radius and press [C]. The inventory/equipment panel exposes **Temper Selected** for the currently selected equipment item. Crafting requests are revalidated against station proximity, campaign progression, and player life state by the authoritative runtime.
