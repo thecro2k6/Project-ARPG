@@ -208,7 +208,7 @@ mod tests {
         assert!(state.complete_run(first.id)?);
         assert!(!state.rewarded_runs.is_empty());
         assert!(state.validate().is_ok());
-        let second = state.start_run(&mut inventory, &material, 1, 1234)?;
+        let second = state.start_run(&mut inventory, &material, &catalog, 1, 1234)?;
         state.fail_run(second.id)?;
         assert!(!state.rewarded_runs.contains(&second.id));
         assert_eq!(state.completed_runs, 1);
