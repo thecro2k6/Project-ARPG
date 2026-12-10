@@ -31,7 +31,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"
-license = "MIT OR Apache-2.0"
+license = "LicenseRef-Project-ARPG-NonCommercial"
 
 [workspace.dependencies]
 bevy = "=0.20.1"
@@ -61,13 +61,10 @@ opt-level = 3
     path: 'LICENSE',
     category: 'root',
     language: 'text',
-    summary: 'Dual MIT / Apache-2.0 license notice.',
-    content: `Dual-licensed under either of:
+    summary: 'Legacy snapshot pointer to the repository-wide non-commercial licence.',
+    content: `This legacy snapshot is not authoritative. The current Project ARPG source-available, non-commercial licence is in the repository root at ../LICENSE.
 
-- Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
-- MIT license (http://opensource.org/licenses/MIT)
-
-at your option.
+Commercial use requires prior express written permission. Non-commercial public forks and implementations must attribute the original repository and disclose modifications.
 `,
   },
   {
