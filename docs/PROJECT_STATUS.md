@@ -122,7 +122,6 @@ On the Rust-enabled PC, first add and run the R-038 regression test (confirm RED
 
 ### Not implemented yet
 - Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
-- The Wayfarer's Anvil station trigger, [C] proximity interaction, Temper Selected UI action, and authoritative station/objective/proximity/alive-state validation are implemented in source. Native interaction and equipped-item stat reconciliation remain unverified.
 - Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
 - Active replay reconstruction is not implemented. Save/load is explicitly blocked while a replay is active, and loading a V5 snapshot containing an active run is rejected until boss reconstruction is implemented. SaveFileV5 DTO/migrations and base runtime resources are present.
 - Full positive/negative content fixtures and end-to-end tests.
