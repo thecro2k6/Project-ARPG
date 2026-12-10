@@ -327,8 +327,8 @@ pub enum InstanceIdError {
 impl fmt::Display for InstanceIdError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::ZeroNotAllowed => write!(f, "item instance ID must be non-zero"),
-            Self::Exhausted => write!(f, "item instance ID generator exhausted"),
+            Self::ZeroNotAllowed => write!(f, "ID must be non-zero"),
+            Self::Exhausted => write!(f, "monotonic ID sequence exhausted"),
         }
     }
 }
