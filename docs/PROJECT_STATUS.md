@@ -6,7 +6,7 @@
 ## Confirmed
 
 - Root workbench checks (`npm run lint` / `tsc --noEmit` and `npm run build`) were verified passing earlier on 2026-12-10; root `/src` and `package.json` were untouched during Phase 4 and Phase 5 work.
-- Rust workspace under `/game` contains four crates (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`), RON zone/skill/enemy/modifier/item/loot-table/passive assets, and test fixtures. `/game` is canonical; embedded repository-explorer/export templates under `src/data/` are a separate bootstrap snapshot and must not be treated as automatically synchronized with later `/game` edits.
+- Rust workspace under `/game` contains four crates (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`), RON zone/skill/enemy/modifier/item/loot-table/passive/campaign/objective/boss/recipe assets, and test fixtures. `/game` is canonical; embedded repository-explorer/export templates under `src/data/` are a separate bootstrap snapshot and must not be treated as automatically synchronized with later `/game` edits.
 - Toolchain and engine pins recorded: `rust-toolchain.toml` pins `1.97.1` (Bevy `0.20.1` documented MSRV, Rust edition `2024`), and `game/Cargo.toml` pins `bevy = "=0.20.1"`, `ron = "0.12"`, `serde = "1.0"`.
 - Bevy `0.20.1` UI and ECS APIs used (`Button`, `Node`, `Interaction`, `Text::new`, `TextFont`, `TextColor`, `BackgroundColor`, `BorderColor::all`, `Display::Flex`/`None`, `WindowResolution::new`, `GlobalAmbientLight`, `DirectionalLight::shadow_maps_enabled`, `MessageWriter`/`add_message`, `Camera::viewport_to_world`, `ScalingMode::FixedVertical`, `TransformSystems::Propagate`, `StatesPlugin`, `Single::into_inner`, `SystemSet`/`configure_sets`, `ButtonInput`, `Capsule3d`, `ChildOf`, `TransformPlugin`, `TimeUpdateStrategy::ManualDuration`, `EntityCommands::despawn`, `SystemParam`) were cross-checked against Bevy `0.20.1` sources/docs.
 - Phase 0–4 source foundations remain intact under `/game` (including Phase 3 PoE2-inspired action combat & Evade rules, R-019 rarity/affix checks, R-020 `ItemCatalog::validate_instance` catalog-backed integrity, and R-021 atomic staged `write_save_atomically`).
@@ -185,5 +185,6 @@ Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafti
   - R-039: loot-table, rarity, and affix weighted sampling caps a potentially larger u64 total to u32::MAX, making portions of otherwise valid weighted pools unreachable.
   - R-040: one save migration regression test still expects supported schema 4 although V5 migration reports supported schema 5.
   - R-041: crafting recipe validation accepts categories with only one eligible affix even though Magic-to-Rare requires a second distinct affix.
+  - R-042: the invalid-version RON fixture exists but is omitted from the CLI invalid-fixture test matrix.
 - No production Rust source was changed during this static pass. The source findings require regression tests and a Rust-enabled TDD cycle before correction.
 - Phase 7 implementation preparation is recorded in docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. The plan is not an implementation or acceptance claim.
