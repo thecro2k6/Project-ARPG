@@ -1,9 +1,10 @@
 # Engineering Audit Findings — Phase 0 / Phase 1 / Phase 2 / Phase 3
 
-**Audit date:** 2026-12-09  
+**Audit date:** 2026-12-10  
 **Repository:** `thecro2k6/Project-ARPG`  
 **Branch inspected:** `main`  
-**Inspected baseline:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f` (plus subsequent Phase 3 action-combat source implementation)  
+**Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
+**Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
 **Audit state:** Phase 3 source/documentation implementation completed; Rust toolchain and native runtime validation not available.  
 **Phase state:** Phase 0, Phase 1, Phase 2, and Phase 3 remain unaccepted (**In progress** / awaiting Cargo & native validation).
 
