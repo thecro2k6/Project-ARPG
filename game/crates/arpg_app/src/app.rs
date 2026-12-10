@@ -95,7 +95,7 @@ mod tests {
     use arpg_domain::action::ActionPhase;
     use arpg_domain::attributes::AttributeId;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
-    use arpg_domain::ids::{ItemDefinitionId, PassiveNodeId};
+    use arpg_domain::ids::{EnemySpawnId, ItemDefinitionId, PassiveNodeId};
     use arpg_domain::inventory::INVENTORY_CAPACITY;
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
@@ -113,7 +113,7 @@ mod tests {
         EnemyTelegraphState, EvadeCueState, HitFlashState, TargetableProxy, area_burst_id,
         ashen_mauler_id, ashen_stalker_id, basic_strike_id, evade_id, heavy_strike_id,
     };
-    use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyCombatState, EnemyMovementState};
+    use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyCombatState, EnemyDropMeta, EnemyMovementState};
     use crate::plugins::input::{
         ClickMarker, CursorWorldAim, GroundMoveRequest, GroundSelection, LmbCaptureMode,
         PlayerActionRequest, PointerActionState, PointerRayOutcome, evaluate_pointer_ray,
@@ -128,7 +128,7 @@ mod tests {
         Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
     };
     use crate::plugins::progression::{
-        EnemyXpAwarded, PlayerLevelUpMessage, PlayerProgression, ProgressionCommandRequest,
+        EnemyXpAwarded, PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression, ProgressionCommandRequest,
         ProgressionPanelState,
     };
     use crate::plugins::world::{GroundPlane, NavWorld};
@@ -2345,7 +2345,7 @@ mod tests {
     }
 
     #[test]
-    fn save_v2_roundtrip_and_v1_migration_and_corrupt_progression_rejection() {
+    fn save_v3_roundtrip_persists_enemy_xp_ledger_and_v1_migration_and_corrupt_progression_rejection() {
         let mut app = setup_in_world_gameplay_app();
         let save_path = std::env::temp_dir().join(format!(
             "project_arpg_phase5_save_test_{}.ron",
@@ -2387,16 +2387,32 @@ mod tests {
         teleport_player(&mut app, Vec3::new(2.0, 0.0, 5.0));
         app.update();
 
-        // Save V2 snapshot.
+        // Simulate an enemy reward paid earlier in the encounter and persist its stable identity.
+        let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
+        let Some(drop_meta) = app.world().get::<EnemyDropMeta>(stalker) else {
+            panic!("expected stable enemy spawn metadata");
+        };
+        let paid_spawn_id = drop_meta.spawn_id.clone();
+        app.world_mut()
+            .resource_mut::<PaidEnemyXpLedger>()
+            .paid_spawn_ids
+            .insert(paid_spawn_id.clone());
+
+        // Save V3 snapshot, including the persistent enemy XP ledger.
         app.world_mut().write_message(SaveLoadRequest::Save);
         app.update();
         let Ok(saved_text) = std::fs::read_to_string(&save_path) else {
             panic!("expected V2 save file on disk");
         };
-        assert!(saved_text.contains("schema_version: 2"));
+        assert!(saved_text.contains("schema_version: 3"));
+        assert!(saved_text.contains("paid_enemy_xp:"));
         assert!(saved_text.contains("progression:"));
 
-        // Mutate player state + spawn pickup, then reload V2 snapshot.
+        // Clear the in-memory ledger and mutate player state, then reload V3 snapshot.
+        app.world_mut()
+            .resource_mut::<PaidEnemyXpLedger>()
+            .paid_spawn_ids
+            .clear();
         let shard = make_catalog_item(&mut app, "item.ashen_shard", ItemRarity::Normal);
         let _ = spawn_pickup_at(&mut app, PlanarPoint::new(0.0, 4.0), shard);
         app.world_mut()
@@ -2420,6 +2436,21 @@ mod tests {
                 .contains(&passive_id("passive.battle_origin"))
         );
         assert_eq!(player_health_current(&mut app), 65.0);
+        assert!(
+            app.world()
+                .resource::<PaidEnemyXpLedger>()
+                .paid_spawn_ids
+                .contains(&paid_spawn_id)
+        );
+
+        // A respawned copy of an already-paid authored spawn cannot grant XP again.
+        let xp_before_repeat = player_progression_snapshot(&mut app).xp();
+        app.world_mut()
+            .entity_mut(stalker)
+            .insert(CombatantDead);
+        app.update();
+        assert_eq!(player_progression_snapshot(&mut app).xp(), xp_before_repeat);
+        assert!(app.world().get::<EnemyXpAwarded>(stalker).is_some());
 
         // Corrupt progression save must reject cleanly without mutating live player state.
         let bad_prog_save = saved_text.replace("available_attribute_points: 1", "available_attribute_points: 99");
