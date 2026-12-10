@@ -209,7 +209,7 @@ impl BossRuntimeState {
     /// A single hit crossing both thresholds therefore requires two distinct transition intervals.
     pub fn complete_phase_transition(&mut self, definition: &BossDefinition) -> Result<(), BossError> {
         definition.validate()?;
-        if self.phase != BossPhaseState::PhaseTransition { return Err(BossError::InvalidState); }
+        if self.phase != BossPhaseState::PhaseTransition || !self.pending_damage.is_finite() || self.pending_damage < 0.0 { return Err(BossError::InvalidState); }
         let next = self.pending_phase.take().ok_or(BossError::InvalidState)?;
         self.phase = match next { BossPhase::PhaseOne => BossPhaseState::PhaseOne, BossPhase::PhaseTwo => BossPhaseState::PhaseTwo, BossPhase::PhaseThree => BossPhaseState::PhaseThree };
         let deferred = std::mem::take(&mut self.pending_damage);
@@ -239,7 +239,8 @@ impl BossRuntimeState {
 
     pub fn commit_attack(&mut self, definition: &BossDefinition, attack_id: &BossAttackId, origin: PlanarPoint, facing_yaw: f32) -> Result<CommittedBossAttack, BossError> {
         definition.validate()?;
-        if self.committed_attack.is_some() || self.next_attack_sequence == 0 || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite() { return Err(BossError::InvalidState); }
+        if self.committed_attack.is_some() || self.next_attack_sequence == 0 || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite()
+            || self.cooldowns.values().any(|value| !value.is_finite() || *value < 0.0) { return Err(BossError::InvalidState); }
         let phase = match self.phase {
             BossPhaseState::PhaseOne => BossPhase::PhaseOne,
             BossPhaseState::PhaseTwo => BossPhase::PhaseTwo,
