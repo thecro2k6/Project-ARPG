@@ -634,6 +634,7 @@ pub fn to_save_file_v4(
 
 /// Captures all current gameplay progression plus Phase 7 crafting/replay state.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn to_save_file_v5(
     id_generator: ItemInstanceIdGenerator,
     inventory: &Inventory,
