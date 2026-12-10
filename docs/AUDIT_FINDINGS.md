@@ -411,3 +411,67 @@ This ledger supplements those documents; it does not replace phase specification
 
 - `xp_required_for_next_level(level) = 100 * level`, `MAX_CHARACTER_LEVEL = 10`, enemy `xp_reward` (`60`/`110`), per-point attribute bonuses (`Might`/`Vitality`/`Agility`), and the `7`-node passive DAG magnitudes authored in `assets/data/passives/*.ron` are initial vertical-slice tuning values awaiting native combat pacing and progression feel verification.
 - **Validation remains NOT RUN / NOT VERIFIED (`NO_RUST_TOOLCHAIN`):** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native `cargo run -p arpg_app`, and manual Phase 0–5 smoke tests. Phase 5 remains **In progress / unaccepted** until verified on a Rust-enabled PC.
+
+
+## 17. Phase 5 full source audit and corrective pass — 2026-12-10
+
+**Audit base:** latest Google AI Studio implementation observed at `5a43a60c03644f9c4725da1ba968c0948c9644dd`.  
+**Audit scope:** full repository tree inventory (202 tracked paths), Phase 5 design/status/decision documentation, all Phase 5 domain modules (`ids`, `attributes`, `passives`, `progression`, `stats`, `save`, enemy combat configuration), content schemas/loader/validator/CLI, authored passive/enemy RON and fixtures, Bevy progression/input/items/UI/plugin integration, save migration and runtime stat synchronization.  
+**Review type:** static source and documentation audit through GitHub. No local Rust toolchain or native runtime was available. The audit corrections below are source-level changes only; no compilation or test execution is claimed.
+
+### R-023 — Progression UI contained compile-blocking domain API mismatches
+
+- **Severity:** Critical — workspace compile blocker.
+- **Finding:** `sync_progression_ui` treated `CharacterProgression::can_allocate_passive`'s `Result<(), ProgressionError>` as a boolean in both a boolean expression and an `if` condition. It also accessed `PassiveNodeDefinition.cost` and `.summary`, while the domain type exposes `point_cost` and `description`.
+- **Correction:** Both availability checks now use `.is_ok()`; passive UI labels now read `point_cost` and `description`.
+- **Status:** Corrected in source. `cargo check` remains **NOT RUN**, so additional compiler diagnostics may remain.
+
+### R-024 — Passive catalog accepted disconnected root components
+
+- **Severity:** Medium — passive graph contract defect.
+- **Finding:** The previous reachability pass seeded traversal from every root. In a finite acyclic graph with all prerequisite references resolved, each node is reachable from some root, so the check did not reject multiple disconnected passive trees despite the Phase 5 contract requiring one connected network.
+- **Correction:** Added a weak-connectivity traversal across both prerequisite and dependent edges from the first root. Nodes outside that component are rejected. Added a regression test with two independent roots.
+- **Status:** Corrected in source; Rust test **NOT RUN**.
+
+### R-025 — Same-frame max-health reduction could produce an invalid save snapshot
+
+- **Severity:** Medium — persistence consistency defect.
+- **Finding:** Progression/equipment commands and Save requests are processed in Combat, while reactive effective-stat synchronization occurs later in VisualSync. If a Vitality/passive refund or equipment change reduced maximum health and a Save request was processed in the same frame, the snapshot could capture current health above the newly calculated maximum and then fail restoration.
+- **Correction:** The Save branch now recomputes the same unified effective-stat breakdown and reconciles current health before constructing the save DTO. It also updates the effective-stat and movement/action-speed caches.
+- **Status:** Corrected in source; runtime regression testing **NOT RUN**.
+
+### R-026 — Confirmed enemy kills could lose XP when the player died in the same frame
+
+- **Severity:** Medium — reward lifecycle inconsistency.
+- **Finding:** The XP system marked a newly dead enemy as `EnemyXpAwarded` but skipped the reward if the player was dead at that instant. A simultaneous player/enemy death therefore permanently discarded the confirmed kill reward.
+- **Correction:** XP award now depends on the authoritative enemy death transition and the existence of the player progression component, not the player's same-frame health state. A confirmed kill pays its configured XP even if the player also dies in that frame.
+- **Status:** Corrected in source; simultaneous-death ECS test **NOT RUN**.
+
+### R-027 — Invalid-passive runtime test used a malformed schema rather than a valid graph fixture
+
+- **Severity:** Low — test precision.
+- **Finding:** The runtime loader test used legacy field names `summary` and `cost`, so RON deserialization failed before passive graph validation was reached.
+- **Correction:** Updated the test data to the current `description` / `point_cost` schema and supplied a valid modifier while retaining a missing prerequisite. The test now reaches the intended cross-node validation path.
+- **Status:** Corrected in source; test **NOT RUN**.
+
+### R-028 — Public attribute-point helper could overflow for arbitrary input
+
+- **Severity:** Low — public arithmetic robustness.
+- **Finding:** `expected_attribute_points_for_level(u32::MAX)` used ordinary multiplication after saturating subtraction. The function is normally called with validated levels, but as a public helper it could overflow for arbitrary caller input.
+- **Correction:** Changed the multiplication to `saturating_mul`.
+- **Status:** Corrected in source; Rust test/compile **NOT RUN**.
+
+### Updated Phase 5 source inventory and verification
+
+- Source-level test definitions: **137 total** (**74** `arpg_domain`, **9** `arpg_content`, **2** `arpg_content_check`, **52** `arpg_app`). This is a source inventory, not a passing test result.
+- The disconnected-graph regression adds one domain test to the prior documented 136-test inventory.
+- `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, native Bevy launch, and manual Phase 0–5 gameplay/save tests remain **NOT RUN / NOT VERIFIED**.
+- Phase 0 through Phase 5 remain **In progress / unaccepted**. The critical compile blocker found in this audit was corrected in source, but the workspace must still be compiled locally to discover any additional diagnostics.
+
+### Remaining Phase 5 risks and limitations
+
+- XP curve, maximum level, enemy XP rewards, attribute coefficients, passive magnitudes, and encounter pacing remain provisional under R-022 and need native gameplay tuning.
+- The progression panel uses fixed pixel dimensions and has not been validated at smaller resolutions, UI scaling settings, or different aspect ratios.
+- The progression UI presents XP as a numeric fraction/readout; a dedicated visual XP progress bar is not implemented.
+- A multi-level XP award emits one aggregate `PlayerLevelUpMessage` carrying `levels_gained`, rather than one separate message per gained level. Consumers must process the aggregate count.
+- Existing Phase 0–4 risks and outstanding native validation remain in force; no earlier phase is accepted by this audit.
