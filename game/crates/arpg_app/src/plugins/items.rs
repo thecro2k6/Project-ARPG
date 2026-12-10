@@ -974,3 +974,24 @@ fn sync_player_effective_stats(
         }
     }
 }
+
+#[cfg(test)]
+mod save_writer_tests {
+    use super::*;
+
+    #[test]
+    fn staged_save_replaces_existing_file_without_truncating_it_first() -> io::Result<()> {
+        let path = std::env::temp_dir().join(format!(
+            "project-arpg-save-writer-{}-{:?}.ron",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_file(&path);
+        write_save_atomically(&path, b"first snapshot")?;
+        write_save_atomically(&path, b"second snapshot")?;
+        let saved = fs::read(&path)?;
+        assert_eq!(saved, b"second snapshot");
+        fs::remove_file(path)?;
+        Ok(())
+    }
+}
