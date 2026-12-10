@@ -25,7 +25,7 @@ This folder contains the authoritative project documentation.
 
 ## Active implementation plan
 
-- [Phase 7 Runtime Completion Plan](superpowers/plans/2026-12-11-phase-7-runtime-completion.md) — test-first corrections for R-038–R-041, then the Obsidian Warden and Echo replay runtime handoff.
+- [Phase 7 Runtime Completion Plan](superpowers/plans/2026-12-11-phase-7-runtime-completion.md) — test-first corrections for R-038–R-043, then the Obsidian Warden and Echo replay runtime handoff.
 
 ## Licensing
 
