@@ -29,7 +29,9 @@
         checkpoints: [
             (id: "chk.courtyard_brazier", display_name: "Courtyard Brazier", position: (x: 0.0, z: 6.5), interact_radius: 2.6),
         ],
-        location_triggers: [],
+        location_triggers: [
+            (id: "loc.crafting_anvil", display_name: "Wayfarer's Anvil", position: (x: -9.5, z: 8.5), trigger_radius: 2.8),
+        ],
         encounters: [
             (
                 id: "enc.courtyard_vanguard",
