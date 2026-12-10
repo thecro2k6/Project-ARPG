@@ -601,3 +601,18 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - Execute formatting, workspace check/tests/Clippy/content-check, then native boss/crafting/replay/save-restart scenarios.
 
 No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
+
+
+### R-034 — Active Echo replay persistence is not yet paired with boss reconstruction
+
+- **Severity:** High — save/reward integrity.
+- **Finding:** SaveFileV5 persists an active ReplayRun identity and seed, and the app restores ReplayRuntime, but the Bevy Echo boss spawn/reconstruction lifecycle is not implemented yet. If a future entry system becomes available before reconstruction is completed, loading an active run could leave a persisted active run with no boss entity.
+- **Mitigation now:** No runtime system currently starts Echo runs. Save/load validates the ReplayState and crafting sequence before operating.
+- **Required before Echo entry ships:** Either reconstruct the boss at its authored start state from the same run ID/seed without charging again, or block save/load during active runs and implement an explicit crash/restart policy. Add save/restart/reward idempotency tests.
+
+### R-035 — Crafting request processor is not yet station-gated
+
+- **Severity:** Medium — gameplay access / economy integrity.
+- **Finding:** The domain transaction and Bevy CraftingRequest processor are present, but the station entity/proximity interaction and UI sender are not yet implemented. The processor currently trusts that a request originated from an authorized station UI.
+- **Required before crafting UI ships:** Add authored station geometry and a server-side proximity/interaction state check in the request processor. Do not rely solely on the UI hiding the crafting button. Keep UI input capture active and prevent movement/attack input leakage.
+
