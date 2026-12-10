@@ -583,16 +583,21 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - Pure-domain boss state machine includes ordered 70%/35% thresholds, deferred overkill across phase transition intervals, committed immutable telegraph geometry, one-shot attack resolution, per-attack cooldowns, and definition validation.
 - Pure-domain crafting applies catalog-eligible weighted affixes deterministically and stages inventory/equipment changes before committing. Stable item instance identity is preserved.
 - Inventory/equipment gained stable-identity replacement and exact material-quantity consumption support.
-- Pure-domain replay entry atomically consumes material and allocates a deterministic monotonic run identity. Completion/failure/abandon states and reward idempotency are represented.
-- Domain tests were added for boss phase/attack behavior, crafting success/failure atomicity, and replay entry/completion/failure semantics. These tests have **NOT BEEN RUN**.
+- Pure-domain replay entry atomically consumes catalog-validated Supply material and allocates a deterministic monotonic run identity. Completion/failure/abandon states, replay-state validation, and reward idempotency are represented.
+- Boss and crafting RON schemas, loader support, domain validation, production assets, positive fixtures, and invalid boss/recipe fixtures are present. Content-checker summaries include both definitions.
+- GameItemCatalog now loads authored boss/recipe catalogs and marks Phase 7 unavailable when required boss/recipe/echo loot content is absent; the Phase 4 fallback carries an explicit Phase 7 load error.
+- SaveFileV5 stores crafting sequence and replay state; explicit V1–V4 migrations and restore-time replay validation are implemented. Runtime save/load resources now capture/restore both fields.
+- Bevy crafting request processing is wired into the ordered gameplay schedule; crafting station/UI and player-facing input path remain outstanding.
+- Domain tests were added for boss phase/attack behavior, crafting inventory/equipment success and failure atomicity, replay entry/completion/failure semantics, and V5 migrations/round-trip. These tests have **NOT BEEN RUN**.
 
 ### Remaining Phase 7 audit requirements
 - Review threshold edge cases, repeated damage during transition, attack cooldown restore, and all invalid numeric inputs.
 - Verify crafting cannot target supplies, duplicate an affix, consume materials on failure, or desynchronize equipped stat aggregation.
 - Verify replay state restoration rejects impossible active/last/reward combinations and that reward generation is transactional with run completion.
-- Implement and validate authored boss/recipe/replay content; ensure missing/invalid content fails closed.
-- Implement Bevy runtime integration and deterministic schedule ordering relative to player evade and enemy attack resolution.
-- Implement SaveFileV5 and V1–V4 migrations before claiming replay persistence.
+- Implement the Obsidian Warden Bevy entity, phase AI, locked telegraph presentation, boss health/phase HUD, and first-clear campaign reward integration.
+- Implement crafting station geometry/proximity and UI; ensure crafting requests can only originate from the station and UI input capture is respected.
+- Implement Echo Altar, replay run lifecycle, boss replay spawning, reward loot roll keyed by ReplayRunId, and no-XP/no-campaign-reward policy.
+- Finish active replay save/load semantics. SaveFileV5 and V1–V4 migrations are present, but replay entity reconstruction and active-run interruption behavior are not implemented.
 - Execute formatting, workspace check/tests/Clippy/content-check, then native boss/crafting/replay/save-restart scenarios.
 
 No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
