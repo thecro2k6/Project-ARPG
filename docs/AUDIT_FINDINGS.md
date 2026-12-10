@@ -571,3 +571,28 @@ The initial Phase 6 implementation contained zero-byte files for `campaigns/ashe
 - Positive/negative fixture tests: **NOT EXECUTED**.
 - Native three-zone transition, partial encounter clear/revisit, checkpoint death recovery, save/restart/load, and ground-loot forfeiture messaging: **NOT VERIFIED**.
 - Phase 0 through Phase 6 remain **In progress / unaccepted** pending executed validation evidence.
+
+
+## Phase 7 — source foundation audit (2026-12-10)
+
+**Status:** In progress; pure-domain foundations committed, runtime/content/persistence integration outstanding.  
+**Review type:** Static source inspection and repository edits only. Rust toolchain, tests, content checker, and native runtime were not executed.
+
+### Implemented source foundations
+- Typed IDs added for boss, boss attack, recipe, and replay run identity.
+- Pure-domain boss state machine includes ordered 70%/35% thresholds, deferred overkill across phase transition intervals, committed immutable telegraph geometry, one-shot attack resolution, per-attack cooldowns, and definition validation.
+- Pure-domain crafting applies catalog-eligible weighted affixes deterministically and stages inventory/equipment changes before committing. Stable item instance identity is preserved.
+- Inventory/equipment gained stable-identity replacement and exact material-quantity consumption support.
+- Pure-domain replay entry atomically consumes material and allocates a deterministic monotonic run identity. Completion/failure/abandon states and reward idempotency are represented.
+- Domain tests were added for boss phase/attack behavior, crafting success/failure atomicity, and replay entry/completion/failure semantics. These tests have **NOT BEEN RUN**.
+
+### Remaining Phase 7 audit requirements
+- Review threshold edge cases, repeated damage during transition, attack cooldown restore, and all invalid numeric inputs.
+- Verify crafting cannot target supplies, duplicate an affix, consume materials on failure, or desynchronize equipped stat aggregation.
+- Verify replay state restoration rejects impossible active/last/reward combinations and that reward generation is transactional with run completion.
+- Implement and validate authored boss/recipe/replay content; ensure missing/invalid content fails closed.
+- Implement Bevy runtime integration and deterministic schedule ordering relative to player evade and enemy attack resolution.
+- Implement SaveFileV5 and V1–V4 migrations before claiming replay persistence.
+- Execute formatting, workspace check/tests/Clippy/content-check, then native boss/crafting/replay/save-restart scenarios.
+
+No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
