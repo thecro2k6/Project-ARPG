@@ -1,3 +1,4 @@
+pub mod boss;
 //! Pure Rust game-domain types and rules for Project ARPG.
 //!
 //! This crate has **no** dependency on Bevy or rendering systems so all
