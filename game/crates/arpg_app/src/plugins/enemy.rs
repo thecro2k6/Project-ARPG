@@ -22,6 +22,7 @@ use crate::plugins::combat::{
     CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
     HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
+use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
 };
@@ -147,6 +148,7 @@ pub(super) fn spawn_enemies(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
     encounter: Res<EnemyEncounterConfig>,
+    paid_xp: Res<PaidEnemyXpLedger>,
     combat_catalog: Res<GameCombatCatalog>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
@@ -157,6 +159,10 @@ pub(super) fn spawn_enemies(
     for (spawn_idx, slot) in encounter.slots.iter().enumerate() {
         if !seen_spawn_ids.insert(slot.spawn_id.clone()) {
             error!("Skipping duplicate enemy spawn identity '{}'", slot.spawn_id);
+            continue;
+        }
+        if paid_xp.paid_spawn_ids.contains(&slot.spawn_id) {
+            info!("Skipping previously defeated enemy spawn '{}'", slot.spawn_id);
             continue;
         }
         let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
