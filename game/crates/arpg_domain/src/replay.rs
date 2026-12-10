@@ -193,7 +193,7 @@ mod tests {
         let run = state.start_run(&mut inventory, &material, &catalog, 1, 1234)?;
         assert_eq!(run.id.get(), 1);
         assert_eq!(inventory.quantity_of(&material), 1);
-        assert_eq!(state.start_run(&mut inventory, &material, 1, 1234), Err(ReplayError::RunAlreadyActive));
+        assert_eq!(state.start_run(&mut inventory, &material, &catalog, 1, 1234), Err(ReplayError::RunAlreadyActive));
         assert_eq!(inventory.quantity_of(&material), 1);
         Ok(())
     }
@@ -201,9 +201,10 @@ mod tests {
     #[test]
     fn completed_run_reward_is_idempotent_and_failure_never_rewards() -> Result<(), ReplayError> {
         let mut state = ReplayState::default();
-        let mut inventory = inventory_with_shards(2)?;
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 2)?;
         let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
-        let first = state.start_run(&mut inventory, &material, 1, 1234)?;
+        let first = state.start_run(&mut inventory, &material, &catalog, 1, 1234)?;
         assert!(state.complete_run(first.id)?);
         assert!(!state.rewarded_runs.is_empty());
         assert!(state.validate().is_ok());
