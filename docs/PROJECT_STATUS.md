@@ -117,11 +117,11 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 - Authored The Obsidian Warden boss definition, Temper Equipment recipe, and dedicated Obsidian Echo loot table.
 - Extended GameItemCatalog with authored boss/recipe catalogs and a Phase 7 load-error gate; no built-in boss/recipe fallback is playable.
 - Added SaveFileV5 with crafting sequence and replay state; implemented V1–V4 migration to V5 and restore-time replay invariant validation.
-- Added runtime crafting request processing with deterministic sequence advancement and atomic domain mutation. UI/station interaction is not yet implemented.
+- Added runtime crafting request processing with deterministic sequence advancement and atomic domain mutation. The Wayfarer's Anvil, [C] interaction, selected-item temper control, and authoritative station/objective/proximity checks are now implemented in source.
 
 ### Not implemented yet
 - Obsidian Warden runtime entity, phase AI, telegraph rendering, health/phase HUD, and first-clear campaign integration.
-- Crafting station world interaction and crafting UI; runtime stat sync is wired through the existing equipment change system but requires verification.
+- Crafting station and minimal tempering UI source are implemented; native interaction and equipped-item stat reconciliation remain unverified.
 - Echo Altar runtime interaction, replay boss spawning, reward loot table integration, and replay failure/death/zone lifecycle.
 - Active replay reconstruction is not implemented. Save/load is explicitly blocked while a replay is active, and loading a V5 snapshot containing an active run is rejected until boss reconstruction is implemented. SaveFileV5 DTO/migrations and base runtime resources are present.
 - Full positive/negative content fixtures and end-to-end tests.
@@ -132,7 +132,7 @@ On the Rust-enabled PC, run `cargo generate-lockfile`, formatting, workspace che
 - Source tests are authored but not executed; no claim of compilation or passing tests is made.
 
 ### Phase 7 assessment
-Phase 7 is **In Progress**. The pure-domain foundations are present, but the game does not yet expose the boss, crafting station, or replay challenge in the Bevy runtime. Phase 6 remains In Progress and unaccepted pending its own PC/native validation.
+Phase 7 is **In Progress**. The pure-domain foundations and crafting station interaction are present, but the game does not yet expose the Obsidian Warden boss encounter or Echo replay challenge in the Bevy runtime. Phase 6 remains In Progress and unaccepted pending its own PC/native validation.
 
 
 ### Phase 7 correction — transactional Echo reward completion (2026-12-10)
