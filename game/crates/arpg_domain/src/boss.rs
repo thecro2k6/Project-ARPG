@@ -62,6 +62,26 @@ pub struct BossDefinition {
     pub attacks: Vec<BossAttackDefinition>,
 }
 
+/// Bounded Echo challenge scaling applied to a cloned authored boss definition.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BossReplayModifiers {
+    pub health_multiplier: f32,
+    pub recovery_multiplier: f32,
+}
+
+impl BossReplayModifiers {
+    pub fn validate(self) -> Result<(), BossError> {
+        if !self.health_multiplier.is_finite()
+            || !(1.0..=2.0).contains(&self.health_multiplier)
+            || !self.recovery_multiplier.is_finite()
+            || !(0.5..=1.0).contains(&self.recovery_multiplier)
+        {
+            return Err(BossError::InvalidReplayModifiers);
+        }
+        Ok(())
+    }
+}
+
 impl BossDefinition {
     pub fn validate(&self) -> Result<(), BossError> {
         if self.display_name.trim().is_empty() || !self.max_health.is_finite() || self.max_health <= 0.0 {
@@ -88,6 +108,19 @@ impl BossDefinition {
             return Err(BossError::InvalidDefinition("each boss phase requires at least one attack"));
         }
         Ok(())
+    }
+
+    /// Creates a validated replay variant without mutating the campaign boss definition.
+    pub fn for_replay(&self, modifiers: BossReplayModifiers) -> Result<Self, BossError> {
+        self.validate()?;
+        modifiers.validate()?;
+        let mut replay = self.clone();
+        replay.max_health *= modifiers.health_multiplier;
+        for attack in &mut replay.attacks {
+            attack.recovery_seconds *= modifiers.recovery_multiplier;
+        }
+        replay.validate()?;
+        Ok(replay)
     }
 }
 
@@ -181,6 +214,24 @@ impl BossRuntimeState {
         Ok(())
     }
 
+    /// Selects a ready attack deterministically from authored order and sequence number.
+    #[must_use]
+    pub fn select_next_attack(&self, definition: &BossDefinition) -> Option<BossAttackId> {
+        let phase = match self.phase {
+            BossPhaseState::PhaseOne => BossPhase::PhaseOne,
+            BossPhaseState::PhaseTwo => BossPhase::PhaseTwo,
+            BossPhaseState::PhaseThree => BossPhase::PhaseThree,
+            _ => return None,
+        };
+        let ready: Vec<_> = definition.attacks.iter()
+            .filter(|attack| attack.phases.contains(&phase)
+                && self.cooldowns.get(&attack.id).copied().unwrap_or(0.0) <= 0.0)
+            .collect();
+        if ready.is_empty() { return None; }
+        let index = ((self.next_attack_sequence - 1) % ready.len() as u64) as usize;
+        Some(ready[index].id.clone())
+    }
+
     pub fn commit_attack(&mut self, definition: &BossDefinition, attack_id: &BossAttackId, origin: PlanarPoint, facing_yaw: f32) -> Result<CommittedBossAttack, BossError> {
         if self.committed_attack.is_some() || !facing_yaw.is_finite() || !origin.x.is_finite() || !origin.z.is_finite() { return Err(BossError::InvalidState); }
         let phase = match self.phase {
@@ -243,6 +294,7 @@ impl fmt::Display for BossError {
             Self::AttackUnavailableInPhase => f.write_str("boss attack unavailable in current phase"),
             Self::NoCommittedAttack => f.write_str("no boss attack is committed"),
             Self::SequenceExhausted => f.write_str("boss attack sequence exhausted"),
+            Self::InvalidReplayModifiers => f.write_str("boss replay modifiers are outside their safe bounds"),
         }
     }
 }
@@ -297,6 +349,20 @@ mod tests {
         assert!(state.resolve_committed_attack()?.is_none());
         state.finish_attack(&def)?;
         assert_eq!(state.commit_attack(&def, &id, PlanarPoint::new(0.0, 0.0), 0.0), Err(BossError::AttackOnCooldown));
+        Ok(())
+    }
+
+    #[test]
+    fn attack_selection_and_replay_scaling_are_deterministic_and_bounded() -> Result<(), BossError> {
+        let def = sample()?;
+        let mut state = BossRuntimeState::new(&def)?;
+        state.engage()?;
+        let first = state.select_next_attack(&def).ok_or(BossError::UnknownAttack)?;
+        assert_eq!(first, state.select_next_attack(&def).ok_or(BossError::UnknownAttack)?);
+        let replay = def.for_replay(BossReplayModifiers { health_multiplier: 1.35, recovery_multiplier: 0.85 })?;
+        assert_eq!(replay.max_health, 1350.0);
+        assert!((replay.attacks[0].recovery_seconds - 0.85).abs() < 0.0001);
+        assert!(def.for_replay(BossReplayModifiers { health_multiplier: 4.0, recovery_multiplier: 0.2 }).is_err());
         Ok(())
     }
 
