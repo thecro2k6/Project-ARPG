@@ -152,7 +152,7 @@ The runtime `CharacterProgression` aggregate is intentionally not directly Serde
   - `schema_version == 1`: parse `SaveFileV1`, migrate through V2 to V3, initialize baseline progression, and initialize the ledger to empty.
   - Unsupported/future versions are rejected.
 - Older V1/V2 saves cannot reveal which enemies were previously killed because they never stored reward identities. Their migration therefore starts with an empty ledger; the anti-repeat guarantee applies to kills recorded in V3 and subsequent saves.
-- Load restoration validates all inventory/equipment item invariants, progression invariants, health against recomputed effective max HP, finite/walkable position, and restores the reward ledger as part of the same validated snapshot. Failed loads leave the live ledger and player state untouched.
+- Load restoration validates all inventory/equipment item invariants, progression invariants, health against recomputed effective max HP, finite/walkable position, and restores the reward ledger as part of the same validated snapshot. F9 also despawns any already-present enemy whose stable spawn ID is in the restored ledger. Failed loads leave the live ledger and player state untouched.
 - Save writes continue using R-021 `write_save_atomically`. The save branch captures the ledger and reconciles effective stats/health before serialization.
 
 ## 7. Acceptance Criteria & Verification
