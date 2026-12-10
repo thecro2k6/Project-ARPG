@@ -37,7 +37,7 @@ pub const fn xp_required_for_next_level(level: u32) -> Option<u64> {
 /// Returns total cumulative attribute points earned by reaching `level` (`(level - 1) * 2`).
 #[must_use]
 pub const fn expected_attribute_points_for_level(level: u32) -> u32 {
-    level.saturating_sub(1) * ATTRIBUTE_POINTS_PER_LEVEL
+    level.saturating_sub(1).saturating_mul(ATTRIBUTE_POINTS_PER_LEVEL)
 }
 
 /// Returns total cumulative passive points earned by reaching `level` (`level - 1`).
