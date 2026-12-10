@@ -160,6 +160,9 @@ pub(crate) fn spawn_enemies(
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
+    if !campaign_catalog.is_valid() {
+        return;
+    }
     let Some(zone_def) = campaign_catalog
         .catalog
         .zone(&campaign.state.current_zone)
