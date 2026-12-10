@@ -84,7 +84,7 @@ This is the authoritative record of decisions that materially constrain product 
 - Broader campaign narrative acts, NPC dialogue/quest journals, bosses beyond the Phase 7 Obsidian Warden, and endgame systems.
 - Full UI framework polish and accessibility/localization requirements.
 - Audio pipeline and production asset standards.
-- Multi-slot save management beyond the current single-slot `SaveFileV4` workflow.
+- Multi-slot save management beyond the current single-slot `SaveFileV5` workflow.
 
 ## New decision template
 
