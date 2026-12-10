@@ -264,8 +264,8 @@ impl Inventory {
         let Some(def) = catalog.item(&replacement.definition_id) else {
             return Err(InventoryError::MissingDefinition);
         };
-        replacement
-            .validate_against_definition(def)
+        catalog
+            .validate_instance(&replacement)
             .map_err(InventoryError::InvalidItem)?;
         if self.contains_instance_id(replacement.instance_id) {
             return Err(InventoryError::DuplicateInstanceId(replacement.instance_id));
