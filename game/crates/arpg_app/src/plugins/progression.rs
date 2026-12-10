@@ -968,11 +968,9 @@ mod tests {
         let Ok(()) = fs::write(
             zones_dir.join("test_zone.ron"),
             r#"(
-    id: ZoneId("zone.test"),
+    content_version: 1,
+    id: "zone.test",
     display_name: "Test Zone",
-    ground_half_extent: 24.0,
-    cell_size: 1.0,
-    player_spawn: (0.0, 0.0),
 )"#,
         ) else {
             panic!("failed writing zone");
