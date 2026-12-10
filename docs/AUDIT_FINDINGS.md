@@ -514,7 +514,7 @@ This ledger supplements those documents; it does not replace phase specification
 - Enemy spawn metadata carries the stable identity independently of the array index used for deterministic loot seeding. Duplicate spawn IDs in one encounter configuration are rejected.
 - Added PaidEnemyXpLedger as a runtime resource containing a BTreeSet<EnemySpawnId>.
 - XP award processing records the stable identity before awarding XP and checks the ledger as a second idempotency boundary. The transient EnemyXpAwarded marker remains a same-runtime optimization, not the persistent source of truth.
-- On OnEnter(InWorld), the ledger is restored from the configured save envelope before spawn_enemies. Previously paid enemy spawns are omitted from the encounter, preventing repeat XP and repeat loot from those authored spawns. F9 load also replaces the live ledger with the restored snapshot.
+- On OnEnter(InWorld), the ledger is restored from the configured save envelope before spawn_enemies. Previously paid enemy spawns are omitted from the encounter, preventing repeat XP and repeat loot from those authored spawns. F9 load also replaces the live ledger with the restored snapshot and despawns already-present enemy entities whose stable IDs are paid.
 - Bumped SAVE_SCHEMA_VERSION to 3 and introduced SaveFileV3 with paid_enemy_xp. SaveFileV1 migrates through V2 to V3; V2 migrates directly to V3. Both legacy migrations initialize an empty ledger because the old schemas contain no stable enemy reward history.
 - Save restoration returns the validated ledger alongside progression, inventory, equipment, health, and position. Save/load applies it only after the full snapshot has validated.
 
