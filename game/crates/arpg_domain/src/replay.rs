@@ -148,26 +148,36 @@ impl ReplayState {
     /// Validates persisted counters and run/reward relationships.
     pub fn validate(&self) -> Result<(), ReplayError> {
         if self.next_run_id == 0 { return Err(ReplayError::InvalidCounter); }
-        if let Some(active) = &self.active_run {
-            if active.status != ReplayRunStatus::Active || active.id.get() >= self.next_run_id
-                || self.last_run.as_ref().is_some_and(|last| active.id <= last.id) {
-                return Err(ReplayError::InvalidSavedState);
-            }
-            if self.rewarded_runs.contains(&active.id) { return Err(ReplayError::InvalidSavedState); }
-        }
         if self.completed_runs != self.rewarded_runs.len() as u64 {
             return Err(ReplayError::InvalidSavedState);
         }
-        if let Some(last) = &self.last_run {
-            if last.id.get() >= self.next_run_id || last.status == ReplayRunStatus::Active {
-                return Err(ReplayError::InvalidSavedState);
-            }
-            if (last.status == ReplayRunStatus::Completed) != self.rewarded_runs.contains(&last.id) {
-                return Err(ReplayError::InvalidSavedState);
-            }
-        }
         if self.rewarded_runs.iter().any(|id| id.get() >= self.next_run_id) {
             return Err(ReplayError::InvalidSavedState);
+        }
+        match (&self.active_run, &self.last_run) {
+            (Some(active), previous) => {
+                if active.status != ReplayRunStatus::Active
+                    || active.id.get().checked_add(1) != Some(self.next_run_id)
+                    || self.rewarded_runs.contains(&active.id)
+                    || previous.is_some_and(|last| active.id <= last.id)
+                {
+                    return Err(ReplayError::InvalidSavedState);
+                }
+            }
+            (None, Some(last)) => {
+                if last.status == ReplayRunStatus::Active
+                    || last.id.get().checked_add(1) != Some(self.next_run_id)
+                    || (last.status == ReplayRunStatus::Completed)
+                        != self.rewarded_runs.contains(&last.id)
+                    || self.rewarded_runs.iter().any(|id| *id >= last.id)
+                {
+                    return Err(ReplayError::InvalidSavedState);
+                }
+            }
+            (None, None) if self.next_run_id != 1 || self.completed_runs != 0 || !self.rewarded_runs.is_empty() => {
+                return Err(ReplayError::InvalidSavedState);
+            }
+            (None, None) => {}
         }
         Ok(())
     }
@@ -287,6 +297,28 @@ mod tests {
         assert!(state.complete_run(run.id)?);
         assert!(!state.complete_run(run.id)?);
         assert_eq!(state.completed_runs, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn replay_validation_rejects_non_monotonic_last_run_and_reward_history() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 2)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let first = state.start_run(&mut inventory, &material, &catalog, 1, 1)?;
+        state.complete_run(first.id)?;
+        let second = state.start_run(&mut inventory, &material, &catalog, 1, 1)?;
+        state.fail_run(second.id)?;
+        assert!(state.validate().is_ok());
+
+        let mut corrupt = state.clone();
+        corrupt.last_run = Some(ReplayRun { id: first.id, seed: first.seed, status: ReplayRunStatus::Failed });
+        assert_eq!(corrupt.validate(), Err(ReplayError::InvalidSavedState));
+
+        let mut corrupt = state.clone();
+        corrupt.next_run_id = corrupt.next_run_id.saturating_add(1);
+        assert_eq!(corrupt.validate(), Err(ReplayError::InvalidSavedState));
         Ok(())
     }
 
