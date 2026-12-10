@@ -982,10 +982,10 @@ mod tests {
             r#"(
     id: PassiveNodeId("passive.broken_cycle"),
     display_name: "Broken Cycle",
-    summary: "Invalid self-cycle",
-    cost: 1,
-    prerequisites: [PassiveNodeId("passive.missing_node")],
-    modifiers: [],
+    description: "Invalid missing prerequisite",
+    point_cost: 1,
+    prerequisites: ["passive.missing_node"],
+    modifiers: [(stat: MaxHealthBonus, value: 5.0)],
 )"#,
         ) else {
             panic!("failed writing broken passive");
