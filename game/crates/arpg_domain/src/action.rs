@@ -590,14 +590,15 @@ mod tests {
     fn missing_active_definition_clears_all_committed_action_state() {
         let mut runtime = ActionRuntime::new();
         let skill = basic_strike();
-        runtime
-            .try_begin_action(
-                &skill.lifecycle,
-                None,
-                ActionInterruptReason::SkillReplace,
-                dummy_target(),
-            )
-            .expect("baseline skill spec is valid");
+        match runtime.try_begin_action(
+            &skill.lifecycle,
+            None,
+            ActionInterruptReason::SkillReplace,
+            dummy_target(),
+        ) {
+            Ok(_) => {}
+            Err(error) => panic!("baseline skill spec should start: {error}"),
+        }
         let outcome = runtime.tick(0.05, 1.0, None);
         assert_eq!(outcome.phase_after, ActionPhase::Idle);
         assert_eq!(runtime.phase(), ActionPhase::Idle);
@@ -610,14 +611,15 @@ mod tests {
         let mut skill = basic_strike();
         skill.lifecycle.windup_seconds = 0.0;
         let mut runtime = ActionRuntime::new();
-        let started = runtime
-            .try_begin_action(
-                &skill.lifecycle,
-                None,
-                ActionInterruptReason::SkillReplace,
-                dummy_target(),
-            )
-            .expect("valid zero-windup action should start");
+        let started = match runtime.try_begin_action(
+            &skill.lifecycle,
+            None,
+            ActionInterruptReason::SkillReplace,
+            dummy_target(),
+        ) {
+            Ok(outcome) => outcome,
+            Err(error) => panic!("valid zero-windup action should start: {error}"),
+        };
         assert!(started.entered_active);
         assert!(started.resolve_strike_window);
         assert_eq!(runtime.phase(), ActionPhase::Active);
