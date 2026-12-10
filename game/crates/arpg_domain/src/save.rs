@@ -302,7 +302,7 @@ pub fn migrate_v1_to_v2(v1: SaveFileV1) -> Result<SaveFileV2, SaveError> {
         });
     }
     Ok(SaveFileV2 {
-        schema_version: SAVE_SCHEMA_VERSION,
+        schema_version: 2,
         next_item_instance_id: v1.next_item_instance_id,
         inventory_slots: v1.inventory_slots,
         equipment: v1.equipment,
@@ -391,7 +391,7 @@ pub fn to_save_file_v2(
 ) -> SaveFileV2 {
     let (inventory_slots, saved_eq) = encode_items(inventory, equipment);
     SaveFileV2 {
-        schema_version: SAVE_SCHEMA_VERSION,
+        schema_version: 2,
         next_item_instance_id: id_generator.peek_next(),
         inventory_slots,
         equipment: saved_eq,
