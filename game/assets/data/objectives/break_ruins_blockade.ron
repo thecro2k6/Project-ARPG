@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "obj.break_ruins_blockade",
+    display_name: "Defeat the Ruins Wardens",
+    description: "Clear the Gate Wardens pack blocking the Sanctum Stair.",
+    prerequisites: ["obj.enter_ruins"],
+    requirement: ClearEncounter("enc.ruins_warden_pack"),
+    reward: Some((reward_id: "rew.ruins_blockade_broken", xp: 80)),
+)
