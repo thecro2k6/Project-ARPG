@@ -1,0 +1,9 @@
+(
+ content_version: 1,
+ id: "recipe.invalid_material",
+ display_name: "Invalid Recipe",
+ material_id: "item.unknown_shard",
+ normal_to_magic_cost: 2,
+ magic_to_rare_cost: 3,
+ allowed_categories: [Weapon],
+)
