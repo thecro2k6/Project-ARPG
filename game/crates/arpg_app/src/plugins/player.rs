@@ -82,6 +82,13 @@ impl Plugin for PlayerPlugin {
             .add_systems(
                 Update,
                 resolve_player_combat.in_set(GameplaySet::Combat),
+            )
+            .add_systems(
+                Update,
+                step_active_player_evade
+                    .in_set(GameplaySet::Combat)
+                    .after(resolve_player_combat)
+                    .before(crate::plugins::enemy::resolve_enemy_combat),
             );
     }
 }
@@ -449,19 +456,10 @@ fn step_player_movement(
         .unwrap_or(MovementPolicy::FullyMobile);
 
     match active_policy {
-        MovementPolicy::MovementProducing => {
-            if let Some(evade_rt) = &mut action_state.active_evade {
-                let next_pos = step_evade_runtime(
-                    evade_rt,
-                    movement.state.position,
-                    time.delta_secs(),
-                    nav_world.grid(),
-                );
-                movement.state.position = next_pos;
-                transform.translation = Vec3::new(next_pos.x, 0.0, next_pos.z);
-                transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
-            }
-        }
+        // Evade displacement is stepped in the Combat set after the player action
+        // lifecycle and before enemy strike resolution. This guarantees that an Evade
+        // entering Active this frame can leave a committed telegraph before it resolves.
+        MovementPolicy::MovementProducing => {}
         MovementPolicy::StationaryCommitted => {
             movement.state.stop();
             transform.translation =
@@ -520,6 +518,35 @@ fn step_player_movement(
         .map(|dest| Vec3::new(dest.x, 0.0, dest.z));
     if ground_selection.last_world_position != next_marker {
         ground_selection.last_world_position = next_marker;
+    }
+}
+
+/// Advances active Evade displacement after player action transitions and before enemy attacks resolve.
+fn step_active_player_evade(
+    time: Res<Time>,
+    nav_world: Res<NavWorld>,
+    mut player_query: Query<
+        (&mut PlayerMovementState, &mut PlayerActionState, &mut Transform, &CombatantHealth),
+        (With<Player>, Without<Enemy>),
+    >,
+) {
+    let Ok((mut movement, mut action, mut transform, health)) = player_query.single_mut() else {
+        return;
+    };
+    if health.health.is_dead() {
+        action.active_evade = None;
+        return;
+    }
+    if let Some(evade) = &mut action.active_evade {
+        let next = step_evade_runtime(
+            evade,
+            movement.state.position,
+            time.delta_secs(),
+            nav_world.grid(),
+        );
+        movement.state.position = next;
+        transform.translation = Vec3::new(next.x, 0.0, next.z);
+        transform.rotation = Quat::from_rotation_y(movement.state.facing_yaw);
     }
 }
 
