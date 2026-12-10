@@ -1,0 +1,213 @@
+//! Pure-domain Echo replay run lifecycle and entry-cost transaction.
+
+use std::collections::BTreeSet;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::ids::{ItemDefinitionId, ReplayRunId};
+use crate::inventory::{Inventory, InventoryError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReplayRunStatus { Active, Completed, Failed, Abandoned }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayRun {
+    pub id: ReplayRunId,
+    pub seed: u64,
+    pub status: ReplayRunStatus,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayState {
+    pub next_run_id: u64,
+    pub completed_runs: u64,
+    pub active_run: Option<ReplayRun>,
+    pub last_run: Option<ReplayRun>,
+    pub rewarded_runs: BTreeSet<ReplayRunId>,
+}
+
+impl Default for ReplayState {
+    fn default() -> Self {
+        Self { next_run_id: 1, completed_runs: 0, active_run: None, last_run: None, rewarded_runs: BTreeSet::new() }
+    }
+}
+
+impl ReplayState {
+    /// Starts a replay and consumes its entry cost atomically with run identity allocation.
+    pub fn start_run(
+        &mut self,
+        inventory: &mut Inventory,
+        material_id: &ItemDefinitionId,
+        entry_cost: u32,
+        campaign_seed: u64,
+    ) -> Result<ReplayRun, ReplayError> {
+        self.validate()?;
+        if self.active_run.is_some() { return Err(ReplayError::RunAlreadyActive); }
+        if entry_cost == 0 { return Err(ReplayError::InvalidEntryCost); }
+        if inventory.quantity_of(material_id) < u64::from(entry_cost) { return Err(ReplayError::InsufficientEntryMaterial); }
+        let id = ReplayRunId::new(self.next_run_id).map_err(|_| ReplayError::RunIdExhausted)?;
+        let next = self.next_run_id.checked_add(1).ok_or(ReplayError::RunIdExhausted)?;
+        let seed = mix_replay_seed(campaign_seed, id.get());
+        let run = ReplayRun { id, seed, status: ReplayRunStatus::Active };
+        let mut staged_inventory = inventory.clone();
+        staged_inventory.consume_definition_quantity(material_id, entry_cost)
+            .map_err(|error| match error {
+                InventoryError::Full => ReplayError::InsufficientEntryMaterial,
+                other => ReplayError::Inventory(other),
+            })?;
+        *inventory = staged_inventory;
+        self.next_run_id = next;
+        self.active_run = Some(run.clone());
+        Ok(run)
+    }
+
+    /// Marks the active run completed and claims its reward identity exactly once.
+    pub fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
+        let mut run = self.active_run.take().ok_or(ReplayError::NoActiveRun)?;
+        if run.id != id { self.active_run = Some(run); return Err(ReplayError::RunIdentityMismatch); }
+        if run.status != ReplayRunStatus::Active { self.active_run = Some(run); return Err(ReplayError::RunAlreadyResolved); }
+        if !self.rewarded_runs.insert(id) {
+            run.status = ReplayRunStatus::Completed;
+            self.last_run = Some(run);
+            return Ok(false);
+        }
+        run.status = ReplayRunStatus::Completed;
+        self.completed_runs = self.completed_runs.checked_add(1).ok_or(ReplayError::CounterExhausted)?;
+        self.last_run = Some(run);
+        Ok(true)
+    }
+
+    /// Fails the active run. Failed runs can never be rewarded or resumed.
+    pub fn fail_run(&mut self, id: ReplayRunId) -> Result<(), ReplayError> {
+        self.resolve_without_reward(id, ReplayRunStatus::Failed)
+    }
+
+    /// Abandons the active run. Entry cost is not refunded.
+    pub fn abandon_run(&mut self, id: ReplayRunId) -> Result<(), ReplayError> {
+        self.resolve_without_reward(id, ReplayRunStatus::Abandoned)
+    }
+
+    fn resolve_without_reward(&mut self, id: ReplayRunId, status: ReplayRunStatus) -> Result<(), ReplayError> {
+        let mut run = self.active_run.take().ok_or(ReplayError::NoActiveRun)?;
+        if run.id != id { self.active_run = Some(run); return Err(ReplayError::RunIdentityMismatch); }
+        if run.status != ReplayRunStatus::Active { self.active_run = Some(run); return Err(ReplayError::RunAlreadyResolved); }
+        run.status = status;
+        self.last_run = Some(run);
+        Ok(())
+    }
+
+    /// Validates persisted counters and run/reward relationships.
+    pub fn validate(&self) -> Result<(), ReplayError> {
+        if self.next_run_id == 0 { return Err(ReplayError::InvalidCounter); }
+        if let Some(active) = &self.active_run {
+            if active.status != ReplayRunStatus::Active || active.id.get() >= self.next_run_id {
+                return Err(ReplayError::InvalidSavedState);
+            }
+            if self.rewarded_runs.contains(&active.id) { return Err(ReplayError::InvalidSavedState); }
+        }
+        if let Some(last) = &self.last_run {
+            if last.id.get() >= self.next_run_id || last.status == ReplayRunStatus::Active {
+                return Err(ReplayError::InvalidSavedState);
+            }
+            if (last.status == ReplayRunStatus::Completed) != self.rewarded_runs.contains(&last.id) {
+                return Err(ReplayError::InvalidSavedState);
+            }
+        }
+        if self.rewarded_runs.iter().any(|id| id.get() >= self.next_run_id) {
+            return Err(ReplayError::InvalidSavedState);
+        }
+        Ok(())
+    }
+}
+
+#[must_use]
+pub const fn mix_replay_seed(campaign_seed: u64, sequence: u64) -> u64 {
+    let mixed = campaign_seed ^ sequence.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    if mixed == 0 { 0xD1B5_4A32_D192_ED03 } else { mixed }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplayError {
+    InvalidCounter, InvalidSavedState, RunAlreadyActive, InvalidEntryCost,
+    InsufficientEntryMaterial, RunIdExhausted, NoActiveRun, RunIdentityMismatch,
+    RunAlreadyResolved, CounterExhausted, Inventory(InventoryError),
+}
+impl fmt::Display for ReplayError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidCounter => f.write_str("replay run counter must be non-zero"),
+            Self::InvalidSavedState => f.write_str("saved replay state is inconsistent"),
+            Self::RunAlreadyActive => f.write_str("an Echo replay is already active"),
+            Self::InvalidEntryCost => f.write_str("replay entry cost must be positive"),
+            Self::InsufficientEntryMaterial => f.write_str("not enough Ashen Shards to enter the Echo"),
+            Self::RunIdExhausted => f.write_str("replay run ID sequence exhausted"),
+            Self::NoActiveRun => f.write_str("no Echo replay is active"),
+            Self::RunIdentityMismatch => f.write_str("replay run identity does not match the active run"),
+            Self::RunAlreadyResolved => f.write_str("replay run is already resolved"),
+            Self::CounterExhausted => f.write_str("completed replay counter exhausted"),
+            Self::Inventory(error) => write!(f, "{error}"),
+        }
+    }
+}
+impl std::error::Error for ReplayError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::item::{ItemCatalog, ItemInstance, ItemRarity};
+    use crate::ids::ItemInstanceId;
+
+    fn inventory_with_shards(quantity: u32) -> Result<Inventory, ReplayError> {
+        let catalog = ItemCatalog::baseline_phase4();
+        let definition = catalog.item(&ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?)
+            .ok_or(ReplayError::InvalidSavedState)?;
+        let item = ItemInstance::new(ItemInstanceId::new(1).map_err(|_| ReplayError::InvalidSavedState)?, definition, ItemRarity::Normal, quantity, Vec::new())
+            .map_err(|_| ReplayError::InvalidSavedState)?;
+        let mut inventory = Inventory::default();
+        inventory.add_item(item, &catalog).map_err(ReplayError::Inventory)?;
+        Ok(inventory)
+    }
+
+    #[test]
+    fn replay_entry_cost_and_run_id_are_committed_together() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let mut inventory = inventory_with_shards(2)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let run = state.start_run(&mut inventory, &material, 1, 1234)?;
+        assert_eq!(run.id.get(), 1);
+        assert_eq!(inventory.quantity_of(&material), 1);
+        assert_eq!(state.start_run(&mut inventory, &material, 1, 1234), Err(ReplayError::RunAlreadyActive));
+        assert_eq!(inventory.quantity_of(&material), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn completed_run_reward_is_idempotent_and_failure_never_rewards() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let mut inventory = inventory_with_shards(2)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let first = state.start_run(&mut inventory, &material, 1, 1234)?;
+        assert!(state.complete_run(first.id)?);
+        assert!(!state.rewarded_runs.is_empty());
+        assert!(state.validate().is_ok());
+        let second = state.start_run(&mut inventory, &material, 1, 1234)?;
+        state.fail_run(second.id)?;
+        assert!(!state.rewarded_runs.contains(&second.id));
+        assert_eq!(state.completed_runs, 1);
+        assert!(state.validate().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_entry_does_not_advance_sequence_or_consume_inventory() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let mut inventory = inventory_with_shards(0)?;
+        let before = inventory.clone();
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        assert_eq!(state.start_run(&mut inventory, &material, 1, 99), Err(ReplayError::InsufficientEntryMaterial));
+        assert_eq!(inventory, before);
+        assert_eq!(state.next_run_id, 1);
+        Ok(())
+    }
+}
