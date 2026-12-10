@@ -6,14 +6,14 @@
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
 **Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
-**Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-041 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
+**Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-042 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
 **Phase state:** Phase 0 through Phase 7 remain unaccepted (**In progress** / awaiting source corrections where identified, Cargo/content validation, and native verification).
 
 This file is the durable audit ledger. It records findings, corrections already made, residual limitations, and validation debt so later contributors and coding agents do not have to reconstruct the audit from chat history. Update it whenever a finding is resolved, reclassified, or superseded.
 
 ## 1. Executive outcome
 
-The Rust workspace under /game contains implementations and source-level tests across Phases 1–7: navigation/movement, explicit action combat, item/inventory/equipment, progression, multi-zone campaign, and Phase 7 boss/crafting/replay domain foundations. This audit is static source inspection only. It found R-038 and three additional defects or test-contract inconsistencies (R-039–R-041); none of the new findings has been patched without the required test-first execution environment.
+The Rust workspace under /game contains implementations and source-level tests across Phases 1–7: navigation/movement, explicit action combat, item/inventory/equipment, progression, multi-zone campaign, and Phase 7 boss/crafting/replay domain foundations. This audit is static source inspection only. It found R-038 and three additional defects or test-contract inconsistencies (R-039–R-042); none of the new findings has been patched without the required test-first execution environment.
 
 The root React 19 / TypeScript / Vite / Three.js application remains a prototype/workbench. The Bevy runtime under `/game` is authoritative. The two scenes are not geometrically or behaviorally equivalent; that is intentional and must not be mistaken for a defect or parity claim.
 
@@ -713,11 +713,11 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - 44 Rust source files across the four workspace crates.
 - 166 source-level test definitions: arpg_domain 96, arpg_app 58, arpg_content 10, arpg_content_check 2. These are source counts, not executed results.
 - 37 production RON files under game/assets/data; 39 RON fixture files under game/tests/fixtures.
-- R-038 remains High and open. R-039–R-041 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
+- R-038 remains High and open. R-039–R-042 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
 
 ### Phase 7 implementation preparation
 
-The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-041 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
+The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-042 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
 
 **Review limitation:** No independent reviewer/subagent tool was available. This was an author self-review of repository contents, not independent approval.
 
