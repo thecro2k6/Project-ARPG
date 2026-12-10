@@ -467,36 +467,6 @@ pub fn migrate_v3_to_v4(v3: SaveFileV3) -> Result<SaveFileV4, SaveError> {
     Ok(v3.into())
 }
 
-/// Parses raw RON save text (`V1`, `V2`, `V3`, or `V4`) and migrates cleanly to [`SaveFileV4`].
-pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV4, SaveError> {
-    let header: SaveVersionHeader =
-        ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
-    match header.schema_version {
-        SAVE_SCHEMA_VERSION => {
-            ron::from_str::<SaveFileV4>(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))
-        }
-        3 => {
-            let v3: SaveFileV3 =
-                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
-            migrate_v3_to_v4(v3)
-        }
-        2 => {
-            let v2: SaveFileV2 =
-                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
-            migrate_v3_to_v4(migrate_v2_to_v3(v2)?)
-        }
-        1 => {
-            let v1: SaveFileV1 =
-                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
-            migrate_v3_to_v4(migrate_v2_to_v3(migrate_v1_to_v2(v1)?)?)
-        }
-        other => Err(SaveError::UnsupportedSchemaVersion {
-            found: other,
-            supported: SAVE_SCHEMA_VERSION,
-        }),
-    }
-}
-
 /// Converts a legacy V4 snapshot into V5 with default Phase 7 crafting/replay state.
 pub fn migrate_v4_to_v5(v4: SaveFileV4) -> Result<SaveFileV5, SaveError> {
     if v4.schema_version != 4 {
