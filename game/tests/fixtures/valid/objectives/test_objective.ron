@@ -1,0 +1,9 @@
+(
+    content_version: 1,
+    id: "obj.fixture_arrival",
+    display_name: "Fixture Arrival",
+    description: "Validate the campaign objective content path.",
+    prerequisites: [],
+    requirement: EnterZone("zone.fixture_start"),
+    reward: None,
+)
