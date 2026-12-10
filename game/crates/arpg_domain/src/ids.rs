@@ -396,6 +396,9 @@ mod tests {
         let enemy = EnemyArchetypeId::parse("enemy.ashen_stalker")?;
         assert_eq!(enemy.as_str(), "enemy.ashen_stalker");
         assert!(EnemyArchetypeId::parse("skill.ashen_stalker").is_err());
+        let spawn = EnemySpawnId::parse("spawn.courtyard_ashen_stalker")?;
+        assert_eq!(spawn.as_str(), "spawn.courtyard_ashen_stalker");
+        assert!(EnemySpawnId::parse("enemy.courtyard_ashen_stalker").is_err());
 
         let item = ItemDefinitionId::parse("item.iron_cleaver")?;
         assert_eq!(item.as_str(), "item.iron_cleaver");
