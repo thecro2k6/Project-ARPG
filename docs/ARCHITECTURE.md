@@ -12,6 +12,8 @@ This repository contains two related but distinct applications:
 
 The workbench must not become a runtime dependency of the game. Three.js prototype behavior is reference material only; gameplay behavior is implemented and validated in Bevy.
 
+The embedded repository explorer under `src/data/` is a frozen Phase 0 bootstrap snapshot, not a synchronized mirror of `/game`. Its archive export is disabled because it omitted later Rust phases and previously carried obsolete licence metadata. The live `/game` tree is authoritative; do not use the explorer snapshot as implementation source.
+
 ## 2. Rust workspace under `/game`
 
 The implemented Phase 0 workspace layout is:
