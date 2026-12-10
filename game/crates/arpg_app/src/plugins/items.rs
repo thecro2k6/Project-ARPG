@@ -421,7 +421,7 @@ pub struct PickupInteractRequest {
 }
 
 /// Explicit player request to temper one selected inventory/equipment item.
-#[derive(Message, Debug, Clone, Copy)]
+#[derive(Message, Debug, Clone)]
 pub struct CraftingRequest {
     pub recipe_id: RecipeId,
     pub target: CraftingTarget,
