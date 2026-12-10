@@ -71,6 +71,8 @@ Item & Affix Definition (RON)
   - `add_item`: merges onto existing matching stackable slots up to `max_stack`, then places remaining stacks or non-stackables into the first empty slot. Fails atomically with `InventoryError::Full` if the full quantity cannot fit; mutates nothing on failure.
   - `remove_at`, `move_or_merge`, `split_stack`: atomic slot transfers preserving item identity and rejecting zero/oversized splits or duplicate `ItemInstanceId`s.
 
+**Catalog integrity:** Every item entering inventory or equipment must pass `ItemCatalog::validate_instance`. In addition to base definition, stack, rarity, and duplicate-ID checks, every rolled modifier must resolve to an authored `ModId`, be eligible for the item's category, and match the catalog display name, stat identity, and fixed magnitude. Inventory add/accept/insert/replace, equipment direct insertion/equip, and save restoration all use this validation boundary.
+
 ### 4.2 Equipment & Atomic Replacement (`EquipmentState`)
 - **Slots:** `Weapon`, `Armor`, `Trinket`.
 - **Equip (`equip_from_inventory`):**
@@ -123,11 +125,11 @@ Item & Affix Definition (RON)
 
 ## 7. Explicit Versioned Save & Load Contract (ADR-P022)
 
-- **Format & Path:** `SaveFileV1` (`SAVE_SCHEMA_VERSION = 1`) defined in `arpg_domain::save` using `serde`, serialized cleanly via workspace-existing `ron` (`0.12`) to `saves/player_save.ron` (`F5` Save, `F9` Load, plus UI buttons and headless round-trip helpers).
+- **Format & Path:** `SaveFileV1` (`SAVE_SCHEMA_VERSION = 1`) defined in `arpg_domain::save` using `serde`, serialized via workspace-existing `ron` (`0.12`) to `saves/player_save.ron` (`F5` Save, `F9` Load, plus UI buttons and headless round-trip helpers). Runtime writes use a unique same-directory temporary file, `write_all`, `flush`, and `sync_all` before rename. If the platform cannot replace an existing destination, the old file is moved to a sibling backup and restored if promotion fails. This is staged replacement, not a universal power-loss transaction; directory metadata is not explicitly synced and a crash during fallback may leave the prior save under its backup filename.
 - **Persisted State:**
   - `schema_version: u32` (`1`)
   - `next_item_instance_id: u64`
-  - `player_inventory: Vec<SavedInventorySlot>`
+  - `inventory_slots: Vec<SavedInventorySlot>`
   - `player_equipment: SavedEquipment`
   - `player_current_health: f32`
   - `player_position: [f32; 2]`
