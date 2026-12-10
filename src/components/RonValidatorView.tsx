@@ -64,10 +64,10 @@ export function RonValidatorView() {
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="font-display text-lg font-semibold text-[#E5E0D8]">
-              RON Content Validator
+              Zone Metadata RON Validator (Prototype)
             </h1>
             <p className="text-xs text-[#9CA3AF]">
-              Mirrors cargo run -p arpg_content_check -- assets/data · Schema v1 · Namespace &amp; duplicate ID checks
+              Prototype validator for zone metadata only; authoritative zone, skill, and enemy validation is `cargo run -p arpg_content_check -- assets/data`
             </p>
           </div>
 
