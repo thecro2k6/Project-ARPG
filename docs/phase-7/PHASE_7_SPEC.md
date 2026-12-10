@@ -1,6 +1,6 @@
 # Phase 7 Specification — Bosses, Crafting, and Replay
 
-**Status:** Design baseline approved; pure-domain, authored-content, crafting request, and SaveFileV5 foundations are present. Boss/replay runtime and station UI remain pending.  
+**Status:** Design baseline approved; pure-domain, authored-content, SaveFileV5 foundations, and Wayfarer's Anvil crafting station/UI are present in source. Boss and Echo replay runtime integration remain pending; native verification is outstanding.  
 **Authoritative runtime:** /game (Rust 1.97.1 provisional, Bevy =0.20.1 provisional; pure rules in arpg_domain, authored RON in arpg_content).  
 **Prerequisite source:** Phases 0–6. Phase 6 PC/native acceptance remains pending and must not be represented as accepted.  
 **Governing decisions:** ADR-P037 through ADR-P041.
@@ -224,3 +224,20 @@ Multiple bosses, procedural boss generation, full raid mechanics, multiplayer, s
 - The Bevy Obsidian Warden runtime, boss phase/telegraph presentation, first-clear campaign reward integration, Echo Altar interaction, replay boss lifecycle/rewards, and active-run reconstruction remain unimplemented.
 - Phase 6 campaign validity must be enforced before player creation as well as before other gameplay systems. R-038 records that `PlayerPlugin::spawn_player` currently lacks this guard; Phase 6 is not yet fully fail-closed.
 - No Phase 7 acceptance is claimed. Rust formatting, compilation, tests, Clippy, content validation, and native boss/crafting/replay verification remain NOT RUN / NOT VERIFIED.
+
+
+## 16. Extended static audit and implementation handoff (2026-12-11)
+
+The current static audit adds three open source findings that must be corrected before Phase 7 runtime integration:
+
+- **R-039:** Loot-table, rarity, and affix weighted selection truncate totals above u32::MAX even though validation permits larger u64 totals. Use a deterministic full-range sampler or reject unsupported totals consistently.
+- **R-040:** A SaveFileV4 invalid-version test still expects supported schema 4 although the V5 migration reports supported schema 5. Update the stale expectation and execute the focused test.
+- **R-041:** Recipe validation allows a category with only one eligible affix even though the recipe promises both Normal-to-Magic and Magic-to-Rare upgrades requiring two distinct affixes.
+
+R-038 remains open: player creation is not independently gated on GameCampaignCatalog::is_valid().
+
+The current implementation handoff is recorded in docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It sequences these corrections before adding the boss encounter and Echo runtime. The existing Wayfarer's Anvil trigger, [C] interaction, selected-item crafting UI, and authoritative request checks are implemented in source; only native behavior and equipped-stat reconciliation remain unverified.
+
+The Obsidian Warden still lacks its authored campaign encounter/spawn identity and Bevy runtime integration, first-clear reward wiring, boss presentation, and deterministic AI/telegraph schedule. The Echo Altar, replay entry/exit runtime, replay boss spawn, dedicated reward transaction integration, and restart reconstruction are also absent. SaveFileV5 domain state alone does not constitute a playable replay system.
+
+All findings are based on static inspection. Cargo formatting, compilation, tests, Clippy, content validation, and native gameplay checks remain **NOT RUN / NOT VERIFIED**. Phase 7 remains In Progress and unaccepted.
