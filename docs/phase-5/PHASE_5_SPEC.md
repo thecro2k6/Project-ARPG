@@ -78,7 +78,7 @@ Phase 5 delivers a bounded, deterministic, data-driven character progression sli
   - Empty `display_name` or `description`, `point_cost == 0`, empty `modifiers`, or invalid/non-finite `StatModifier` values.
   - Self-prerequisites or missing prerequisite `PassiveNodeId`s.
   - Any cycle anywhere in the directed prerequisite graph.
-  - Any disconnected / unreachable node not reachable from at least one root node (`prerequisites.is_empty()`).
+  - Any node outside the single weakly connected component containing the first root (connectivity traverses prerequisite and dependent edges). Multiple root nodes are permitted only when they belong to that same connected component.
 - Allocation & refund rules:
   - `allocate_passive(id, catalog)`: rejects unknown node, already allocated node, unallocated prerequisites, or insufficient `available_passive_points`. Deducts `node.point_cost` and inserts `id`.
   - `refund_passive(id, catalog)`: rejects unknown or unallocated node, and **rejects if any currently allocated node lists `id` as a prerequisite** (graph prerequisite invariants cannot be broken). Restores `node.point_cost`.
@@ -150,6 +150,7 @@ Phase 5 delivers a bounded, deterministic, data-driven character progression sli
   - Finite player position and positive health clamped against **recomputed** effective max HP (base + progression + equipment).
   - On any validation failure, live player state (`PlayerInventory`, `PlayerEquipment`, `PlayerProgression`, `CombatantHealth`, `Transform`, `ItemIdCounter`) remains untouched (atomic failure).
 - Save writes continue using R-021 `write_save_atomically`.
+- Before capturing a save snapshot, the runtime recomputes the unified effective-stat breakdown and reconciles current health. This covers same-frame progression/equipment changes followed by Save, preventing a reduced maximum-health value from producing an invalid `current_health > maximum_health` snapshot.
 
 ---
 
