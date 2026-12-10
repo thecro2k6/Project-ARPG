@@ -233,6 +233,7 @@ The current static audit adds three open source findings that must be corrected 
 - **R-039:** Loot-table, rarity, and affix weighted selection truncate totals above u32::MAX even though validation permits larger u64 totals. Use a deterministic full-range sampler or reject unsupported totals consistently.
 - **R-040:** A SaveFileV4 invalid-version test still expects supported schema 4 although the V5 migration reports supported schema 5. Update the stale expectation and execute the focused test.
 - **R-041:** Recipe validation allows a category with only one eligible affix even though the recipe promises both Normal-to-Magic and Magic-to-Rare upgrades requiring two distinct affixes.
+- **R-043:** Boss definition validation requires phase coverage but does not enforce the specification's minimum of three distinct attacks.
 
 R-038 remains open: player creation is not independently gated on GameCampaignCatalog::is_valid().
 
