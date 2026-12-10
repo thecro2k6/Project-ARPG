@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 pub mod camera;
+pub mod campaign;
 pub mod combat;
 pub mod core;
 pub mod enemy;
@@ -14,6 +15,7 @@ pub mod progression;
 pub mod world;
 
 pub use camera::CameraPlugin;
+pub use campaign::CampaignPlugin;
 pub use combat::CombatPlugin;
 pub use core::CorePlugin;
 pub use enemy::EnemyPlugin;

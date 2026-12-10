@@ -1,13 +1,19 @@
 //! Strongly typed RON content definition schemas.
 
 use arpg_domain::action::ActionSpec;
+use arpg_domain::campaign::{
+    CampaignDefinition, CheckpointDef, EncounterDef, LocationTriggerDef, ObjectiveDefinition,
+    ObjectiveRequirement, ObjectiveReward, ZoneDefinition, ZoneTransitionDef,
+};
 use arpg_domain::combat::EnemyCombatConfig;
 use arpg_domain::evade::EvadeSpec;
 use arpg_domain::ids::{
-    EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId, PassiveNodeId, SkillId, ZoneId,
+    CampaignId, CheckpointId, EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId,
+    ObjectiveId, PassiveNodeId, SkillId, ZoneId,
 };
 use arpg_domain::item::{AffixDefinition, ItemCategory, ItemDefinition, StatModifier};
 use arpg_domain::loot::{LootEntry, LootTable};
+use arpg_domain::navigation::{ObstacleFootprint, PlanarPoint};
 use arpg_domain::passives::PassiveNodeDefinition;
 use arpg_domain::skills::SkillDefinition;
 use arpg_domain::targeting::{AreaShape, TargetingMode};
@@ -16,8 +22,38 @@ use serde::{Deserialize, Serialize};
 /// Current supported RON schema version for content files.
 pub const CURRENT_CONTENT_VERSION: u32 = 1;
 
-/// Minimal zone metadata definition used in content validation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Authored walkable geometry, navigation bounds, transitions, checkpoints, and encounters for a zone.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ZoneLayoutContent {
+    /// Square ground plane half-extent in metres (`> 0.0`).
+    pub half_extent: f32,
+    /// Uniform grid cell size in metres (`> 0.0`).
+    pub cell_size: f32,
+    /// Agent collision radius in metres (`>= 0.0`).
+    pub agent_radius: f32,
+    /// Maximum obstacle click-clamp radius in metres (`>= 0.0`).
+    pub max_click_clamp_radius: f32,
+    /// Default walkable planar entry coordinate for this zone.
+    pub default_entry: PlanarPoint,
+    /// Static circular/AABB obstacle footprints inside this zone.
+    #[serde(default)]
+    pub obstacles: Vec<ObstacleFootprint>,
+    /// Authored interactive transitions exiting this zone.
+    #[serde(default)]
+    pub transitions: Vec<ZoneTransitionDef>,
+    /// Authored checkpoints inside this zone.
+    #[serde(default)]
+    pub checkpoints: Vec<CheckpointDef>,
+    /// Authored landmark triggers inside this zone.
+    #[serde(default)]
+    pub location_triggers: Vec<LocationTriggerDef>,
+    /// Authored named enemy encounters inside this zone.
+    #[serde(default)]
+    pub encounters: Vec<EncounterDef>,
+}
+
+/// Zone metadata and optional Phase 6 layout/encounter/transition geometry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZoneMetadata {
     /// Content schema version of this definition file.
     pub content_version: u32,
@@ -25,6 +61,104 @@ pub struct ZoneMetadata {
     pub id: ZoneId,
     /// Human-readable display name.
     pub display_name: String,
+    /// Authored Phase 6 navigation, obstacle, transition, checkpoint, and encounter layout.
+    #[serde(default)]
+    pub layout: Option<ZoneLayoutContent>,
+}
+
+impl ZoneMetadata {
+    /// Converts this zone record into a pure-domain [`ZoneDefinition`] if `layout` is authored.
+    #[must_use]
+    pub fn to_zone_definition(&self) -> Option<ZoneDefinition> {
+        let layout = self.layout.as_ref()?;
+        Some(ZoneDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            half_extent: layout.half_extent,
+            cell_size: layout.cell_size,
+            agent_radius: layout.agent_radius,
+            max_click_clamp_radius: layout.max_click_clamp_radius,
+            default_entry: layout.default_entry,
+            obstacles: layout.obstacles.clone(),
+            transitions: layout.transitions.clone(),
+            checkpoints: layout.checkpoints.clone(),
+            location_triggers: layout.location_triggers.clone(),
+            encounters: layout.encounters.clone(),
+        })
+    }
+}
+
+/// Versioned RON schema for Phase 6 campaign objective DAG nodes (`objectives/*.ron`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObjectiveContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable objective identifier (`obj.<name>`).
+    pub id: ObjectiveId,
+    /// Human-readable objective title shown in Campaign HUD.
+    pub display_name: String,
+    /// Player-facing objective instructions.
+    pub description: String,
+    /// Prerequisite objectives that must complete before this objective activates.
+    #[serde(default)]
+    pub prerequisites: Vec<ObjectiveId>,
+    /// Completion condition triggered by gameplay events.
+    pub requirement: ObjectiveRequirement,
+    /// Optional idempotent reward granted once on completion.
+    #[serde(default)]
+    pub reward: Option<ObjectiveReward>,
+}
+
+impl ObjectiveContentDefinition {
+    /// Converts this RON record into a pure-domain [`ObjectiveDefinition`].
+    #[must_use]
+    pub fn to_domain(&self) -> ObjectiveDefinition {
+        ObjectiveDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            description: self.description.clone(),
+            prerequisites: self.prerequisites.clone(),
+            requirement: self.requirement.clone(),
+            reward: self.reward.clone(),
+        }
+    }
+}
+
+/// Versioned RON schema for Phase 6 campaign manifests (`campaigns/*.ron`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CampaignContentDefinition {
+    /// Content schema version of this definition file.
+    pub content_version: u32,
+    /// Stable campaign identifier (`campaign.<name>`).
+    pub id: CampaignId,
+    /// Human-readable campaign title.
+    pub display_name: String,
+    /// Starting zone identifier (`zone.<name>`).
+    pub starting_zone: ZoneId,
+    /// Optional initial active checkpoint in `starting_zone`.
+    #[serde(default)]
+    pub starting_checkpoint: Option<CheckpointId>,
+    /// Authored ordered list of zone IDs participating in this campaign.
+    pub zones: Vec<ZoneId>,
+}
+
+impl CampaignContentDefinition {
+    /// Assembles a pure-domain [`CampaignDefinition`] from resolved zone and objective records.
+    #[must_use]
+    pub fn to_domain(
+        &self,
+        zones: Vec<ZoneDefinition>,
+        objectives: Vec<ObjectiveDefinition>,
+    ) -> CampaignDefinition {
+        CampaignDefinition {
+            id: self.id.clone(),
+            display_name: self.display_name.clone(),
+            starting_zone: self.starting_zone.clone(),
+            starting_checkpoint: self.starting_checkpoint.clone(),
+            zones,
+            objectives,
+        }
+    }
 }
 
 /// Versioned RON schema for Phase 3 player combat and defensive skills.

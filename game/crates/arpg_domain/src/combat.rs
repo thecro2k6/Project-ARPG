@@ -178,6 +178,13 @@ impl Health {
         Ok(())
     }
 
+    /// Restores current health to `maximum` (used exclusively by explicit checkpoint recovery).
+    pub fn restore_full(&mut self) {
+        if self.maximum.is_finite() && self.maximum > 0.0 {
+            self.current = self.maximum;
+        }
+    }
+
     /// Returns `true` when health has reached zero.
     #[must_use]
     pub const fn is_dead(&self) -> bool {

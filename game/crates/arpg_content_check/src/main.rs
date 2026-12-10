@@ -19,6 +19,8 @@ struct CheckSummary {
     items: usize,
     loot_tables: usize,
     passives: usize,
+    objectives: usize,
+    campaigns: usize,
 }
 
 fn run_check(root: &Path) -> Result<CheckSummary, String> {
@@ -34,6 +36,8 @@ fn run_check(root: &Path) -> Result<CheckSummary, String> {
             items: bundle.items.len(),
             loot_tables: bundle.loot_tables.len(),
             passives: bundle.passives.len(),
+            objectives: bundle.objectives.len(),
+            campaigns: bundle.campaigns.len(),
         });
     }
 
@@ -53,7 +57,7 @@ fn main() -> ExitCode {
     match run_check(&target) {
         Ok(summary) => {
             println!(
-                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s), {} modifier(s), {} item(s), {} loot table(s), {} passive node(s) checked in '{}').",
+                "Content validation succeeded ({} zone(s), {} skill(s), {} enemy archetype(s), {} modifier(s), {} item(s), {} loot table(s), {} passive node(s), {} objective(s), {} campaign(s) checked in '{}').",
                 summary.zones,
                 summary.skills,
                 summary.enemies,
@@ -61,6 +65,8 @@ fn main() -> ExitCode {
                 summary.items,
                 summary.loot_tables,
                 summary.passives,
+                summary.objectives,
+                summary.campaigns,
                 target.display()
             );
             ExitCode::SUCCESS
@@ -85,18 +91,22 @@ mod tests {
         assert!(fixture_summary.items >= 1);
         assert!(fixture_summary.loot_tables >= 1);
         assert!(fixture_summary.passives >= 1);
+        assert!(fixture_summary.objectives >= 1);
+        assert_eq!(fixture_summary.campaigns, 1);
 
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let Ok(summary) = run_check(&assets) else {
             panic!("assets/data must validate cleanly");
         };
-        assert_eq!(summary.zones, 2);
+        assert_eq!(summary.zones, 3);
         assert_eq!(summary.skills, 4);
         assert_eq!(summary.enemies, 2);
         assert_eq!(summary.modifiers, 5);
         assert_eq!(summary.items, 6);
         assert_eq!(summary.loot_tables, 2);
         assert_eq!(summary.passives, 7);
+        assert_eq!(summary.objectives, 4);
+        assert_eq!(summary.campaigns, 1);
     }
 
     #[test]
@@ -108,6 +118,9 @@ mod tests {
             "invalid_item",
             "invalid_loot",
             "invalid_passive",
+            "invalid_campaign",
+            "invalid_objective",
+            "invalid_transition",
         ] {
             let path = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../tests/fixtures")

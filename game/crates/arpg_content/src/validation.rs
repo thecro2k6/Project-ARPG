@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::path::PathBuf;
 
+use arpg_domain::campaign::{CampaignCatalog, CampaignError};
 use arpg_domain::item::ItemCatalog;
 use arpg_domain::passives::PassiveCatalog;
 
@@ -92,6 +93,33 @@ pub enum ValidationIssue {
         /// Specific domain validation diagnostic.
         reason: String,
     },
+    /// A zone layout failed navigation or enemy archetype validation.
+    InvalidZone {
+        /// File path of the offending zone record.
+        path: PathBuf,
+        /// Zone identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
+    /// An objective definition or prerequisite DAG failed validation.
+    InvalidObjective {
+        /// File path of the offending objective record.
+        path: PathBuf,
+        /// Objective identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
+    /// A campaign manifest failed topology, walkability, or solvability validation.
+    InvalidCampaign {
+        /// File path of the offending campaign record.
+        path: PathBuf,
+        /// Campaign identifier.
+        id: String,
+        /// Specific domain validation diagnostic.
+        reason: String,
+    },
 }
 
 impl fmt::Display for ValidationIssue {
@@ -151,6 +179,21 @@ impl fmt::Display for ValidationIssue {
                 "{}: invalid passive node '{id}': {reason}",
                 path.display()
             ),
+            Self::InvalidZone { path, id, reason } => write!(
+                f,
+                "{}: invalid zone '{id}': {reason}",
+                path.display()
+            ),
+            Self::InvalidObjective { path, id, reason } => write!(
+                f,
+                "{}: invalid objective '{id}': {reason}",
+                path.display()
+            ),
+            Self::InvalidCampaign { path, id, reason } => write!(
+                f,
+                "{}: invalid campaign '{id}': {reason}",
+                path.display()
+            ),
         }
     }
 }
@@ -161,6 +204,8 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
     let mut seen_ids: HashMap<String, PathBuf> = HashMap::new();
 
+    let mut zone_records_by_id = HashMap::new();
+    let mut zone_defs_by_id = HashMap::new();
     for record in &bundle.zones {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
@@ -172,6 +217,19 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
             &mut seen_ids,
             &mut issues,
         );
+        zone_records_by_id
+            .entry(data.id.clone())
+            .or_insert_with(|| record.source_path.clone());
+        if let Some(zone_def) = data.to_zone_definition() {
+            if let Err(err) = zone_def.build_nav_grid() {
+                issues.push(ValidationIssue::InvalidZone {
+                    path: record.source_path.clone(),
+                    id: id_str,
+                    reason: err.to_string(),
+                });
+            }
+            zone_defs_by_id.entry(data.id.clone()).or_insert(zone_def);
+        }
     }
 
     for record in &bundle.skills {
@@ -271,9 +329,11 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
         }
     }
 
+    let mut known_enemy_ids = BTreeSet::new();
     for record in &bundle.enemies {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
+        known_enemy_ids.insert(data.id.clone());
         check_common_header(
             &record.source_path,
             data.content_version,
@@ -298,6 +358,27 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
                 id: id_str,
                 reason: format!("references unknown loot_table_id '{loot_id}'"),
             });
+        }
+    }
+
+    if !known_enemy_ids.is_empty() {
+        for record in &bundle.zones {
+            if let Some(zone_def) = record.data.to_zone_definition() {
+                for enc in &zone_def.encounters {
+                    for spawn in &enc.spawns {
+                        if !known_enemy_ids.contains(&spawn.archetype_id) {
+                            issues.push(ValidationIssue::InvalidZone {
+                                path: record.source_path.clone(),
+                                id: record.data.id.as_str().to_owned(),
+                                reason: format!(
+                                    "encounter '{}' spawn '{}' references unknown enemy archetype '{}'",
+                                    enc.id, spawn.spawn_id, spawn.archetype_id
+                                ),
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -346,6 +427,163 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
                 id: offending_id.to_owned(),
                 reason: err.to_string(),
             });
+        }
+    }
+
+    let mut objective_paths = HashMap::new();
+    let mut objective_defs = Vec::with_capacity(bundle.objectives.len());
+    let mut has_duplicate_objective = false;
+    for record in &bundle.objectives {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        if seen_ids.contains_key(&id_str) {
+            has_duplicate_objective = true;
+        }
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
+        if data.description.trim().is_empty() {
+            issues.push(ValidationIssue::InvalidObjective {
+                path: record.source_path.clone(),
+                id: id_str.clone(),
+                reason: "objective description cannot be empty".to_owned(),
+            });
+        }
+        objective_paths.insert(data.id.clone(), record.source_path.clone());
+        objective_defs.push(data.to_domain());
+    }
+
+    for record in &bundle.campaigns {
+        let data = &record.data;
+        let id_str = data.id.as_str().to_owned();
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
+    }
+
+    if !bundle.objectives.is_empty() && bundle.campaigns.is_empty() {
+        let first_path = bundle
+            .objectives
+            .first()
+            .map_or_else(|| PathBuf::from("objectives"), |r| r.source_path.clone());
+        issues.push(ValidationIssue::InvalidCampaign {
+            path: first_path,
+            id: "campaign.missing".to_owned(),
+            reason: "objective files exist without any campaign manifest in campaigns/".to_owned(),
+        });
+    }
+
+    if bundle.campaigns.len() > 1 {
+        for extra in &bundle.campaigns[1..] {
+            issues.push(ValidationIssue::InvalidCampaign {
+                path: extra.source_path.clone(),
+                id: extra.data.id.as_str().to_owned(),
+                reason: "multiple campaign manifests found; expected exactly one campaign".to_owned(),
+            });
+        }
+    }
+
+    if let Some(campaign_record) = bundle.campaigns.first() {
+        let campaign = &campaign_record.data;
+        let mut campaign_zones = Vec::with_capacity(campaign.zones.len());
+        let mut seen_campaign_zones = BTreeSet::new();
+        let mut missing_or_incomplete_zones = false;
+
+        for zone_id in &campaign.zones {
+            if !seen_campaign_zones.insert(zone_id.clone()) {
+                missing_or_incomplete_zones = true;
+                issues.push(ValidationIssue::InvalidCampaign {
+                    path: campaign_record.source_path.clone(),
+                    id: campaign.id.as_str().to_owned(),
+                    reason: format!("campaign lists zone '{zone_id}' more than once"),
+                });
+                continue;
+            }
+            if let Some(zone_def) = zone_defs_by_id.get(zone_id) {
+                campaign_zones.push(zone_def.clone());
+            } else if let Some(zone_path) = zone_records_by_id.get(zone_id) {
+                missing_or_incomplete_zones = true;
+                issues.push(ValidationIssue::InvalidZone {
+                    path: zone_path.clone(),
+                    id: zone_id.as_str().to_owned(),
+                    reason: "zone is referenced by campaign but is missing authored `layout`"
+                        .to_owned(),
+                });
+            } else {
+                missing_or_incomplete_zones = true;
+                issues.push(ValidationIssue::InvalidCampaign {
+                    path: campaign_record.source_path.clone(),
+                    id: campaign.id.as_str().to_owned(),
+                    reason: format!("campaign references unknown zone '{zone_id}'"),
+                });
+            }
+        }
+
+        if !missing_or_incomplete_zones && !has_duplicate_objective {
+            let domain_campaign = campaign.to_domain(campaign_zones, objective_defs);
+            if let Err(err) = CampaignCatalog::new(domain_campaign) {
+                match &err {
+                    CampaignError::ZoneNavigation { zone_id, reason } => {
+                        let path = zone_records_by_id
+                            .get(zone_id)
+                            .cloned()
+                            .unwrap_or_else(|| campaign_record.source_path.clone());
+                        issues.push(ValidationIssue::InvalidZone {
+                            path,
+                            id: zone_id.as_str().to_owned(),
+                            reason: reason.clone(),
+                        });
+                    }
+                    CampaignError::UnwalkablePoint { zone_id, detail } => {
+                        let path = zone_records_by_id
+                            .get(zone_id)
+                            .cloned()
+                            .unwrap_or_else(|| campaign_record.source_path.clone());
+                        issues.push(ValidationIssue::InvalidZone {
+                            path,
+                            id: zone_id.as_str().to_owned(),
+                            reason: detail.clone(),
+                        });
+                    }
+                    CampaignError::InvalidObjectiveDag(reason) => {
+                        let path = bundle
+                            .objectives
+                            .first()
+                            .map_or_else(|| campaign_record.source_path.clone(), |r| r.source_path.clone());
+                        issues.push(ValidationIssue::InvalidObjective {
+                            path,
+                            id: "objectives".to_owned(),
+                            reason: reason.clone(),
+                        });
+                    }
+                    CampaignError::UnknownObjective(obj_id) => {
+                        let path = objective_paths
+                            .get(obj_id)
+                            .cloned()
+                            .unwrap_or_else(|| campaign_record.source_path.clone());
+                        issues.push(ValidationIssue::InvalidObjective {
+                            path,
+                            id: obj_id.as_str().to_owned(),
+                            reason: err.to_string(),
+                        });
+                    }
+                    _ => issues.push(ValidationIssue::InvalidCampaign {
+                        path: campaign_record.source_path.clone(),
+                        id: campaign.id.as_str().to_owned(),
+                        reason: err.to_string(),
+                    }),
+                }
+            }
         }
     }
 
@@ -415,6 +653,7 @@ mod tests {
                     content_version: CURRENT_CONTENT_VERSION,
                     id: ZoneId::parse("zone.alpha")?,
                     display_name: "Alpha Sanctum".to_owned(),
+                    layout: None,
                 },
             }],
             skills: vec![LoadedRecord {
@@ -519,6 +758,8 @@ mod tests {
                     }],
                 },
             }],
+            objectives: Vec::new(),
+            campaigns: Vec::new(),
         };
 
         assert!(validate_bundle(&bundle).is_empty());
@@ -576,6 +817,8 @@ mod tests {
             items: Vec::new(),
             loot_tables: Vec::new(),
             passives: Vec::new(),
+            objectives: Vec::new(),
+            campaigns: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -639,6 +882,8 @@ mod tests {
                 },
             }],
             passives: Vec::new(),
+            objectives: Vec::new(),
+            campaigns: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -662,6 +907,7 @@ mod tests {
                         content_version: CURRENT_CONTENT_VERSION,
                         id: ZoneId::parse("zone.duplicate")?,
                         display_name: "First".to_owned(),
+                        layout: None,
                     },
                 },
                 LoadedRecord {
@@ -670,6 +916,7 @@ mod tests {
                         content_version: 99,
                         id: ZoneId::parse("zone.duplicate")?,
                         display_name: "   ".to_owned(),
+                        layout: None,
                     },
                 },
             ],
@@ -679,6 +926,8 @@ mod tests {
             items: Vec::new(),
             loot_tables: Vec::new(),
             passives: Vec::new(),
+            objectives: Vec::new(),
+            campaigns: Vec::new(),
         };
 
         let issues = validate_bundle(&bundle);
@@ -755,6 +1004,91 @@ mod tests {
             issues_missing
                 .iter()
                 .any(|i| matches!(i, ValidationIssue::InvalidPassive { .. }))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn validates_campaign_bundle_and_rejects_broken_layout_or_cycle() -> Result<(), IdError> {
+        use crate::definitions::{
+            CampaignContentDefinition, ObjectiveContentDefinition, ZoneLayoutContent,
+        };
+        let baseline = CampaignCatalog::baseline_phase6();
+        let def = baseline.definition();
+
+        let valid_bundle = ContentBundle {
+            zones: def
+                .zones
+                .iter()
+                .map(|z| LoadedRecord {
+                    source_path: PathBuf::from(format!("zones/{}.ron", z.id.as_str())),
+                    data: ZoneMetadata {
+                        content_version: CURRENT_CONTENT_VERSION,
+                        id: z.id.clone(),
+                        display_name: z.display_name.clone(),
+                        layout: Some(ZoneLayoutContent {
+                            half_extent: z.half_extent,
+                            cell_size: z.cell_size,
+                            agent_radius: z.agent_radius,
+                            max_click_clamp_radius: z.max_click_clamp_radius,
+                            default_entry: z.default_entry,
+                            obstacles: z.obstacles.clone(),
+                            transitions: z.transitions.clone(),
+                            checkpoints: z.checkpoints.clone(),
+                            location_triggers: z.location_triggers.clone(),
+                            encounters: z.encounters.clone(),
+                        }),
+                    },
+                })
+                .collect(),
+            objectives: def
+                .objectives
+                .iter()
+                .map(|o| LoadedRecord {
+                    source_path: PathBuf::from(format!("objectives/{}.ron", o.id.as_str())),
+                    data: ObjectiveContentDefinition {
+                        content_version: CURRENT_CONTENT_VERSION,
+                        id: o.id.clone(),
+                        display_name: o.display_name.clone(),
+                        description: o.description.clone(),
+                        prerequisites: o.prerequisites.clone(),
+                        requirement: o.requirement.clone(),
+                        reward: o.reward.clone(),
+                    },
+                })
+                .collect(),
+            campaigns: vec![LoadedRecord {
+                source_path: PathBuf::from("campaigns/ashen_march.ron"),
+                data: CampaignContentDefinition {
+                    content_version: CURRENT_CONTENT_VERSION,
+                    id: def.id.clone(),
+                    display_name: def.display_name.clone(),
+                    starting_zone: def.starting_zone.clone(),
+                    starting_checkpoint: def.starting_checkpoint.clone(),
+                    zones: def.zones.iter().map(|z| z.id.clone()).collect(),
+                },
+            }],
+            ..ContentBundle::default()
+        };
+        assert!(validate_bundle(&valid_bundle).is_empty());
+
+        let mut missing_layout = valid_bundle.clone();
+        missing_layout.zones[0].data.layout = None;
+        let issues = validate_bundle(&missing_layout);
+        assert!(
+            issues
+                .iter()
+                .any(|i| matches!(i, ValidationIssue::InvalidZone { .. }))
+        );
+
+        let mut cyclic = valid_bundle;
+        let last_id = cyclic.objectives[3].data.id.clone();
+        cyclic.objectives[0].data.prerequisites.push(last_id);
+        let cycle_issues = validate_bundle(&cyclic);
+        assert!(
+            cycle_issues
+                .iter()
+                .any(|i| matches!(i, ValidationIssue::InvalidObjective { .. }))
         );
         Ok(())
     }

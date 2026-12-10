@@ -478,6 +478,82 @@ impl NavGrid2d {
             .any(|obstacle| obstacle.contains_inflated(point, self.config.agent_radius))
     }
 
+    /// Alias for [`Self::is_world_point_clear`] used by save and campaign validators.
+    #[must_use]
+    pub fn is_world_walkable(&self, point: PlanarPoint) -> bool {
+        self.is_world_point_clear(point)
+    }
+
+    /// Returns `Some(point)` when `point` is walkable, or clamps into grid bounds and finds
+    /// the nearest clear walkable position (checking `max_click_clamp_radius` first, then full grid).
+    #[must_use]
+    pub fn clamp_or_find_nearest_walkable(&self, point: PlanarPoint) -> Option<PlanarPoint> {
+        if self.is_world_point_clear(point) {
+            return Some(point);
+        }
+        if !point.is_finite() {
+            return None;
+        }
+
+        let eps = (self.config.cell_size * 0.1).max(1e-4);
+        let max_x = self.config.min_x + (self.config.width as f32) * self.config.cell_size - eps;
+        let max_z = self.config.min_z + (self.config.height as f32) * self.config.cell_size - eps;
+        let clamped = PlanarPoint::new(
+            point.x.clamp(self.config.min_x, max_x.max(self.config.min_x)),
+            point.z.clamp(self.config.min_z, max_z.max(self.config.min_z)),
+        );
+        if self.is_world_point_clear(clamped) {
+            return Some(clamped);
+        }
+
+        let max_radius_sq = self.config.max_click_clamp_radius * self.config.max_click_clamp_radius;
+        let mut best_local: Option<(f32, usize, PlanarPoint)> = None;
+        let mut best_global: Option<(f32, usize, PlanarPoint)> = None;
+
+        for z in 0..self.config.height {
+            for x in 0..self.config.width {
+                let coord = GridCoord::new(x, z);
+                if !self.is_cell_walkable(coord) {
+                    continue;
+                }
+                let Some(center) = self.cell_center(coord) else {
+                    continue;
+                };
+                if !self.is_world_point_clear(center) {
+                    continue;
+                }
+                let Some(idx) = self.cell_index(coord) else {
+                    continue;
+                };
+                let dist_sq = clamped.distance_squared(center);
+                if dist_sq <= max_radius_sq {
+                    let replace = match best_local {
+                        None => true,
+                        Some((best_d, best_i, _)) => {
+                            dist_sq < best_d || (dist_sq == best_d && idx < best_i)
+                        }
+                    };
+                    if replace {
+                        best_local = Some((dist_sq, idx, center));
+                    }
+                }
+                let replace_global = match best_global {
+                    None => true,
+                    Some((best_d, best_i, _)) => {
+                        dist_sq < best_d || (dist_sq == best_d && idx < best_i)
+                    }
+                };
+                if replace_global {
+                    best_global = Some((dist_sq, idx, center));
+                }
+            }
+        }
+
+        best_local
+            .or(best_global)
+            .map(|(_, _, center)| center)
+    }
+
     /// Resolves `requested` relative to `agent_pos`, clamping obstacle clicks
     /// deterministically within `max_click_clamp_radius` to the nearest reachable
     /// walkable cell.
@@ -1311,6 +1387,33 @@ mod tests {
             PlanarPoint::new(-3.25, 3.25),
             PlanarPoint::new(3.25, 3.25),
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn clamp_or_find_nearest_walkable_handles_blocked_oob_and_nan_points() -> Result<(), NavError> {
+        let obstacles = vec![ObstacleFootprint::Circle {
+            center: PlanarPoint::new(0.0, 0.0),
+            radius: 1.35,
+        }];
+        let grid = NavGrid2d::new(courtyard_config()?, obstacles)?;
+
+        assert!(grid.is_world_walkable(PlanarPoint::new(0.0, 3.5)));
+        assert!(!grid.is_world_walkable(PlanarPoint::new(0.0, 0.0)));
+        assert_eq!(
+            grid.clamp_or_find_nearest_walkable(PlanarPoint::new(0.0, 3.5)),
+            Some(PlanarPoint::new(0.0, 3.5))
+        );
+
+        let recovered_center = grid.clamp_or_find_nearest_walkable(PlanarPoint::new(0.0, 0.0));
+        assert!(recovered_center.is_some_and(|p| grid.is_world_walkable(p)));
+
+        let recovered_oob = grid.clamp_or_find_nearest_walkable(PlanarPoint::new(100.0, -100.0));
+        assert!(recovered_oob.is_some_and(|p| grid.is_world_walkable(p)));
+        assert!(
+            grid.clamp_or_find_nearest_walkable(PlanarPoint::new(f32::NAN, 0.0))
+                .is_none()
+        );
         Ok(())
     }
 }

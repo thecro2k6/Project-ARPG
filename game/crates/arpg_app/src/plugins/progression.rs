@@ -256,7 +256,7 @@ struct XpAwardParams<'w> {
     ledger: ResMut<'w, PaidEnemyXpLedger>,
 }
 
-fn award_xp_on_enemy_death(
+pub(crate) fn award_xp_on_enemy_death(
     mut params: XpAwardParams,
     mut player_query: Query<&mut PlayerProgression, With<Player>>,
     newly_dead_enemies: Query<

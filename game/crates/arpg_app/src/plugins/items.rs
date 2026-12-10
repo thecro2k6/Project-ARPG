@@ -13,7 +13,7 @@ use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
 use arpg_domain::loot::{DeterministicRng, LootTableCatalog, roll_loot_table};
 use arpg_domain::navigation::PlanarPoint;
-use arpg_domain::save::{restore_from_save_ron, to_save_file_v3};
+use arpg_domain::save::{restore_from_save_ron, to_save_file_v4};
 use arpg_domain::stats::{
     BaseCharacterStats, CharacterStatsBreakdown, ExternalStatModifiers,
     aggregate_character_stats_with_progression,
@@ -22,8 +22,11 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
+use crate::plugins::campaign::{
+    CampaignRuntime, GameCampaignCatalog, PendingZoneReload, ZoneReloadPlan,
+};
 use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
-use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyDropMeta};
+use crate::plugins::enemy::EnemyCombatConfigComponent;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
     resolve_player_combat,
@@ -31,7 +34,7 @@ use crate::plugins::player::{
 use crate::plugins::progression::{
     GamePassiveCatalog, PaidEnemyXpLedger, PlayerProgression, ProgressionPanelState,
 };
-use crate::plugins::world::NavWorld;
+use crate::plugins::world::{NavWorld, ZoneScopedEntity};
 use crate::states::AppState;
 
 /// Writes a save through a same-directory temporary file before replacing the destination.
@@ -469,6 +472,7 @@ pub fn spawn_world_pickup(
     let entity = commands
         .spawn((
             WorldPickup { instance },
+            ZoneScopedEntity,
             WorldPickupProxy {
                 local_offset: Vec3::new(0.0, 0.28, 0.0),
                 radius: 0.55,
@@ -795,9 +799,11 @@ pub(crate) struct SaveLoadParams<'w, 's> {
     commands: Commands<'w, 'static>,
     requests: MessageReader<'w, 's, SaveLoadRequest>,
     save_config: Res<'w, SaveFileConfig>,
-    nav_world: Res<'w, NavWorld>,
     item_catalog: Res<'w, GameItemCatalog>,
     passive_catalog: Res<'w, GamePassiveCatalog>,
+    campaign_catalog: Res<'w, GameCampaignCatalog>,
+    campaign: ResMut<'w, CampaignRuntime>,
+    pending_reload: ResMut<'w, PendingZoneReload>,
     id_counter: ResMut<'w, ItemIdCounter>,
     panel_state: ResMut<'w, InventoryPanelState>,
     progression_panel: ResMut<'w, ProgressionPanelState>,
@@ -824,7 +830,6 @@ pub(crate) fn process_save_load_requests(
         With<Player>,
     >,
     world_pickups: Query<Entity, With<WorldPickup>>,
-    paid_enemy_query: Query<(Entity, &EnemyDropMeta), With<Enemy>>,
 ) {
     let Ok((
         player_entity,
@@ -861,10 +866,15 @@ pub(crate) fn process_save_load_requests(
                     &player_eq.equipment,
                     &params.item_catalog.items,
                 );
-                if let Err(err) = player_health.health.reconcile_max_health(current_breakdown.max_health) {
+                if let Err(err) =
+                    player_health
+                        .health
+                        .reconcile_max_health(current_breakdown.max_health)
+                {
                     let msg = format!("Save rejected while reconciling effective health: {err}");
                     params.panel_state.status_message = msg.clone();
-                    params.progression_panel.status_message = msg;
+                    params.progression_panel.status_message = msg.clone();
+                    params.campaign.status_message = msg;
                     continue;
                 }
                 effective_stats.breakdown = current_breakdown;
@@ -873,12 +883,13 @@ pub(crate) fn process_save_load_requests(
                 movement_mods.modifiers.action_speed_multiplier =
                     current_breakdown.action_speed_multiplier;
 
-                let dto = to_save_file_v3(
+                let dto = to_save_file_v4(
                     params.id_counter.generator,
                     &player_inv.inventory,
                     &player_eq.equipment,
                     &player_prog.progression,
                     &params.paid_enemy_xp.paid_spawn_ids,
+                    &params.campaign.state,
                     &player_health.health,
                     movement_state.state.position,
                 );
@@ -890,7 +901,8 @@ pub(crate) fn process_save_load_requests(
                     Err(err) => {
                         let msg = format!("Save serialization failed: {err}");
                         params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg;
+                        params.progression_panel.status_message = msg.clone();
+                        params.campaign.status_message = msg;
                         continue;
                     }
                 };
@@ -900,7 +912,8 @@ pub(crate) fn process_save_load_requests(
                 {
                     let msg = format!("Save failed creating directory: {err}");
                     params.panel_state.status_message = msg.clone();
-                    params.progression_panel.status_message = msg;
+                    params.progression_panel.status_message = msg.clone();
+                    params.campaign.status_message = msg;
                     continue;
                 }
                 match write_save_atomically(&params.save_config.path, encoded.as_bytes()) {
@@ -910,12 +923,14 @@ pub(crate) fn process_save_load_requests(
                             params.save_config.path.display()
                         );
                         params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg;
+                        params.progression_panel.status_message = msg.clone();
+                        params.campaign.status_message = msg;
                     }
                     Err(err) => {
                         let msg = format!("Save write failed: {err}");
                         params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg;
+                        params.progression_panel.status_message = msg.clone();
+                        params.campaign.status_message = msg;
                     }
                 }
             }
@@ -925,7 +940,17 @@ pub(crate) fn process_save_load_requests(
                         "Load rejected: passive catalog unavailable ({load_err})"
                     );
                     params.panel_state.status_message = msg.clone();
-                    params.progression_panel.status_message = msg;
+                    params.progression_panel.status_message = msg.clone();
+                    params.campaign.status_message = msg;
+                    continue;
+                }
+                if let Some(load_err) = &params.campaign_catalog.load_error {
+                    let msg = format!(
+                        "Load rejected: campaign catalog unavailable ({load_err})"
+                    );
+                    params.panel_state.status_message = msg.clone();
+                    params.progression_panel.status_message = msg.clone();
+                    params.campaign.status_message = msg;
                     continue;
                 }
                 let raw = match fs::read_to_string(&params.save_config.path) {
@@ -936,7 +961,8 @@ pub(crate) fn process_save_load_requests(
                             params.save_config.path.display()
                         );
                         params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg;
+                        params.progression_panel.status_message = msg.clone();
+                        params.campaign.status_message = msg;
                         continue;
                     }
                 };
@@ -944,15 +970,17 @@ pub(crate) fn process_save_load_requests(
                     &raw,
                     &params.item_catalog.items,
                     &params.passive_catalog.catalog,
+                    Some(&params.campaign_catalog.catalog),
                     &base_stats.base,
                     &base_stats.external,
-                    Some(params.nav_world.grid()),
+                    None,
                 ) {
                     Ok(state) => state,
                     Err(err) => {
                         let msg = format!("Load rejected invalid save: {err}");
                         params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg;
+                        params.progression_panel.status_message = msg.clone();
+                        params.campaign.status_message = msg;
                         continue;
                     }
                 };
@@ -960,11 +988,7 @@ pub(crate) fn process_save_load_requests(
                 // Apply restored state atomically once full validation passes.
                 params.id_counter.generator = restored.id_generator;
                 params.paid_enemy_xp.paid_spawn_ids = restored.paid_enemy_xp;
-                for (enemy_entity, drop_meta) in &paid_enemy_query {
-                    if params.paid_enemy_xp.paid_spawn_ids.contains(&drop_meta.spawn_id) {
-                        params.commands.entity(enemy_entity).despawn();
-                    }
-                }
+                params.campaign.state = restored.campaign;
                 player_inv.inventory = restored.inventory;
                 player_eq.equipment = restored.equipment;
                 player_prog.progression = restored.progression;
@@ -998,7 +1022,7 @@ pub(crate) fn process_save_load_requests(
                 movement_mods.modifiers.action_speed_multiplier =
                     breakdown.action_speed_multiplier;
 
-                // Clear transient courtyard world pickups when restoring a save snapshot.
+                // Clear transient world pickups when restoring a save snapshot.
                 for entity in &world_pickups {
                     params.commands.entity(entity).despawn();
                 }
@@ -1010,7 +1034,12 @@ pub(crate) fn process_save_load_requests(
                     params.save_config.path.display()
                 );
                 params.panel_state.status_message = msg.clone();
-                params.progression_panel.status_message = msg;
+                params.progression_panel.status_message = msg.clone();
+                params.pending_reload.request = Some(ZoneReloadPlan {
+                    zone_id: params.campaign.state.current_zone.clone(),
+                    position: restored.position,
+                    status_message: msg,
+                });
             }
         }
     }

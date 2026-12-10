@@ -1,13 +1,19 @@
-//! 3D courtyard environment, lighting rig, and static navigation obstacle registration.
+//! 3D zone environment, lighting rig, static navigation registration, and Phase 6 interactable markers.
 
+use arpg_domain::campaign::{CampaignRuntimeState, ZoneDefinition};
+use arpg_domain::ids::{CheckpointId, TransitionId, ZoneId};
 use arpg_domain::navigation::{NavGrid2d, NavGridConfig, ObstacleFootprint, PlanarPoint};
 use bevy::prelude::*;
 
+use crate::plugins::camera::spawn_camera;
+use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
+use crate::plugins::enemy::spawn_enemies;
+use crate::plugins::player::spawn_player;
 use crate::states::AppState;
 
-/// Half-extent of the square ground plane in local X/Z metres.
+/// Half-extent of the square Phase 1–5 courtyard ground plane in local X/Z metres.
 ///
-/// The rendered plane is 64m x 64m, centred on its local origin.
+/// The rendered courtyard plane is 64m x 64m, centred on its local origin.
 pub const GROUND_HALF_EXTENT: f32 = 32.0;
 
 /// Uniform grid cell size in metres used for Phase 1 navigation.
@@ -25,16 +31,31 @@ pub const ORIGIN_PLINTH_RADIUS: f32 = 1.35;
 /// Half-extent of each square courtyard pillar in metres (`1.1m x 1.1m`).
 pub const PILLAR_HALF_EXTENT: f32 = 0.55;
 
-/// Default walkable player spawn position (clear of the central origin plinth).
+/// Default walkable courtyard player spawn position (clear of the central origin plinth).
 pub const PLAYER_SPAWN_POSITION: Vec3 = Vec3::new(0.0, 0.0, 3.5);
 
 /// Marker component for the clickable ground plane entity (`Y = 0`).
 #[derive(Component, Debug)]
 pub struct GroundPlane;
 
+/// Marker attached to every entity belonging exclusively to the currently loaded zone.
+///
+/// Despawned atomically when transitioning between zones or reloading at a checkpoint.
+#[derive(Component, Debug)]
+pub struct ZoneScopedEntity;
+
+/// Marker attached to a spawned zone transition portal mesh to update lock/unlock colors dynamically.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct TransitionVisualMarker(pub TransitionId);
+
+/// Marker attached to a spawned checkpoint brazier mesh to highlight the active respawn anchor.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct CheckpointVisualMarker(pub CheckpointId);
+
 /// Authoritative runtime navigation grid and zone bounds resource.
 #[derive(Resource, Debug, Clone)]
 pub struct NavWorld {
+    zone_id: ZoneId,
     grid: NavGrid2d,
     half_extent: f32,
     spawn_position: Vec3,
@@ -56,12 +77,38 @@ impl NavWorld {
             Ok(grid) => grid,
             Err(err) => panic!("static courtyard navigation grid config must be valid: {err}"),
         };
+        let zone_id = match ZoneId::parse("zone.phase0_test_ground") {
+            Ok(id) => id,
+            Err(err) => panic!("built-in courtyard zone ID must parse: {err}"),
+        };
 
         Self {
+            zone_id,
             grid,
             half_extent: GROUND_HALF_EXTENT,
             spawn_position: PLAYER_SPAWN_POSITION,
         }
+    }
+
+    /// Builds a [`NavWorld`] directly from a validated Phase 6 [`ZoneDefinition`].
+    #[must_use]
+    pub fn from_zone(zone: &ZoneDefinition) -> Self {
+        let grid = match zone.build_nav_grid() {
+            Ok(grid) => grid,
+            Err(err) => panic!("zone '{}' navigation grid must be valid: {err}", zone.id),
+        };
+        Self {
+            zone_id: zone.id.clone(),
+            grid,
+            half_extent: zone.half_extent,
+            spawn_position: Vec3::new(zone.default_entry.x, 0.0, zone.default_entry.z),
+        }
+    }
+
+    /// Returns the active zone identifier owning this navigation grid.
+    #[must_use]
+    pub const fn zone_id(&self) -> &ZoneId {
+        &self.zone_id
     }
 
     /// Returns the underlying pure-domain 2D navigation grid.
@@ -70,13 +117,13 @@ impl NavWorld {
         &self.grid
     }
 
-    /// Returns the half-extent of the active square courtyard in metres.
+    /// Returns the half-extent of the active square zone in metres.
     #[must_use]
     pub const fn half_extent(&self) -> f32 {
         self.half_extent
     }
 
-    /// Returns the validated walkable player spawn position.
+    /// Returns the validated walkable default entry position for the active zone.
     #[must_use]
     pub const fn spawn_position(&self) -> Vec3 {
         self.spawn_position
@@ -106,7 +153,7 @@ pub fn courtyard_obstacles() -> Vec<ObstacleFootprint> {
     obstacles
 }
 
-/// Spawns the ground plane, lighting, landmarks, and courtyard navigation grid.
+/// Spawns the ground plane, lighting, landmarks, and zone navigation grid.
 #[derive(Debug, Clone, Copy)]
 pub struct WorldPlugin {
     /// Enables debug gizmo axes rendering (disable in headless tests without `GizmoPlugin`).
@@ -139,7 +186,13 @@ impl Plugin for WorldPlugin {
                 brightness: 260.0,
                 ..default()
             })
-            .add_systems(OnEnter(AppState::InWorld), setup_test_environment);
+            .add_systems(
+                OnEnter(AppState::InWorld),
+                setup_test_environment
+                    .before(spawn_player)
+                    .before(spawn_camera)
+                    .before(spawn_enemies),
+            );
 
         if self.enable_gizmos {
             app.add_systems(Update, draw_origin_axes.run_if(in_state(AppState::InWorld)));
@@ -147,51 +200,50 @@ impl Plugin for WorldPlugin {
     }
 }
 
-fn setup_test_environment(
-    mut commands: Commands,
-    meshes: Option<ResMut<Assets<Mesh>>>,
-    materials: Option<ResMut<Assets<StandardMaterial>>>,
+/// Spawns ground plane, static obstacles, transition gates, checkpoints, and location trigger markers
+/// tagged with [`ZoneScopedEntity`] so zone swaps despawn them cleanly.
+pub(crate) fn spawn_zone_environment(
+    commands: &mut Commands,
+    zone: &ZoneDefinition,
+    campaign_state: &CampaignRuntimeState,
+    meshes: Option<&mut Assets<Mesh>>,
+    materials: Option<&mut Assets<StandardMaterial>>,
 ) {
-    let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
+    let (Some(meshes), Some(materials)) = (meshes, materials) else {
         commands.spawn((
             GroundPlane,
+            ZoneScopedEntity,
             Transform::default(),
             GlobalTransform::default(),
         ));
         return;
     };
 
-    // Ground plane (64m x 64m dark basalt courtyard at Y = 0)
+    let size = zone.half_extent * 2.0;
+    let ground_color = match zone.id.as_str() {
+        "zone.forgotten_ruins" => Color::srgb(0.12, 0.14, 0.13),
+        "zone.obsidian_sanctum" => Color::srgb(0.11, 0.10, 0.15),
+        _ => Color::srgb(0.11, 0.13, 0.16),
+    };
     let ground_material = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.11, 0.13, 0.16),
+        base_color: ground_color,
         perceptual_roughness: 0.88,
         metallic: 0.05,
         ..default()
     });
     commands.spawn((
         GroundPlane,
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(64.0, 64.0))),
+        ZoneScopedEntity,
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(size, size))),
         MeshMaterial3d(ground_material),
     ));
 
-    // Directional key light with controlled shadow settings (GTX 970 budget conscious)
-    commands.spawn((
-        DirectionalLight {
-            color: Color::srgb(1.0, 0.90, 0.78),
-            illuminance: 10_000.0,
-            shadow_maps_enabled: true,
-            ..default()
-        },
-        Transform::from_xyz(12.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
-    ));
-
-    // Origin plinth & amber marker spire at (0, 0, 0)
-    let plinth_mat = materials.add(StandardMaterial {
+    let obstacle_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.22, 0.25, 0.30),
         perceptual_roughness: 0.75,
         ..default()
     });
-    let origin_spire_mat = materials.add(StandardMaterial {
+    let spire_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.85, 0.48, 0.12),
         emissive: LinearRgba::rgb(0.95, 0.42, 0.05),
         perceptual_roughness: 0.25,
@@ -199,27 +251,152 @@ fn setup_test_environment(
         ..default()
     });
 
-    commands.spawn((
-        Mesh3d(meshes.add(Cylinder::new(ORIGIN_PLINTH_RADIUS, 0.22))),
-        MeshMaterial3d(plinth_mat.clone()),
-        Transform::from_xyz(0.0, 0.11, 0.0),
-    ));
-    commands.spawn((
-        Mesh3d(meshes.add(Cuboid::new(0.36, 0.90, 0.36))),
-        MeshMaterial3d(origin_spire_mat),
-        Transform::from_xyz(0.0, 0.67, 0.0),
-    ));
+    for obstacle in &zone.obstacles {
+        match *obstacle {
+            ObstacleFootprint::Circle { center, radius } => {
+                commands.spawn((
+                    ZoneScopedEntity,
+                    Mesh3d(meshes.add(Cylinder::new(radius, 0.22))),
+                    MeshMaterial3d(obstacle_mat.clone()),
+                    Transform::from_xyz(center.x, 0.11, center.z),
+                ));
+                commands.spawn((
+                    ZoneScopedEntity,
+                    Mesh3d(meshes.add(Cuboid::new(0.36, 0.90, 0.36))),
+                    MeshMaterial3d(spire_mat.clone()),
+                    Transform::from_xyz(center.x, 0.67, center.z),
+                ));
+            }
+            ObstacleFootprint::Aabb {
+                center,
+                half_extents,
+            } => {
+                commands.spawn((
+                    ZoneScopedEntity,
+                    Mesh3d(meshes.add(Cuboid::new(
+                        half_extents.x * 2.0,
+                        2.8,
+                        half_extents.z * 2.0,
+                    ))),
+                    MeshMaterial3d(obstacle_mat.clone()),
+                    Transform::from_xyz(center.x, 1.4, center.z),
+                ));
+            }
+        }
+    }
 
-    // Minimal courtyard reference pillars for spatial framing and obstacle navigation
-    let pillar_size = PILLAR_HALF_EXTENT * 2.0;
-    let pillar_mesh = meshes.add(Cuboid::new(pillar_size, 2.8, pillar_size));
-    for (x, z) in [(-7.5, -7.5), (7.5, -7.5), (-7.5, 7.5), (7.5, 7.5)] {
+    // Spawn interactive zone transition portals.
+    for tr in &zone.transitions {
+        let unlocked = campaign_state.is_transition_unlocked(tr);
+        let mat = materials.add(StandardMaterial {
+            base_color: if unlocked {
+                Color::srgb(0.18, 0.78, 0.72)
+            } else {
+                Color::srgb(0.62, 0.22, 0.14)
+            },
+            emissive: if unlocked {
+                LinearRgba::rgb(0.25, 1.35, 1.25)
+            } else {
+                LinearRgba::rgb(0.85, 0.20, 0.10)
+            },
+            perceptual_roughness: 0.25,
+            ..default()
+        });
         commands.spawn((
-            Mesh3d(pillar_mesh.clone()),
-            MeshMaterial3d(plinth_mat.clone()),
-            Transform::from_xyz(x, 1.4, z),
+            ZoneScopedEntity,
+            TransitionVisualMarker(tr.id.clone()),
+            Mesh3d(meshes.add(Cylinder::new(0.75, 1.65))),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(tr.position.x, 0.825, tr.position.z),
         ));
     }
+
+    // Spawn interactive zone checkpoint braziers.
+    for chk in &zone.checkpoints {
+        let is_active = campaign_state.active_checkpoint.as_ref() == Some(&chk.id);
+        let mat = materials.add(StandardMaterial {
+            base_color: if is_active {
+                Color::srgb(0.95, 0.72, 0.16)
+            } else {
+                Color::srgb(0.32, 0.34, 0.40)
+            },
+            emissive: if is_active {
+                LinearRgba::rgb(1.45, 0.92, 0.18)
+            } else {
+                LinearRgba::rgb(0.12, 0.14, 0.18)
+            },
+            perceptual_roughness: 0.3,
+            ..default()
+        });
+        commands.spawn((
+            ZoneScopedEntity,
+            CheckpointVisualMarker(chk.id.clone()),
+            Mesh3d(meshes.add(Cylinder::new(0.50, 1.10))),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(chk.position.x, 0.55, chk.position.z),
+        ));
+    }
+
+    // Spawn walkable landmark trigger daises.
+    for loc in &zone.location_triggers {
+        let mat = materials.add(StandardMaterial {
+            base_color: Color::srgb(0.26, 0.72, 0.98),
+            emissive: LinearRgba::rgb(0.35, 1.05, 1.65),
+            perceptual_roughness: 0.2,
+            ..default()
+        });
+        commands.spawn((
+            ZoneScopedEntity,
+            Mesh3d(meshes.add(Cylinder::new((loc.trigger_radius * 0.45).max(0.8), 0.08))),
+            MeshMaterial3d(mat),
+            Transform::from_xyz(loc.position.x, 0.04, loc.position.z),
+        ));
+    }
+}
+
+fn setup_test_environment(
+    mut commands: Commands,
+    campaign_catalog: Res<GameCampaignCatalog>,
+    campaign: Res<CampaignRuntime>,
+    mut nav_world: ResMut<NavWorld>,
+    existing_lights: Query<(), With<DirectionalLight>>,
+    mut meshes: Option<ResMut<Assets<Mesh>>>,
+    mut materials: Option<ResMut<Assets<StandardMaterial>>>,
+) {
+    if existing_lights.is_empty() && meshes.is_some() {
+        commands.spawn((
+            DirectionalLight {
+                color: Color::srgb(1.0, 0.90, 0.78),
+                illuminance: 10_000.0,
+                shadow_maps_enabled: true,
+                ..default()
+            },
+            Transform::from_xyz(12.0, 20.0, 10.0).looking_at(Vec3::ZERO, Vec3::Y),
+        ));
+    }
+
+    let Some(zone_def) = campaign_catalog
+        .catalog
+        .zone(&campaign.state.current_zone)
+    else {
+        *nav_world = NavWorld::courtyard();
+        commands.spawn((
+            GroundPlane,
+            ZoneScopedEntity,
+            Transform::default(),
+            GlobalTransform::default(),
+        ));
+        return;
+    };
+
+    *nav_world = NavWorld::from_zone(zone_def);
+    spawn_zone_environment(
+        &mut commands,
+        zone_def,
+        &campaign.state,
+        meshes.as_deref_mut(),
+        materials.as_deref_mut(),
+    );
 }
 
 fn draw_origin_axes(mut gizmos: Gizmos) {

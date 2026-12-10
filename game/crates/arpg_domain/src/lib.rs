@@ -5,6 +5,7 @@
 
 pub mod action;
 pub mod attributes;
+pub mod campaign;
 pub mod combat;
 pub mod equipment;
 pub mod evade;

@@ -9,6 +9,7 @@ use bevy::window::PrimaryWindow;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
+use crate::plugins::campaign::{RespawnAtCheckpointRequest, ZoneInteractRequest};
 use crate::plugins::combat::{
     CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy, area_burst_id,
     basic_strike_id, evade_id, heavy_strike_id,
@@ -19,14 +20,14 @@ use crate::plugins::items::{
 };
 use crate::plugins::player::Player;
 use crate::plugins::progression::ProgressionPanelState;
-use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane};
+use crate::plugins::world::{GROUND_HALF_EXTENT, GroundPlane, NavWorld};
 use crate::states::AppState;
 
 /// Minimum absolute dot product between ray direction and plane normal to avoid
 /// parallel or extreme near-horizon intersections.
 const MIN_RAY_PLANE_DOT: f32 = 1e-4;
 
-/// Configurable mouse and keyboard bindings for Phase 3–5 combat, pickups, UI, progression, and saves.
+/// Configurable mouse and keyboard bindings for Phase 3–6 combat, pickups, UI, progression, zones, and saves.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionBindings {
     /// Mouse button binding for Basic Strike (default: `MouseButton::Right`).
@@ -41,11 +42,15 @@ pub struct ActionBindings {
     pub evade_key: KeyCode,
     /// Keyboard binding to pick up the nearest nearby world drop (default: `KeyCode::KeyF`).
     pub pickup_key: KeyCode,
+    /// Keyboard binding to interact with a nearby zone transition or checkpoint (default: `KeyCode::KeyE`).
+    pub interact_key: KeyCode,
+    /// Keyboard binding to recover at the active checkpoint while dead (default: `KeyCode::KeyR`).
+    pub respawn_key: KeyCode,
     /// Keyboard binding to toggle the Inventory & Equipment panel (default: `KeyCode::KeyI`).
     pub toggle_inventory_key: KeyCode,
     /// Keyboard binding to toggle the Character Progression panel (default: `KeyCode::KeyP`).
     pub toggle_progression_key: KeyCode,
-    /// Keyboard binding to save character inventory/equipment/progression/health state (default: `KeyCode::F5`).
+    /// Keyboard binding to save character inventory/equipment/progression/campaign/health state (default: `KeyCode::F5`).
     pub save_key: KeyCode,
     /// Keyboard binding to load saved state (default: `KeyCode::F9`).
     pub load_key: KeyCode,
@@ -60,6 +65,8 @@ impl Default for ActionBindings {
             area_burst_key: KeyCode::KeyW,
             evade_key: KeyCode::Space,
             pickup_key: KeyCode::KeyF,
+            interact_key: KeyCode::KeyE,
+            respawn_key: KeyCode::KeyR,
             toggle_inventory_key: KeyCode::KeyI,
             toggle_progression_key: KeyCode::KeyP,
             save_key: KeyCode::F5,
@@ -343,6 +350,8 @@ struct InputWriters<'w> {
     action_requests: MessageWriter<'w, PlayerActionRequest>,
     pickup_requests: MessageWriter<'w, PickupInteractRequest>,
     save_requests: MessageWriter<'w, SaveLoadRequest>,
+    zone_interact_requests: MessageWriter<'w, ZoneInteractRequest>,
+    respawn_requests: MessageWriter<'w, RespawnAtCheckpointRequest>,
 }
 
 fn spawn_click_marker(
@@ -403,6 +412,29 @@ pub fn evaluate_pointer_ray<I>(
 where
     I: IntoIterator<Item = (Entity, Vec3, f32)>,
 {
+    evaluate_pointer_ray_bounded(
+        ray,
+        is_held,
+        pointer_state,
+        ground_transform,
+        GROUND_HALF_EXTENT,
+        enemy_candidates,
+    )
+}
+
+/// Evaluates an unprojected world ray against living enemy proxies first and falls back
+/// to square ground bounds defined by `ground_half_extent`.
+pub fn evaluate_pointer_ray_bounded<I>(
+    ray: Ray3d,
+    is_held: bool,
+    pointer_state: &mut PointerActionState,
+    ground_transform: &GlobalTransform,
+    ground_half_extent: f32,
+    enemy_candidates: I,
+) -> PointerRayOutcome
+where
+    I: IntoIterator<Item = (Entity, Vec3, f32)>,
+{
     if is_held && pointer_state.mode == LmbCaptureMode::EnemyClick {
         return PointerRayOutcome::Ignored;
     }
@@ -417,7 +449,7 @@ where
 
     if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
         let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
-        if !is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT) {
+        if !is_within_ground_bounds(local_pos, ground_half_extent) {
             debug!("Ignored ground cursor sample outside the finite ground plane");
             return PointerRayOutcome::Ignored;
         }
@@ -435,10 +467,11 @@ where
     PointerRayOutcome::Ignored
 }
 
-/// Samples cursor raycasts, UI input capture, global Phase 4 shortcuts, and world actions.
+/// Samples cursor raycasts, UI input capture, global Phase 4–6 shortcuts, and world actions.
 #[derive(SystemParam)]
 pub(crate) struct InputStateParams<'w> {
     bindings: Res<'w, ActionBindings>,
+    nav_world: Res<'w, NavWorld>,
     cursor_aim: ResMut<'w, CursorWorldAim>,
     pointer_state: ResMut<'w, PointerActionState>,
     panel_state: ResMut<'w, InventoryPanelState>,
@@ -479,6 +512,9 @@ pub(crate) fn handle_ground_click(
     if let Ok(player_health) = queries.player_query.single()
         && player_health.health.is_dead()
     {
+        if keys.just_pressed(state.bindings.respawn_key) {
+            writers.respawn_requests.write(RespawnAtCheckpointRequest);
+        }
         state.pointer_state.mode = LmbCaptureMode::Idle;
         state.cursor_aim.world_position = None;
         return;
@@ -494,6 +530,7 @@ pub(crate) fn handle_ground_click(
         return;
     }
 
+    let ground_half_extent = state.nav_world.half_extent();
     let maybe_ray = if let (Ok(window), Ok((camera, camera_transform)), Ok(ground_transform)) = (
         queries.window_query.single(),
         queries.camera_query.single(),
@@ -505,7 +542,7 @@ pub(crate) fn handle_ground_click(
         let ground_normal = ground_transform.up().as_vec3();
         let bounded_hit = ray_ground_intersection(ray, ground_origin, ground_normal).filter(|hit| {
             let local_pos = ground_transform.affine().inverse().transform_point3(*hit);
-            is_within_ground_bounds(local_pos, GROUND_HALF_EXTENT)
+            is_within_ground_bounds(local_pos, ground_half_extent)
         });
         state.cursor_aim.world_position = bounded_hit;
         Some((ray, ground_transform))
@@ -579,11 +616,12 @@ pub(crate) fn handle_ground_click(
                             (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
                         });
 
-                    match evaluate_pointer_ray(
+                    match evaluate_pointer_ray_bounded(
                         ray,
                         is_held,
                         &mut state.pointer_state,
                         ground_transform,
+                        ground_half_extent,
                         candidates,
                     ) {
                         PointerRayOutcome::SelectedEnemy(enemy) => {
@@ -621,6 +659,9 @@ pub(crate) fn handle_ground_click(
             target: None,
             approach_if_far: false,
         });
+    }
+    if keys.just_pressed(state.bindings.interact_key) {
+        writers.zone_interact_requests.write(ZoneInteractRequest);
     }
 
     let aim_planar = state.cursor_aim.planar();
@@ -698,6 +739,8 @@ mod tests {
         assert_eq!(bindings.heavy_strike_key, KeyCode::KeyQ);
         assert_eq!(bindings.area_burst_key, KeyCode::KeyW);
         assert_eq!(bindings.evade_key, KeyCode::Space);
+        assert_eq!(bindings.interact_key, KeyCode::KeyE);
+        assert_eq!(bindings.respawn_key, KeyCode::KeyR);
 
         let empty_aim = CursorWorldAim::default();
         assert!(empty_aim.planar().is_none());

@@ -205,6 +205,48 @@ define_namespaced_id!(
     "Strongly typed identifier for a data-driven passive progression node."
 );
 
+define_namespaced_id!(
+    CampaignId,
+    "campaign",
+    "Strongly typed identifier for a connected campaign progression slice."
+);
+
+define_namespaced_id!(
+    TransitionId,
+    "tr",
+    "Strongly typed identifier for an authored interactive zone transition."
+);
+
+define_namespaced_id!(
+    CheckpointId,
+    "chk",
+    "Strongly typed identifier for an authored zone respawn checkpoint."
+);
+
+define_namespaced_id!(
+    LocationTriggerId,
+    "loc",
+    "Strongly typed identifier for an authored campaign location trigger."
+);
+
+define_namespaced_id!(
+    ObjectiveId,
+    "obj",
+    "Strongly typed identifier for a data-driven campaign objective node."
+);
+
+define_namespaced_id!(
+    EncounterId,
+    "enc",
+    "Strongly typed identifier for a named authored enemy encounter."
+);
+
+define_namespaced_id!(
+    RewardId,
+    "rew",
+    "Strongly typed identifier for an idempotent campaign or encounter reward."
+);
+
 /// Error returned when constructing or incrementing a runtime [`ItemInstanceId`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceIdError {
@@ -415,6 +457,34 @@ mod tests {
         let passive = PassiveNodeId::parse("passive.battle_origin")?;
         assert_eq!(passive.as_str(), "passive.battle_origin");
         assert!(PassiveNodeId::parse("skill.battle_origin").is_err());
+
+        let campaign = CampaignId::parse("campaign.ashen_march")?;
+        assert_eq!(campaign.as_str(), "campaign.ashen_march");
+        assert!(CampaignId::parse("zone.ashen_march").is_err());
+
+        let tr = TransitionId::parse("tr.courtyard_to_ruins")?;
+        assert_eq!(tr.as_str(), "tr.courtyard_to_ruins");
+        assert!(TransitionId::parse("chk.courtyard_to_ruins").is_err());
+
+        let chk = CheckpointId::parse("chk.courtyard_brazier")?;
+        assert_eq!(chk.as_str(), "chk.courtyard_brazier");
+        assert!(CheckpointId::parse("tr.courtyard_brazier").is_err());
+
+        let loc = LocationTriggerId::parse("loc.sanctum_reliquary")?;
+        assert_eq!(loc.as_str(), "loc.sanctum_reliquary");
+        assert!(LocationTriggerId::parse("zone.sanctum_reliquary").is_err());
+
+        let obj = ObjectiveId::parse("obj.clear_courtyard")?;
+        assert_eq!(obj.as_str(), "obj.clear_courtyard");
+        assert!(ObjectiveId::parse("enc.clear_courtyard").is_err());
+
+        let enc = EncounterId::parse("enc.courtyard_vanguard")?;
+        assert_eq!(enc.as_str(), "enc.courtyard_vanguard");
+        assert!(EncounterId::parse("obj.courtyard_vanguard").is_err());
+
+        let rew = RewardId::parse("rew.courtyard_cleared")?;
+        assert_eq!(rew.as_str(), "rew.courtyard_cleared");
+        assert!(RewardId::parse("item.courtyard_cleared").is_err());
         Ok(())
     }
 

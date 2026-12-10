@@ -101,7 +101,7 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn spawn_player(
+pub(crate) fn spawn_player(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
     meshes: Option<ResMut<Assets<Mesh>>>,

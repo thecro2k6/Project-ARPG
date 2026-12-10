@@ -247,7 +247,7 @@ fn build_projection(config: &CameraConfig) -> Projection {
     }
 }
 
-fn spawn_camera(
+pub(crate) fn spawn_camera(
     mut commands: Commands,
     config: Res<CameraConfig>,
     follow_config: Res<CameraFollowConfig>,

@@ -9,8 +9,8 @@ use bevy::transform::TransformPlugin;
 use bevy::window::WindowResolution;
 
 use crate::plugins::{
-    CameraPlugin, CombatPlugin, CorePlugin, EnemyPlugin, InputPlugin, InventoryUiPlugin,
-    ItemsPlugin, PlayerPlugin, ProgressionPlugin, WorldPlugin,
+    CameraPlugin, CampaignPlugin, CombatPlugin, CorePlugin, EnemyPlugin, InputPlugin,
+    InventoryUiPlugin, ItemsPlugin, PlayerPlugin, ProgressionPlugin, WorldPlugin,
 };
 
 /// Builds the full graphical Bevy application for Project ARPG.
@@ -22,7 +22,7 @@ pub fn build_app() -> App {
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: "Project ARPG — Phase 5".to_owned(),
+                    title: "Project ARPG — Phase 6".to_owned(),
                     resolution: WindowResolution::new(1920, 1080),
                     ..default()
                 }),
@@ -45,6 +45,7 @@ pub fn build_app() -> App {
         ItemsPlugin,
         InventoryUiPlugin::default(),
         ProgressionPlugin::default(),
+        CampaignPlugin::default(),
     ));
 
     app
@@ -58,7 +59,7 @@ pub fn build_headless_app() -> App {
     app
 }
 
-/// Builds a headless Bevy application running the full Phase 5 gameplay plugins
+/// Builds a headless Bevy application running the full Phase 6 gameplay plugins
 /// (`Input -> Navigation -> Movement -> Combat -> CameraFollow -> VisualSync`) without
 /// requiring a GPU window or rendering backend.
 #[must_use]
@@ -79,6 +80,7 @@ pub fn build_headless_gameplay_app() -> App {
         ItemsPlugin,
         InventoryUiPlugin::headless(),
         ProgressionPlugin::headless(),
+        CampaignPlugin::headless(),
     ));
     app
 }
@@ -94,18 +96,25 @@ mod tests {
 
     use arpg_domain::action::ActionPhase;
     use arpg_domain::attributes::AttributeId;
+    use arpg_domain::campaign::ObjectiveStatus;
     use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
-    use arpg_domain::ids::{EnemySpawnId, ItemDefinitionId, PassiveNodeId};
+    use arpg_domain::ids::{
+        CheckpointId, EncounterId, EnemySpawnId, ItemDefinitionId, ObjectiveId, PassiveNodeId,
+        ZoneId,
+    };
     use arpg_domain::inventory::INVENTORY_CAPACITY;
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
-    use arpg_domain::save::{to_save_file_v1, to_save_file_v3};
+    use arpg_domain::save::{SAVE_SCHEMA_VERSION, to_save_file_v1, to_save_file_v2, to_save_file_v3};
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
     use crate::plugins::camera::{
         CameraConfig, CameraFollowConfig, CameraTarget, MainCamera, compute_camera_transform,
+    };
+    use crate::plugins::campaign::{
+        CampaignRuntime, GameCampaignCatalog, RespawnAtCheckpointRequest, ZoneInteractRequest,
     };
     use crate::plugins::combat::{
         ActionAnticipationState, AreaBurstCueState, AttackCueState, CombatTargetSelection,
@@ -131,7 +140,7 @@ mod tests {
         EnemyXpAwarded, PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression, ProgressionCommandRequest,
         ProgressionPanelState,
     };
-    use crate::plugins::world::{GroundPlane, NavWorld};
+    use crate::plugins::world::{GroundPlane, NavWorld, ZoneScopedEntity};
     use crate::states::AppState;
 
     fn setup_in_world_gameplay_app() -> App {
@@ -1415,6 +1424,7 @@ mod tests {
             let id = world
                 .spawn((
                     WorldPickup { instance },
+                    ZoneScopedEntity,
                     crate::plugins::items::WorldPickupProxy {
                         local_offset: Vec3::new(0.0, 0.28, 0.0),
                         radius: 0.55,
@@ -2454,15 +2464,16 @@ mod tests {
             .paid_spawn_ids
             .insert(paid_spawn_id.clone());
 
-        // Save V3 snapshot, including the persistent enemy XP ledger.
+        // Save V4 snapshot, including progression, paid enemy XP ledger, and campaign state.
         app.world_mut().write_message(SaveLoadRequest::Save);
         app.update();
         let Ok(saved_text) = std::fs::read_to_string(&save_path) else {
-            panic!("expected V2 save file on disk");
+            panic!("expected V4 save file on disk");
         };
-        assert!(saved_text.contains("schema_version: 3"));
+        assert!(saved_text.contains(&format!("schema_version: {SAVE_SCHEMA_VERSION}")));
         assert!(saved_text.contains("paid_enemy_xp:"));
         assert!(saved_text.contains("progression:"));
+        assert!(saved_text.contains("campaign:"));
 
         // Clear the in-memory ledger and mutate player state, then reload V3 snapshot.
         app.world_mut()
@@ -2562,5 +2573,766 @@ mod tests {
         }
 
         let _ = std::fs::remove_file(&save_path);
+    }
+
+    fn zone_id(raw: &str) -> ZoneId {
+        let Ok(id) = ZoneId::parse(raw) else {
+            panic!("invalid test ZoneId literal: {raw}");
+        };
+        id
+    }
+
+    fn objective_id(raw: &str) -> ObjectiveId {
+        let Ok(id) = ObjectiveId::parse(raw) else {
+            panic!("invalid test ObjectiveId literal: {raw}");
+        };
+        id
+    }
+
+    fn encounter_id(raw: &str) -> EncounterId {
+        let Ok(id) = EncounterId::parse(raw) else {
+            panic!("invalid test EncounterId literal: {raw}");
+        };
+        id
+    }
+
+    fn checkpoint_id(raw: &str) -> CheckpointId {
+        let Ok(id) = CheckpointId::parse(raw) else {
+            panic!("invalid test CheckpointId literal: {raw}");
+        };
+        id
+    }
+
+    fn enemy_by_spawn_id(app: &mut App, spawn_raw: &str) -> Entity {
+        let mut query = app
+            .world_mut()
+            .query_filtered::<(Entity, &EnemyDropMeta), With<Enemy>>();
+        for (entity, meta) in query.iter(app.world()) {
+            if meta.spawn_id.as_str() == spawn_raw {
+                return entity;
+            }
+        }
+        panic!("expected enemy with spawn_id {spawn_raw}");
+    }
+
+    fn defeat_enemy_via_combat(app: &mut App, target: Entity, safe_park: Vec3) {
+        let living_others: Vec<Entity> = {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(Entity, &CombatantHealth), With<Enemy>>();
+            q.iter(app.world())
+                .filter(|(e, hp)| *e != target && hp.health.is_alive())
+                .map(|(e, _)| e)
+                .collect()
+        };
+        for other in living_others {
+            teleport_enemy(app, other, safe_park);
+        }
+
+        // Wait until any previous skill cooldown/recovery clears before starting.
+        for _ in 0..80 {
+            if player_action_phase(app) == ActionPhase::Idle {
+                break;
+            }
+            app.update();
+        }
+
+        teleport_enemy(app, target, Vec3::new(0.0, 0.0, -4.5));
+        teleport_player(app, Vec3::new(0.0, 0.0, -3.0));
+        for _ in 0..3 {
+            if app.world().get::<CombatantDead>(target).is_some() {
+                return;
+            }
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: heavy_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..85 {
+                app.update();
+            }
+        }
+        for _ in 0..5 {
+            if app.world().get::<CombatantDead>(target).is_some() {
+                return;
+            }
+            app.world_mut().write_message(PlayerActionRequest {
+                skill_id: basic_strike_id(),
+                cursor_world_aim: Some(PlanarPoint::new(0.0, -4.5)),
+            });
+            for _ in 0..35 {
+                app.update();
+            }
+        }
+        assert!(
+            app.world().get::<CombatantDead>(target).is_some(),
+            "expected enemy {target:?} to be defeated via combat"
+        );
+    }
+
+    fn enter_forgotten_ruins_from_courtyard(app: &mut App) {
+        let stalker = enemy_by_spawn_id(app, "spawn.courtyard_ashen_stalker");
+        let mauler = enemy_by_spawn_id(app, "spawn.courtyard_ashen_mauler");
+        defeat_enemy_via_combat(app, stalker, Vec3::new(0.0, 0.0, -24.0));
+        defeat_enemy_via_combat(app, mauler, Vec3::new(0.0, 0.0, -24.0));
+        teleport_player(app, Vec3::new(0.0, 0.0, -13.0));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+    }
+
+    #[test]
+    fn locked_gate_blocks_until_courtyard_cleared_then_transition_swaps_zone_and_snaps_camera() {
+        let mut app = setup_in_world_gameplay_app();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.clear_courtyard")),
+            ObjectiveStatus::Active
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.enter_ruins")),
+            ObjectiveStatus::NotStarted
+        );
+
+        // Attempting to cross Ruins Gate while Courtyard Vanguard is undefeated stays blocked.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -13.0));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .status_message
+                .contains("Locked")
+        );
+
+        // Defeat both Courtyard enemies -> encounter clears, objective completes, Ruins Gate unlocks.
+        let stalker = enemy_by_spawn_id(&mut app, "spawn.courtyard_ashen_stalker");
+        let mauler = enemy_by_spawn_id(&mut app, "spawn.courtyard_ashen_mauler");
+        defeat_enemy_via_combat(&mut app, stalker, Vec3::new(0.0, 0.0, -24.0));
+        defeat_enemy_via_combat(&mut app, mauler, Vec3::new(0.0, 0.0, -24.0));
+
+        // 60 + 110 (kills) + 25 (encounter) + 40 (objective) = 235 total XP -> Level 2 with 135 XP.
+        let prog_after_clear = player_progression_snapshot(&mut app);
+        assert_eq!(prog_after_clear.level(), 2);
+        assert_eq!(prog_after_clear.xp(), 135);
+        assert!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .cleared_encounters
+                .contains(&encounter_id("enc.courtyard_vanguard"))
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.clear_courtyard")),
+            ObjectiveStatus::Completed
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.enter_ruins")),
+            ObjectiveStatus::Active
+        );
+
+        // Advancing extra frames never duplicates encounter or objective XP.
+        for _ in 0..50 {
+            app.update();
+        }
+        assert_eq!(player_progression_snapshot(&mut app).xp(), 135);
+
+        // Seed transient combat/nav/pickup state before crossing the gate to verify atomic cleanup.
+        let shard = make_catalog_item(&mut app, "item.ashen_shard", ItemRarity::Normal);
+        let _ = spawn_pickup_at(&mut app, PlanarPoint::new(1.0, 4.0), shard);
+        app.world_mut()
+            .resource_mut::<GroundSelection>()
+            .last_world_position = Some(Vec3::new(2.0, 0.0, 2.0));
+        app.world_mut()
+            .resource_mut::<CombatTargetSelection>()
+            .selected_enemy = Some(stalker);
+        app.world_mut().resource_mut::<AreaBurstCueState>().active = true;
+        app.world_mut().resource_mut::<EvadeCueState>().active = true;
+
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -13.0));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+
+        // Single-frame atomic swap to Forgotten Ruins + immediate camera snap + Ruins spawns.
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(
+            app.world().resource::<NavWorld>().zone_id(),
+            &zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 34.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(0.0, 0.0, 14.0));
+        assert_eq!(
+            app.world().resource::<CameraTarget>().position,
+            Vec3::new(0.0, 0.0, 14.0)
+        );
+        let expected_cam = compute_camera_transform(
+            Vec3::new(0.0, 0.0, 14.0),
+            app.world().resource::<CameraConfig>(),
+        );
+        let mut cam_q = app
+            .world_mut()
+            .query_filtered::<&Transform, With<MainCamera>>();
+        let Ok(cam_tf) = cam_q.single(app.world()) else {
+            panic!("expected single MainCamera");
+        };
+        assert!((cam_tf.translation - expected_cam.translation).length() < 1e-4);
+
+        assert!(world_pickup_entities(&mut app).is_empty());
+        assert!(
+            app.world()
+                .resource::<GroundSelection>()
+                .last_world_position
+                .is_none()
+        );
+        assert!(
+            app.world()
+                .resource::<CombatTargetSelection>()
+                .selected_enemy
+                .is_none()
+        );
+        assert!(!app.world().resource::<AreaBurstCueState>().active);
+        assert!(!app.world().resource::<EvadeCueState>().active);
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.enter_ruins")),
+            ObjectiveStatus::Completed
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.break_ruins_blockade")),
+            ObjectiveStatus::Active
+        );
+        assert_eq!(player_progression_snapshot(&mut app).xp(), 165);
+        assert_eq!(enemy_entities(&mut app).len(), 4);
+    }
+
+    #[test]
+    fn zone_revisit_preserves_cleared_encounters_and_prevents_duplicate_xp_or_spawns() {
+        let mut app = setup_in_world_gameplay_app();
+        enter_forgotten_ruins_from_courtyard(&mut app);
+        let xp_before_return = player_progression_snapshot(&mut app).xp();
+
+        // Take return portal from Forgotten Ruins back to Ashen Courtyard.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, 16.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 32.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(0.0, 0.0, -11.0));
+        assert!(
+            enemy_entities(&mut app).is_empty(),
+            "cleared Courtyard encounter must not respawn on revisit"
+        );
+        assert_eq!(player_progression_snapshot(&mut app).xp(), xp_before_return);
+        assert!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .cleared_encounters
+                .contains(&encounter_id("enc.courtyard_vanguard"))
+        );
+
+        // Travel back into Forgotten Ruins again -> 0 duplicate objective XP, uncleared Ruins enemies present.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -13.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(player_progression_snapshot(&mut app).xp(), xp_before_return);
+        assert_eq!(enemy_entities(&mut app).len(), 4);
+    }
+
+    #[test]
+    fn full_campaign_chain_unlocks_sanctum_reliquary_and_shortcut_to_courtyard() {
+        let mut app = setup_in_world_gameplay_app();
+        enter_forgotten_ruins_from_courtyard(&mut app);
+
+        // Sanctum Stair is locked before clearing Gate Wardens.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -16.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+
+        // Defeat Gate Wardens pack in Forgotten Ruins.
+        let warden = enemy_by_spawn_id(&mut app, "spawn.ruins_mauler_warden");
+        let escort = enemy_by_spawn_id(&mut app, "spawn.ruins_stalker_escort");
+        defeat_enemy_via_combat(&mut app, warden, Vec3::new(0.0, 0.0, -24.0));
+        defeat_enemy_via_combat(&mut app, escort, Vec3::new(0.0, 0.0, -24.0));
+
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.break_ruins_blockade")),
+            ObjectiveStatus::Completed
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.reclaim_sanctum")),
+            ObjectiveStatus::Active
+        );
+
+        // Enter Obsidian Sanctum via northern stair.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -16.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.obsidian_sanctum")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 28.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(0.0, 0.0, 13.5));
+
+        // Shortcut waystone to Courtyard remains locked until Reliquary location is reached.
+        teleport_player(&mut app, Vec3::new(9.5, 0.0, 11.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.obsidian_sanctum")
+        );
+
+        // Step onto Obsidian Reliquary trigger (0.0, -9.5) -> completes final campaign objective!
+        let xp_before_reliquary = player_progression_snapshot(&mut app).total_xp_earned();
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -9.5));
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .objective_status(&objective_id("obj.reclaim_sanctum")),
+            ObjectiveStatus::Completed
+        );
+        assert_eq!(
+            player_progression_snapshot(&mut app).total_xp_earned(),
+            xp_before_reliquary + 150
+        );
+        for _ in 0..10 {
+            app.update();
+        }
+        assert_eq!(
+            player_progression_snapshot(&mut app).total_xp_earned(),
+            xp_before_reliquary + 150
+        );
+
+        // Take unlocked Sanctum Waystone shortcut back to Ashen Courtyard (6.0, 4.5).
+        teleport_player(&mut app, Vec3::new(9.5, 0.0, 11.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert_eq!(player_translation(&mut app), Vec3::new(6.0, 0.0, 4.5));
+    }
+
+    #[test]
+    fn checkpoint_activation_and_cross_zone_death_recovery_preserves_progression_and_world_state() {
+        let mut app = setup_in_world_gameplay_app();
+        enter_forgotten_ruins_from_courtyard(&mut app);
+
+        // Bind Ruins Shrine checkpoint (-6.0, 11.5).
+        teleport_player(&mut app, Vec3::new(-6.0, 0.0, 11.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .active_checkpoint,
+            Some(checkpoint_id("chk.ruins_shrine"))
+        );
+
+        // Acquire & equip an item, allocate attribute point, and clear Gate Wardens (leaving Ruins Outpost alive).
+        let oak_maul = make_catalog_item(&mut app, "item.oak_maul", ItemRarity::Normal);
+        let maul_id = oak_maul.instance_id;
+        {
+            let catalog = app.world().resource::<GameItemCatalog>().items.clone();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut PlayerInventory, With<Player>>();
+            let Ok(mut inv) = q.single_mut(app.world_mut()) else {
+                panic!("expected PlayerInventory");
+            };
+            let Ok(_) = inv.inventory.add_item(oak_maul, &catalog) else {
+                panic!("add oak_maul");
+            };
+        }
+        app.world_mut()
+            .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
+        app.world_mut()
+            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+        app.update();
+
+        let warden = enemy_by_spawn_id(&mut app, "spawn.ruins_mauler_warden");
+        let escort = enemy_by_spawn_id(&mut app, "spawn.ruins_stalker_escort");
+        defeat_enemy_via_combat(&mut app, warden, Vec3::new(0.0, 0.0, -24.0));
+        defeat_enemy_via_combat(&mut app, escort, Vec3::new(0.0, 0.0, -24.0));
+
+        // Enter Obsidian Sanctum and die to a Sanctum Keeper attack.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -16.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.obsidian_sanctum")
+        );
+
+        let keeper = enemy_by_spawn_id(&mut app, "spawn.sanctum_mauler_keeper");
+        let acolyte = enemy_by_spawn_id(&mut app, "spawn.sanctum_stalker_acolyte");
+        teleport_enemy(&mut app, acolyte, Vec3::new(0.0, 0.0, -22.0));
+        teleport_enemy(&mut app, keeper, Vec3::new(0.0, 0.0, -4.5));
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<&mut CombatantHealth, With<Player>>();
+            let Ok(mut hp) = q.single_mut(app.world_mut()) else {
+                panic!("expected Player CombatantHealth");
+            };
+            let drain = (hp.health.current() - 1.0).max(0.0);
+            hp.health.apply_damage(drain);
+        }
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, -3.0));
+        let mut player_is_dead = false;
+        for _ in 0..240 {
+            app.update();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<Option<&CombatantDead>, With<Player>>();
+            let Ok(dead_opt) = q.single(app.world()) else {
+                panic!("expected Player");
+            };
+            if dead_opt.is_some() {
+                player_is_dead = true;
+                break;
+            }
+        }
+        assert!(player_is_dead, "expected Keeper strike to defeat player");
+
+        let prog_before_respawn = player_progression_snapshot(&mut app);
+        let cleared_before_respawn = app
+            .world()
+            .resource::<CampaignRuntime>()
+            .state
+            .cleared_encounters
+            .clone();
+
+        // Press [R] while dead -> recovers across zones back to Ruins Shrine checkpoint!
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyR);
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 34.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(-6.0, 0.0, 11.5));
+        assert_eq!(
+            app.world().resource::<CameraTarget>().position,
+            Vec3::new(-6.0, 0.0, 11.5)
+        );
+        let expected_max_hp = player_effective_breakdown(&mut app).max_health;
+        assert_eq!(player_health_current(&mut app), expected_max_hp);
+        {
+            let mut q = app
+                .world_mut()
+                .query_filtered::<(Option<&CombatantDead>, &PlayerEquipment), With<Player>>();
+            let Ok((dead_opt, eq)) = q.single(app.world()) else {
+                panic!("expected Player");
+            };
+            assert!(dead_opt.is_none());
+            assert_eq!(
+                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                Some(maul_id)
+            );
+        }
+        assert_eq!(player_progression_snapshot(&mut app), prog_before_respawn);
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .cleared_encounters,
+            cleared_before_respawn
+        );
+        // Cleared Ruins Wardens stay gone; uncleared Ruins Outpost spawns intact.
+        assert_eq!(enemy_entities(&mut app).len(), 2);
+    }
+
+    #[test]
+    fn save_v4_cross_zone_persistence_and_v2_v3_migrations_and_rejection() {
+        let mut app = setup_in_world_gameplay_app();
+        let save_path = std::env::temp_dir().join(format!(
+            "project_arpg_phase6_save_test_{}.ron",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&save_path);
+        app.insert_resource(SaveFileConfig {
+            path: save_path.clone(),
+        });
+
+        enter_forgotten_ruins_from_courtyard(&mut app);
+        teleport_player(&mut app, Vec3::new(-6.0, 0.0, 11.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        teleport_player(&mut app, Vec3::new(2.0, 0.0, 8.0));
+
+        app.world_mut().write_message(SaveLoadRequest::Save);
+        app.update();
+        let Ok(v4_raw) = std::fs::read_to_string(&save_path) else {
+            panic!("expected V4 save on disk");
+        };
+        assert!(v4_raw.contains(&format!("schema_version: {SAVE_SCHEMA_VERSION}")));
+        assert!(v4_raw.contains("zone.forgotten_ruins"));
+        assert!(v4_raw.contains("chk.ruins_shrine"));
+
+        // Travel back to Courtyard and confirm Load atomically restores Forgotten Ruins + camera + half_extent.
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, 16.5));
+        app.world_mut().write_message(ZoneInteractRequest);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 34.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(2.0, 0.0, 8.0));
+        assert_eq!(
+            app.world().resource::<CameraTarget>().position,
+            Vec3::new(2.0, 0.0, 8.0)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .active_checkpoint,
+            Some(checkpoint_id("chk.ruins_shrine"))
+        );
+
+        // Corrupt V4 referencing unknown zone & blocked coordinate must reject atomically.
+        let bad_zone = v4_raw.replace("zone.forgotten_ruins", "zone.nonexistent_void");
+        let Ok(()) = std::fs::write(&save_path, &bad_zone) else {
+            panic!("write bad_zone save");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+
+        let blocked_pos = v4_raw.replace("player_position: (\n        2.0,\n        8.0,\n    )", "player_position: (0.0, 0.0)")
+            .replace("player_position: (2.0, 8.0)", "player_position: (0.0, 0.0)");
+        let Ok(()) = std::fs::write(&save_path, &blocked_pos) else {
+            panic!("write blocked_pos save");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.forgotten_ruins")
+        );
+        assert_eq!(player_translation(&mut app), Vec3::new(2.0, 0.0, 8.0));
+
+        // Legacy V2 save migrates cleanly into starting zone while preserving progression & coords.
+        let Ok(hp) = arpg_domain::combat::Health::new(88.0) else {
+            panic!("valid health");
+        };
+        let mut legacy_prog = arpg_domain::progression::CharacterProgression::new();
+        let Ok(_) = legacy_prog.award_xp(120) else {
+            panic!("award xp");
+        };
+        let v2_dto = to_save_file_v2(
+            arpg_domain::ids::ItemInstanceIdGenerator::default(),
+            &arpg_domain::inventory::Inventory::default(),
+            &arpg_domain::equipment::EquipmentState::default(),
+            &legacy_prog,
+            &hp,
+            PlanarPoint::new(1.5, 4.0),
+        );
+        let Ok(v2_ron) = ron::ser::to_string_pretty(&v2_dto, ron::ser::PrettyConfig::default()) else {
+            panic!("serialize v2 save");
+        };
+        let Ok(()) = std::fs::write(&save_path, v2_ron) else {
+            panic!("write v2 save");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert_eq!(app.world().resource::<NavWorld>().half_extent(), 32.0);
+        assert_eq!(player_translation(&mut app), Vec3::new(1.5, 0.0, 4.0));
+        assert_eq!(player_progression_snapshot(&mut app).level(), 2);
+
+        // Legacy V3 save migrates cleanly and reconciles Courtyard encounter if both spawns paid.
+        let Ok(s1) = EnemySpawnId::parse("spawn.courtyard_ashen_stalker") else {
+            panic!("valid spawn id");
+        };
+        let Ok(s2) = EnemySpawnId::parse("spawn.courtyard_ashen_mauler") else {
+            panic!("valid spawn id");
+        };
+        let v3_paid = std::collections::BTreeSet::from([s1, s2]);
+        let v3_dto = to_save_file_v3(
+            arpg_domain::ids::ItemInstanceIdGenerator::default(),
+            &arpg_domain::inventory::Inventory::default(),
+            &arpg_domain::equipment::EquipmentState::default(),
+            &legacy_prog,
+            &v3_paid,
+            &hp,
+            PlanarPoint::new(0.0, 3.5),
+        );
+        let Ok(v3_ron) = ron::ser::to_string_pretty(&v3_dto, ron::ser::PrettyConfig::default()) else {
+            panic!("serialize v3 save");
+        };
+        let Ok(()) = std::fs::write(&save_path, v3_ron) else {
+            panic!("write v3 save");
+        };
+        app.world_mut().write_message(SaveLoadRequest::Load);
+        app.update();
+        assert_eq!(
+            app.world().resource::<CampaignRuntime>().state.current_zone,
+            zone_id("zone.phase0_test_ground")
+        );
+        assert!(enemy_entities(&mut app).is_empty());
+
+        let _ = std::fs::remove_file(&save_path);
+    }
+
+    #[test]
+    fn combat_evade_pickups_and_ui_capture_work_in_secondary_zones() {
+        let mut app = setup_in_world_gameplay_app();
+
+        // Authoritative assets/data directory loads cleanly, while broken fixtures fail explicitly.
+        let assets_root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data"));
+        let Ok(loaded_catalog) = GameCampaignCatalog::load_from_directory(assets_root) else {
+            panic!("expected assets/data campaign catalog to load cleanly");
+        };
+        assert_eq!(loaded_catalog.zones().count(), 3);
+        assert_eq!(loaded_catalog.objectives_ordered().count(), 4);
+
+        for bad_fixture in ["invalid_campaign", "invalid_objective", "invalid_transition"] {
+            let fixture_path = std::path::PathBuf::from(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/fixtures"
+            ))
+            .join(bad_fixture);
+            assert!(
+                GameCampaignCatalog::load_from_directory(&fixture_path).is_err(),
+                "fixture {bad_fixture} must fail validation explicitly"
+            );
+        }
+
+        enter_forgotten_ruins_from_courtyard(&mut app);
+
+        // Evade southward toward Ruins central plinth (0.0, 0.0, r=1.1 + agent=0.45) clamps safely outside.
+        for _ in 0..70 {
+            if player_action_phase(&mut app) == ActionPhase::Idle {
+                break;
+            }
+            app.update();
+        }
+        teleport_player(&mut app, Vec3::new(0.0, 0.0, 2.5));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: evade_id(),
+            cursor_world_aim: Some(PlanarPoint::new(0.0, -4.0)),
+        });
+        for _ in 0..35 {
+            app.update();
+        }
+        let post_evade = player_translation(&mut app);
+        assert!(
+            post_evade.z >= 1.45,
+            "evade must not penetrate Forgotten Ruins central plinth (got z={})",
+            post_evade.z
+        );
+        assert!(
+            app.world()
+                .resource::<NavWorld>()
+                .grid()
+                .is_world_point_clear(PlanarPoint::new(post_evade.x, post_evade.z))
+        );
+
+        // Open Inventory blocks [E] interaction at Ruins Shrine (-6.0, 11.5).
+        teleport_player(&mut app, Vec3::new(-6.0, 0.0, 11.5));
+        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyE);
+        app.update();
+        assert!(
+            app.world()
+                .resource::<CampaignRuntime>()
+                .state
+                .active_checkpoint
+                != Some(checkpoint_id("chk.ruins_shrine"))
+        );
+
+        // Combat against Ruins Outpost enemy works cleanly in secondary zone.
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.world_mut().resource_mut::<InventoryPanelState>().is_open = false;
+        app.update();
+
+        let west_stalker = enemy_by_spawn_id(&mut app, "spawn.ruins_stalker_west");
+        let hp_before = entity_health(&app, west_stalker);
+        teleport_enemy(&mut app, west_stalker, Vec3::new(-5.0, 0.0, 1.5));
+        teleport_player(&mut app, Vec3::new(-5.0, 0.0, 3.0));
+        app.world_mut().write_message(PlayerActionRequest {
+            skill_id: basic_strike_id(),
+            cursor_world_aim: Some(PlanarPoint::new(-5.0, 1.5)),
+        });
+        for _ in 0..25 {
+            app.update();
+        }
+        assert!(entity_health(&app, west_stalker) < hp_before);
     }
 }

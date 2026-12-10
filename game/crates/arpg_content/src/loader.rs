@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 
 use crate::definitions::{
-    EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
-    ModifierContentDefinition, PassiveNodeContentDefinition, SkillContentDefinition, ZoneMetadata,
+    CampaignContentDefinition, EnemyContentDefinition, ItemContentDefinition,
+    LootTableContentDefinition, ModifierContentDefinition, ObjectiveContentDefinition,
+    PassiveNodeContentDefinition, SkillContentDefinition, ZoneMetadata,
 };
 
 /// A deserialized content record paired with its source path.
@@ -23,7 +24,7 @@ pub struct LoadedRecord<T> {
 /// Collection of all content definitions loaded from a content root.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct ContentBundle {
-    /// Loaded zone metadata definitions.
+    /// Loaded zone metadata and optional Phase 6 layout definitions.
     pub zones: Vec<LoadedRecord<ZoneMetadata>>,
     /// Loaded player skill and Evade definitions.
     pub skills: Vec<LoadedRecord<SkillContentDefinition>>,
@@ -37,6 +38,10 @@ pub struct ContentBundle {
     pub loot_tables: Vec<LoadedRecord<LootTableContentDefinition>>,
     /// Loaded Phase 5 passive progression nodes.
     pub passives: Vec<LoadedRecord<PassiveNodeContentDefinition>>,
+    /// Loaded Phase 6 campaign objective DAG nodes.
+    pub objectives: Vec<LoadedRecord<ObjectiveContentDefinition>>,
+    /// Loaded Phase 6 campaign manifests.
+    pub campaigns: Vec<LoadedRecord<CampaignContentDefinition>>,
 }
 
 /// Errors encountered while reading or deserializing content definitions.
@@ -60,6 +65,10 @@ pub enum ContentError {
     NoLootTableFiles(PathBuf),
     /// An existing passives directory contains no RON files.
     NoPassiveFiles(PathBuf),
+    /// An existing objectives directory contains no RON files.
+    NoObjectiveFiles(PathBuf),
+    /// An existing campaigns directory contains no RON files.
+    NoCampaignFiles(PathBuf),
     /// An I/O error occurred while accessing a path.
     Io {
         /// Path that failed.
@@ -126,6 +135,16 @@ impl fmt::Display for ContentError {
                 "passives directory '{}' contains no RON files",
                 path.display()
             ),
+            Self::NoObjectiveFiles(path) => write!(
+                f,
+                "objectives directory '{}' contains no RON files",
+                path.display()
+            ),
+            Self::NoCampaignFiles(path) => write!(
+                f,
+                "campaigns directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -147,7 +166,9 @@ impl std::error::Error for ContentError {
             | Self::NoModifierFiles(_)
             | Self::NoItemFiles(_)
             | Self::NoLootTableFiles(_)
-            | Self::NoPassiveFiles(_) => None,
+            | Self::NoPassiveFiles(_)
+            | Self::NoObjectiveFiles(_)
+            | Self::NoCampaignFiles(_) => None,
             Self::Io { source, .. } => Some(source),
             Self::RonParse { source, .. } => Some(source),
         }
@@ -225,6 +246,24 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
             return Err(ContentError::NoPassiveFiles(passives_dir));
         }
         bundle.passives = parse_ron_records(&passive_files)?;
+    }
+
+    let objectives_dir = root.join("objectives");
+    if objectives_dir.is_dir() {
+        let objective_files = collect_ron_files(&objectives_dir)?;
+        if objective_files.is_empty() {
+            return Err(ContentError::NoObjectiveFiles(objectives_dir));
+        }
+        bundle.objectives = parse_ron_records(&objective_files)?;
+    }
+
+    let campaigns_dir = root.join("campaigns");
+    if campaigns_dir.is_dir() {
+        let campaign_files = collect_ron_files(&campaigns_dir)?;
+        if campaign_files.is_empty() {
+            return Err(ContentError::NoCampaignFiles(campaigns_dir));
+        }
+        bundle.campaigns = parse_ron_records(&campaign_files)?;
     }
 
     Ok(bundle)
@@ -316,16 +355,18 @@ mod tests {
     }
 
     #[test]
-    fn loads_full_assets_data_directory_including_phase4_content() -> Result<(), ContentError> {
+    fn loads_full_assets_data_directory_including_phase6_content() -> Result<(), ContentError> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let bundle = load_content_directory(&root)?;
-        assert_eq!(bundle.zones.len(), 2);
+        assert_eq!(bundle.zones.len(), 3);
         assert_eq!(bundle.skills.len(), 4);
         assert_eq!(bundle.enemies.len(), 2);
         assert_eq!(bundle.modifiers.len(), 5);
         assert_eq!(bundle.items.len(), 6);
         assert_eq!(bundle.loot_tables.len(), 2);
         assert_eq!(bundle.passives.len(), 7);
+        assert_eq!(bundle.objectives.len(), 4);
+        assert_eq!(bundle.campaigns.len(), 1);
         Ok(())
     }
 }

@@ -1,21 +1,23 @@
 //! Phase 3 enemy archetype spawning, readable non-homing telegraph lifecycle, navigation, and combat.
 
 use arpg_domain::action::ActionInterruptReason;
+use arpg_domain::campaign::{CampaignRuntimeState, ZoneDefinition};
 use arpg_domain::combat::{
     COMBATANT_BODY_RADIUS, EnemyAiState, EnemyCombatConfig, EnemyCombatRuntime, Health,
     needs_approach_retarget,
 };
-use arpg_domain::ids::{EnemyArchetypeId, EnemySpawnId};
+use arpg_domain::ids::{EncounterId, EnemyArchetypeId, EnemySpawnId};
 use std::collections::BTreeSet;
 use arpg_domain::movement::{
     MovementConfig, MovementModifiers, MovementPhase, PlanarMovementState, RetargetOutcome,
     StepOutcome, direction_to_yaw,
 };
-use arpg_domain::navigation::PlanarPoint;
+use arpg_domain::navigation::{NavGrid2d, PlanarPoint};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::plugins::GameplaySet;
+use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
 use crate::plugins::combat::{
     ActionAnticipationState, ApproachTracker, AttackCueMessage, AttackCueState,
     CombatDamageMessage, CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
@@ -26,7 +28,7 @@ use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
 };
-use crate::plugins::world::NavWorld;
+use crate::plugins::world::{NavWorld, ZoneScopedEntity};
 use crate::states::AppState;
 
 /// Default walkable courtyard spawn coordinates paired with distinct Phase 3 enemy variants.
@@ -119,9 +121,13 @@ pub struct EnemyCombatState {
 pub struct EnemyDropMeta {
     /// Stable authored identity used by persistent reward tracking.
     pub spawn_id: EnemySpawnId,
-    /// Zero-based slot index from [`EnemyEncounterConfig`].
+    /// Zero-based slot index from zone encounter ordering.
     pub spawn_index: u32,
 }
+
+/// Identifies which authored Phase 6 [`EncounterId`] owns this spawned enemy entity.
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct EnemyEncounterMember(pub EncounterId);
 
 /// Spawns Phase 3 courtyard enemy variants and runs AI telegraph, navigation, movement, and combat systems.
 pub struct EnemyPlugin;
@@ -144,141 +150,186 @@ impl Plugin for EnemyPlugin {
     }
 }
 
-pub(super) fn spawn_enemies(
+pub(crate) fn spawn_enemies(
     mut commands: Commands,
     nav_world: Res<NavWorld>,
-    encounter: Res<EnemyEncounterConfig>,
+    campaign_catalog: Res<GameCampaignCatalog>,
+    campaign: Res<CampaignRuntime>,
     paid_xp: Res<PaidEnemyXpLedger>,
     combat_catalog: Res<GameCombatCatalog>,
     mut meshes: Option<ResMut<Assets<Mesh>>>,
     mut materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
+    let Some(zone_def) = campaign_catalog
+        .catalog
+        .zone(&campaign.state.current_zone)
+    else {
+        return;
+    };
+
+    spawn_enemies_for_zone(
+        &mut commands,
+        zone_def,
+        &campaign.state,
+        &paid_xp,
+        &combat_catalog,
+        nav_world.grid(),
+        nav_world.spawn_position(),
+        meshes.as_deref_mut(),
+        materials.as_deref_mut(),
+    );
+}
+
+/// Spawns all living uncleared and unpaid encounter enemies defined in `zone`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_enemies_for_zone(
+    commands: &mut Commands,
+    zone: &ZoneDefinition,
+    campaign_state: &CampaignRuntimeState,
+    paid_xp: &PaidEnemyXpLedger,
+    combat_catalog: &GameCombatCatalog,
+    nav_grid: &NavGrid2d,
+    entry_position: Vec3,
+    mut meshes: Option<&mut Assets<Mesh>>,
+    mut materials: Option<&mut Assets<StandardMaterial>>,
+) {
     let mauler_id = ashen_mauler_id();
-
     let mut seen_spawn_ids = BTreeSet::new();
-    for (spawn_idx, slot) in encounter.slots.iter().enumerate() {
-        if !seen_spawn_ids.insert(slot.spawn_id.clone()) {
-            error!("Skipping duplicate enemy spawn identity '{}'", slot.spawn_id);
-            continue;
-        }
-        if paid_xp.paid_spawn_ids.contains(&slot.spawn_id) {
-            info!("Skipping previously defeated enemy spawn '{}'", slot.spawn_id);
-            continue;
-        }
-        let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
-            error!(
-                "Skipping enemy spawn: missing archetype '{}' in GameCombatCatalog",
-                slot.archetype_id
+    let mut running_spawn_index: u32 = 0;
+
+    for enc in &zone.encounters {
+        let encounter_cleared = campaign_state.cleared_encounters.contains(&enc.id);
+        for slot in &enc.spawns {
+            let spawn_idx = running_spawn_index;
+            running_spawn_index = running_spawn_index.saturating_add(1);
+
+            if encounter_cleared {
+                continue;
+            }
+            if !seen_spawn_ids.insert(slot.spawn_id.clone()) {
+                error!("Skipping duplicate enemy spawn identity '{}'", slot.spawn_id);
+                continue;
+            }
+            if paid_xp.paid_spawn_ids.contains(&slot.spawn_id) {
+                info!("Skipping previously defeated enemy spawn '{}'", slot.spawn_id);
+                continue;
+            }
+            let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
+                error!(
+                    "Skipping enemy spawn: missing archetype '{}' in GameCombatCatalog",
+                    slot.archetype_id
+                );
+                continue;
+            };
+
+            let planar_spawn = slot.position;
+            if !nav_grid.is_world_point_clear(planar_spawn) {
+                error!(
+                    "Refusing to spawn '{}' at invalid or blocked navigation position ({:.2}, {:.2})",
+                    cfg.archetype_id, planar_spawn.x, planar_spawn.z
+                );
+                continue;
+            }
+
+            let Ok(health) = Health::new(cfg.max_health) else {
+                error!(
+                    "Refusing to spawn '{}' with invalid maximum health",
+                    cfg.archetype_id
+                );
+                continue;
+            };
+
+            let to_player = PlanarPoint::new(
+                entry_position.x - planar_spawn.x,
+                entry_position.z - planar_spawn.z,
             );
-            continue;
-        };
+            let initial_yaw = if to_player.x * to_player.x + to_player.z * to_player.z > 1e-6 {
+                direction_to_yaw(to_player)
+            } else {
+                0.0
+            };
 
-        let spawn = slot.spawn_position;
-        let planar_spawn = PlanarPoint::new(spawn.x, spawn.z);
-        if !nav_world.grid().is_world_point_clear(planar_spawn) {
-            error!(
-                "Refusing to spawn '{}' at invalid or blocked navigation position ({:.2}, {:.2})",
-                cfg.archetype_id, spawn.x, spawn.z
-            );
-            continue;
-        }
+            let transform = Transform::from_translation(Vec3::new(planar_spawn.x, 0.0, planar_spawn.z))
+                .with_rotation(Quat::from_rotation_y(initial_yaw));
 
-        let Ok(health) = Health::new(cfg.max_health) else {
-            error!(
-                "Refusing to spawn '{}' with invalid maximum health",
-                cfg.archetype_id
-            );
-            continue;
-        };
-
-        let to_player = PlanarPoint::new(
-            nav_world.spawn_position().x - spawn.x,
-            nav_world.spawn_position().z - spawn.z,
-        );
-        let initial_yaw = if to_player.x * to_player.x + to_player.z * to_player.z > 1e-6 {
-            direction_to_yaw(to_player)
-        } else {
-            0.0
-        };
-
-        let transform = Transform::from_translation(Vec3::new(spawn.x, 0.0, spawn.z))
-            .with_rotation(Quat::from_rotation_y(initial_yaw));
-
-        let is_mauler = cfg.archetype_id == mauler_id;
-        let runtime = EnemyCombatRuntime::new(planar_spawn, cfg.attack_shape);
-        let move_cfg = EnemyMovementConfig {
-            config: MovementConfig {
-                base_move_speed: cfg.move_speed,
-                ..MovementConfig::default()
-            },
-        };
-
-        let enemy_entity = commands
-            .spawn((
-                Enemy,
-                EnemyAiState::Idle,
-                EnemyCombatConfigComponent {
-                    config: cfg.clone(),
+            let is_mauler = cfg.archetype_id == mauler_id;
+            let runtime = EnemyCombatRuntime::new(planar_spawn, cfg.attack_shape);
+            let move_cfg = EnemyMovementConfig {
+                config: MovementConfig {
+                    base_move_speed: cfg.move_speed,
+                    ..MovementConfig::default()
                 },
-                EnemyCombatState { runtime },
-                EnemyDropMeta {
-                    spawn_id: slot.spawn_id.clone(),
-                    spawn_index: spawn_idx as u32,
-                },
-                transform,
-                GlobalTransform::from(transform),
-                Visibility::Visible,
-                move_cfg,
-                EnemyMovementState {
-                    state: PlanarMovementState::new(planar_spawn, initial_yaw),
-                },
-                CombatantHealth { health },
-                TargetableProxy {
-                    local_offset: Vec3::new(0.0, if is_mauler { 1.0 } else { 0.90 }, 0.0),
-                    radius: if is_mauler { 0.80 } else { 0.72 },
-                },
-                ApproachTracker::default(),
-                HitFlashState::default(),
-                AttackCueState::default(),
-                EnemyTelegraphState {
-                    total: cfg.telegraph_seconds,
-                    shape: cfg.attack_shape,
-                    ..EnemyTelegraphState::default()
-                },
-                DeathPresentationState::default(),
-            ))
-            .id();
+            };
 
-        if let (Some(meshes_res), Some(materials_res)) =
-            (meshes.as_deref_mut(), materials.as_deref_mut())
-        {
-            let visuals = spawn_combatant_visuals(
-                &mut commands,
-                meshes_res,
-                materials_res,
-                enemy_entity,
-                CombatantVisualSpec {
-                    body_radius: if is_mauler { 0.44 } else { 0.36 },
-                    body_height: if is_mauler { 1.05 } else { 0.88 },
-                    body_color: if is_mauler {
-                        Color::srgb(0.32, 0.18, 0.14)
-                    } else {
-                        Color::srgb(0.42, 0.17, 0.19)
+            let enemy_entity = commands
+                .spawn((
+                    Enemy,
+                    ZoneScopedEntity,
+                    EnemyEncounterMember(enc.id.clone()),
+                    EnemyAiState::Idle,
+                    EnemyCombatConfigComponent {
+                        config: cfg.clone(),
                     },
-                    visor_color: if is_mauler {
-                        Color::srgb(0.98, 0.50, 0.12)
-                    } else {
-                        Color::srgb(0.96, 0.32, 0.16)
+                    EnemyCombatState { runtime },
+                    EnemyDropMeta {
+                        spawn_id: slot.spawn_id.clone(),
+                        spawn_index: spawn_idx,
                     },
-                    health_bar_color: Color::srgb(0.88, 0.18, 0.22),
-                    attack_cue_color: Color::srgb(0.96, 0.28, 0.20),
-                    health_bar_y: if is_mauler { 2.25 } else { 2.05 },
-                    include_target_ring: true,
-                    include_telegraph_visual: true,
-                    include_anticipation_visual: false,
-                },
-            );
-            commands.entity(enemy_entity).insert(visuals);
+                    transform,
+                    GlobalTransform::from(transform),
+                    Visibility::Visible,
+                    move_cfg,
+                    EnemyMovementState {
+                        state: PlanarMovementState::new(planar_spawn, initial_yaw),
+                    },
+                    CombatantHealth { health },
+                    TargetableProxy {
+                        local_offset: Vec3::new(0.0, if is_mauler { 1.0 } else { 0.90 }, 0.0),
+                        radius: if is_mauler { 0.80 } else { 0.72 },
+                    },
+                    ApproachTracker::default(),
+                    HitFlashState::default(),
+                    AttackCueState::default(),
+                    EnemyTelegraphState {
+                        total: cfg.telegraph_seconds,
+                        shape: cfg.attack_shape,
+                        ..EnemyTelegraphState::default()
+                    },
+                    DeathPresentationState::default(),
+                ))
+                .id();
+
+            if let (Some(meshes_res), Some(materials_res)) =
+                (meshes.as_deref_mut(), materials.as_deref_mut())
+            {
+                let visuals = spawn_combatant_visuals(
+                    commands,
+                    meshes_res,
+                    materials_res,
+                    enemy_entity,
+                    CombatantVisualSpec {
+                        body_radius: if is_mauler { 0.44 } else { 0.36 },
+                        body_height: if is_mauler { 1.05 } else { 0.88 },
+                        body_color: if is_mauler {
+                            Color::srgb(0.32, 0.18, 0.14)
+                        } else {
+                            Color::srgb(0.42, 0.17, 0.19)
+                        },
+                        visor_color: if is_mauler {
+                            Color::srgb(0.98, 0.50, 0.12)
+                        } else {
+                            Color::srgb(0.96, 0.32, 0.16)
+                        },
+                        health_bar_color: Color::srgb(0.88, 0.18, 0.22),
+                        attack_cue_color: Color::srgb(0.96, 0.28, 0.20),
+                        health_bar_y: if is_mauler { 2.25 } else { 2.05 },
+                        include_target_ring: true,
+                        include_telegraph_visual: true,
+                        include_anticipation_visual: false,
+                    },
+                );
+                commands.entity(enemy_entity).insert(visuals);
+            }
         }
     }
 }
