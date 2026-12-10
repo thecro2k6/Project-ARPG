@@ -181,7 +181,7 @@ Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafti
 - Latest inspected main: f7860d8fb496dd4f03b24b5f1928570784be3cb6.
 - Current repository tree: **44 Rust source files**, **37 authored production RON files** under game/assets/data, and **39 RON test fixtures** under game/tests/fixtures.
 - Current source contains **166 test definitions**: arpg_domain 96, arpg_app 58, arpg_content 10, and arpg_content_check 2. These are counted from source and are **not executed test results**.
-- Additional static findings recorded as R-039 through R-041 in AUDIT_FINDINGS.md:
+- Additional static findings recorded as R-039 through R-042 in AUDIT_FINDINGS.md:
   - R-039: loot-table, rarity, and affix weighted sampling caps a potentially larger u64 total to u32::MAX, making portions of otherwise valid weighted pools unreachable.
   - R-040: one save migration regression test still expects supported schema 4 although V5 migration reports supported schema 5.
   - R-041: crafting recipe validation accepts categories with only one eligible affix even though Magic-to-Rare requires a second distinct affix.
