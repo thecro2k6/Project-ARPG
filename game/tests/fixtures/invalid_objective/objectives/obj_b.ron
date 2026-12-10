@@ -1,0 +1,9 @@
+(
+ content_version: 1,
+ id: "obj.fixture_b",
+ display_name: "Fixture Objective B",
+ description: "Cycle fixture B.",
+ prerequisites: ["obj.fixture_a"],
+ requirement: EnterZone("zone.objective_fixture"),
+ reward: None,
+)
