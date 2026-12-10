@@ -1,6 +1,6 @@
 # Project Status
 
-**As of:** 2026-12-10  
+**As of:** 2026-12-11  
 **Current milestone:** Phase 7 — Bosses, Crafting, and Replay (**In progress**; domain/content/save foundations and station-gated crafting are present, but boss and Echo replay runtime integration remain incomplete. Phases 0–6 remain unaccepted pending source corrections and Rust/native validation).
 
 ## Confirmed
@@ -22,7 +22,7 @@
   - Extended `arpg_content` (`EnemyContentDefinition.xp_reward`, `PassiveNodeContentDefinition`, `passives/*.ron` directory loading & `PassiveCatalog` DAG validation) and `arpg_content_check` (reports `passives` count, verifies `assets/data` has `7` passives, and tests `tests/fixtures/invalid_passive`).
   - Authored Phase 5 RON assets under `game/assets/data/passives/*.ron` (`7` connected nodes: `battle_origin`, `heavy_impact`, `keen_edge`, `iron_constitution`, `unyielding_frame`, `fleet_footwork`, `combat_tempo`), updated `game/assets/data/enemies/{ashen_stalker,ashen_mauler}.ron`, and added/updated `tests/fixtures/{valid,invalid_enemy,invalid_passive}`.
   - Extended `arpg_app` (`ProgressionPlugin` + `items.rs`, `input.rs`, `inventory_ui.rs`, `player.rs`, `app.rs`) with `GamePassiveCatalog` (explicit `load_error` without silent fallback for invalid authored passive files), `PlayerProgression`, `EnemyXpAwarded` + `PaidEnemyXpLedger` (stable `EnemySpawnId` reward idempotency across restart/load; previously paid spawns are omitted before encounter spawn), `PlayerLevelUpMessage`, `ProgressionCommandRequest`, interactive `[P]` Character Progression UI + `Char [P]` HUD readout (`UiInputCapture` pointer/modal capture blocking world actions), live stat/combat/movement/max-HP updates without free HP heals; save-time stat/health reconciliation before snapshots, and `SaveFileV3` / `SaveFileV1`+`SaveFileV2`-migrating `[F5]`/`[F9]` persistence.
-  - Total source-level tests across `/game`: **139** (`75` in `arpg_domain`, `9` in `arpg_content`, `2` in `arpg_content_check`, `53` in `arpg_app` including `36` in `app.rs`, `1` in `progression.rs`, `1` in `items.rs`, and `15` module tests). All Rust tests are **source-level only and unexecuted**.
+  - Historical Phase 5 snapshot: **139** source-level tests (`75` in `arpg_domain`, `9` in `arpg_content`, `2` in `arpg_content_check`, `53` in `arpg_app`). This is not the current tree count.
 
 ## Decisions & persistence direction
 
@@ -174,3 +174,16 @@ Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafti
 - Phase 7 boss/crafting/replay domain and content foundations, SaveFileV5/migrations, and station-gated crafting UI are present. Boss encounter runtime, first-clear reward integration, Echo Altar/run runtime, replay reward integration, and active-run reconstruction remain incomplete.
 - **Source correction deliberately deferred:** no Rust toolchain is installed in this execution environment (`cargo` and `rustc` were not found). Per the approved plan's TDD gate, no player-spawn production change was made without first adding and observing a failing regression test and then verifying it passes.
 - **Validation:** `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native Bevy smoke tests remain **NOT RUN / NOT VERIFIED**. The historical 139-test count above is a Phase 5 source snapshot, not a current Phase 1–7 test inventory.
+
+
+## Current static inventory and audit extension — 2026-12-11
+
+- Latest inspected main: f7860d8fb496dd4f03b24b5f1928570784be3cb6.
+- Current repository tree: **44 Rust source files**, **37 authored production RON files** under game/assets/data, and **39 RON test fixtures** under game/tests/fixtures.
+- Current source contains **166 test definitions**: arpg_domain 96, arpg_app 58, arpg_content 10, and arpg_content_check 2. These are counted from source and are **not executed test results**.
+- Additional static findings recorded as R-039 through R-041 in AUDIT_FINDINGS.md:
+  - R-039: loot-table, rarity, and affix weighted sampling caps a potentially larger u64 total to u32::MAX, making portions of otherwise valid weighted pools unreachable.
+  - R-040: one save migration regression test still expects supported schema 4 although V5 migration reports supported schema 5.
+  - R-041: crafting recipe validation accepts categories with only one eligible affix even though Magic-to-Rare requires a second distinct affix.
+- No production Rust source was changed during this static pass. The source findings require regression tests and a Rust-enabled TDD cycle before correction.
+- Phase 7 implementation preparation is recorded in docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. The plan is not an implementation or acceptance claim.
