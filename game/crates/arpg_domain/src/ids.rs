@@ -170,6 +170,12 @@ define_namespaced_id!(
 );
 
 define_namespaced_id!(
+    EnemySpawnId,
+    "spawn",
+    "Stable authored identity for one enemy spawn within a named encounter."
+);
+
+define_namespaced_id!(
     EnemyArchetypeId,
     "enemy",
     "Strongly typed identifier for a data-driven enemy archetype."
