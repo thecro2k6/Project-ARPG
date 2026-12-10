@@ -119,7 +119,7 @@ In addition to Phase 0–5 IDs (`ZoneId`, `SkillId`, `EnemySpawnId`, `EnemyArche
 - Retains explicit DTOs & migrations: `SaveFileV1 -> SaveFileV2 -> SaveFileV3 -> SaveFileV4`, `V2 -> V3 -> V4`, and `V3 -> V4`.
 - Validation ensures unknown/corrupt future schemas, unknown zones, unknown checkpoints, invalid objective DAG state, unknown encounters/rewards, or unwalkable `player_position` in `current_zone` fail atomically without mutating live ECS or campaign state.
 - Atomic staged write (`write_save_atomically`) is preserved.
-- **Ground-loot policy (ADR-P035):** Uncollected `WorldPickup` entities are intentionally transient and are not serialized. They are forfeited when leaving a zone, loading a save, or performing cross-zone checkpoint recovery. The runtime must tell the player when a zone reload discards any unclaimed drops. Collected inventory items remain fully persistent. This is an explicit trade-off; do not imply unclaimed loot survives a zone or application reload.
+- **Ground-loot policy (ADR-P035):** Uncollected `WorldPickup` entities are intentionally transient and are not serialized. They are forfeited when leaving a zone, loading a save, or performing cross-zone checkpoint recovery. The runtime must tell the player when saving excludes unclaimed drops and when a zone reload discards them. Collected inventory items remain fully persistent. This is an explicit trade-off; do not imply unclaimed loot survives a zone or application reload.
 
 ---
 
