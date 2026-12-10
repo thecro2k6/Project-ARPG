@@ -87,7 +87,7 @@ Requirements:
 
 glTF/GLB is the initial 3D asset interchange target. Asset pipeline details will be specified when production assets are introduced.
 
-Phase 7 extends the existing domain/content boundaries with pure-domain boss phase and attack state, atomic crafting operations over existing inventory/equipment/item models, and deterministic replay-run identity. Boss/recipe definitions remain authored RON content and must be validated before runtime use. The planned SaveFileV5 adds crafting sequence and replay state through explicit DTOs and V1–V4 migrations; live boss/ECS entities and renderer state are never serialized.
+Phase 7 extends the existing domain/content boundaries with pure-domain boss phase and attack state, atomic crafting operations over existing inventory/equipment/item models, and deterministic replay-run identity. Boss/recipe definitions remain authored RON content and must be validated before runtime use. SaveFileV5 now adds crafting sequence and replay state through explicit DTOs and V1–V4 migrations; live boss/ECS entities and renderer state are never serialized. Active replay reconstruction remains a runtime integration requirement.
 
 ## 6. Save/load
 
