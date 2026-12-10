@@ -717,7 +717,7 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 
 ### Phase 7 implementation preparation
 
-The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-042 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
+The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design authority. The next implementation plan is docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. It orders R-038–R-043 corrections before boss and Echo runtime work, preserves the existing crafting station, and requires deterministic first-clear/replay reward idempotency and explicit active-run persistence semantics.
 
 **Review limitation:** No independent reviewer/subagent tool was available. This was an author self-review of repository contents, not independent approval.
 
