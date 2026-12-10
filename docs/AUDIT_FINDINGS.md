@@ -544,7 +544,7 @@ This ledger supplements those documents; it does not replace phase specification
 
 The initial Phase 6 implementation contained zero-byte files for `campaigns/ashen_march.ron`, all four `objectives/*.ron` definitions, `zones/obsidian_sanctum.ron`, and the positive campaign/objective fixtures. The two other zone files contained metadata only, with no authored Phase 6 layout. This meant the claimed authored three-zone campaign was not represented by complete RON content.
 
-**Correction:** Populated the campaign manifest, all three zone layouts, all four objective definitions, and the valid fixture's zone/campaign/objective records. Negative fixtures remain intentionally invalid (currently parse-failure fixtures) and should be strengthened with structurally meaningful invalid content in a later test-quality pass. RON parsing has not been executed.
+**Correction:** Populated the campaign manifest, all three zone layouts, all four objective definitions, and the valid fixture's zone/campaign/objective records. Replaced the zero-byte negative campaign/objective/transition fixtures with structurally meaningful missing-zone, cyclic-objective, and blocked-arrival cases. Their validator outcomes still require execution. RON parsing has not been executed.
 
 ### R-032 — Campaign catalog failure may leave a playable built-in fallback
 
