@@ -635,3 +635,13 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Correction:** Validation now enforces contiguous allocation at the active/last boundary, requires no-run state to retain the initial sequence, and requires all previously rewarded run IDs to precede the last resolved run. The active run cannot already be rewarded.
 - **Regression coverage:** Added source test covering valid completed-then-failed history and rejection of a regressed last-run identity and skipped next ID.
 - **Validation:** Source tests are **NOT RUN**.
+
+
+### R-035 — Crafting requests were not station-gated
+
+- **Status:** Corrected in source; validation pending.
+- Added the authored `loc.crafting_anvil` location trigger to the Ashen Courtyard as the Wayfarer's Anvil.
+- Added [C] interaction to open/close the existing inventory crafting surface only while within the authored station radius and after `obj.clear_courtyard` is complete.
+- Added a Temper Selected UI action that emits an explicit request for the currently selected inventory/equipment item.
+- The authoritative crafting request processor independently validates campaign content, current zone, objective completion, station identity, player proximity, and alive state. UI checks are not treated as an authority boundary.
+- Validation: Rust formatting, compilation, tests, and native interaction are **NOT RUN**.
