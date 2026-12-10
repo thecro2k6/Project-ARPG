@@ -1,7 +1,7 @@
 # Phase 3 Specification — PoE2-Inspired Action Combat and Skill Foundation
 
 **Status:** In progress — specification and Phase 3 `/game` implementation authored; Cargo compilation, Clippy, tests, content validation, and native PC smoke tests remain unexecuted pending a Rust-enabled host.  
-**Last updated:** 2026-12-09  
+**Last updated:** 2026-12-10  
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 player, navigation, movement, and camera systems; Phase 2 combat health, damage, enemy proxy selection, and feedback plumbing (with Phase 2's selected-target auto-repeat melee harness explicitly retired).  
 **Validation note:** Phase 0, Phase 1, and Phase 2 Cargo/native validation remains outstanding (`NOT RUN` / `NOT VERIFIED`). Phase 3 adds its own automated and manual validation debt until executed on a Rust-enabled host. Do not mark any phase **Accepted** without executed verification evidence.
@@ -65,6 +65,7 @@ Every player action runs through `arpg_domain::action::ActionRuntime`:
   4. `Recovery`: Post-strike follow-through before returning to neutral stance.
   5. `Interrupted`: Observable transition state set when cancelled by movement, Evade, skill replacement, or death; transitions back to `Idle` on next tick or immediate action start.
   6. `Completed`: Observable transition state set when `Recovery` finishes cleanly; transitions back to `Idle` on next tick or immediate action start.
+- **Zero-windup actions:** `windup_seconds = 0.0` is valid. The `try_begin_action` outcome must be carried into Combat so an action entering `Active` during Navigation still resolves its one-shot active effect exactly once in the same frame.
 - **Independent cooldowns & speed scaling:**
   - `SkillCooldowns` (`BTreeMap<SkillId, f32>`) tracks per-skill cooldown remaining independently of movement speed and global action lock.
   - Cooldown for offensive skills starts when `Active` commits (so cancelling a windup with Evade does not consume the skill's cooldown); Evade starts its cooldown on initiation (and is non-cancellable).
@@ -73,7 +74,7 @@ Every player action runs through `arpg_domain::action::ActionRuntime`:
   - `FullyMobile`: normal click-to-move continues uninhibited.
   - `MovementReduced { speed_multiplier }`: active route continues at reduced speed.
   - `StationaryCommitted`: stops active click-to-move on entry and suppresses locomotion during that phase.
-  - `MovementProducing`: action owns `NavGrid2d`-validated displacement (`Evade`).
+  - `MovementProducing`: action owns `NavGrid2d`-validated displacement (`Evade`). This policy is supported only during `Active`; `ActionSpec::validate` rejects it in `Windup` or `Recovery` because the runtime creates and advances displacement only during the active window.
 - **Cancellation matrix (`PhaseCancellationPolicy`):**
   - Evaluated explicitly per phase (`windup`, `active`, `recovery`) against `ActionInterruptReason::{PlayerMove, Evade, SkillReplace, IncomingDamage, CombatantDied, ExternalCancel}` (with explicit `damage_cancels_windup: false` on all Phase 3 baseline skills).
 
@@ -112,9 +113,11 @@ GameplaySet::Input
 GameplaySet::Navigation
   └─ process player action requests & cancellations, click-to-move routing, and enemy chase/return navigation
 GameplaySet::Movement
-  └─ step player Evade displacement or nav locomotion (subject to MovementPolicy), and enemy chase/return locomotion
+  └─ step player nav locomotion (subject to MovementPolicy) and enemy chase/return locomotion
 GameplaySet::Combat
-  └─ tick player ActionRuntime & resolve spatial AoE/sector/capsule strikes -> then tick enemy telegraph/attack lifecycles
+  ├─ tick player ActionRuntime and resolve player action transitions / spatial strikes
+  ├─ step active Evade displacement after player action transitions
+  └─ resolve enemy telegraph/strike lifecycles after Evade has updated the player position
 GameplaySet::CameraFollow
   └─ smooth camera follow and zone-edge clamping
 GameplaySet::VisualSync
