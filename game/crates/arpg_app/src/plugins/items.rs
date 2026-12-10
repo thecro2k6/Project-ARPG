@@ -179,7 +179,7 @@ impl Default for GameItemCatalog {
 }
 
 impl GameItemCatalog {
-    /// Constructs the validated built-in Phase 4 baseline catalogs.
+    /// Constructs the validated Phase 4 fallback catalogs; Phase 7 remains disabled.
     #[must_use]
     pub fn phase4_default() -> Self {
         let items = ItemCatalog::baseline_phase4();
@@ -193,7 +193,7 @@ impl GameItemCatalog {
         }
     }
 
-    /// Loads and validates modifiers, items, and loot tables from `root`.
+    /// Loads and validates item, loot, boss, and crafting definitions from `root`.
     pub fn load_from_directory(root: &Path) -> Result<Self, String> {
         let bundle = load_content_directory(root).map_err(|err| err.to_string())?;
         let issues = validate_bundle(&bundle);
