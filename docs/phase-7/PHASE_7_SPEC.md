@@ -1,6 +1,6 @@
 # Phase 7 Specification — Bosses, Crafting, and Replay
 
-**Status:** Design baseline approved for implementation; source work not yet started.  
+**Status:** Design baseline approved; pure-domain Phase 7 foundations are being implemented. Content/runtime integration and acceptance remain pending.  
 **Authoritative runtime:** /game (Rust 1.97.1 provisional, Bevy =0.20.1 provisional; pure rules in arpg_domain, authored RON in arpg_content).  
 **Prerequisite source:** Phases 0–6. Phase 6 PC/native acceptance remains pending and must not be represented as accepted.  
 **Governing decisions:** ADR-P037 through ADR-P041.
