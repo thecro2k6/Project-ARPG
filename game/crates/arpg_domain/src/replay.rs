@@ -66,7 +66,47 @@ impl ReplayState {
         Ok(run)
     }
 
+    /// Prepares a reward before committing completion and its idempotency ledger.
+    ///
+    /// The closure must build its output in temporary/staged state and must not commit
+    /// external mutations. If preparation fails, this ReplayState is unchanged. The
+    /// returned reward value is committed by the caller only after this method succeeds.
+    pub fn complete_run_transactionally<T, E>(
+        &mut self,
+        id: ReplayRunId,
+        prepare_reward: impl FnOnce() -> Result<T, E>,
+    ) -> Result<(bool, Option<T>), ReplayTransactionError<E>> {
+        self.validate().map_err(ReplayTransactionError::Replay)?;
+        if self.active_run.is_none()
+            && self.last_run.as_ref().is_some_and(|run| {
+                run.id == id && run.status == ReplayRunStatus::Completed
+            })
+        {
+            return Ok((false, None));
+        }
+        let active = self.active_run.as_ref().ok_or(
+            ReplayTransactionError::Replay(ReplayError::NoActiveRun)
+        )?;
+        if active.id != id {
+            return Err(ReplayTransactionError::Replay(ReplayError::RunIdentityMismatch));
+        }
+        if active.status != ReplayRunStatus::Active {
+            return Err(ReplayTransactionError::Replay(ReplayError::RunAlreadyResolved));
+        }
+
+        let reward = prepare_reward().map_err(ReplayTransactionError::Preparation)?;
+        let mut staged = self.clone();
+        let granted = staged.complete_run(id).map_err(ReplayTransactionError::Replay)?;
+        if !granted {
+            return Err(ReplayTransactionError::Replay(ReplayError::InvalidSavedState));
+        }
+        *self = staged;
+        Ok((true, Some(reward)))
+    }
+
     /// Marks the active run completed and claims its reward identity exactly once.
+    ///
+    /// Prefer complete_run_transactionally when reward generation can fail.
     pub fn complete_run(&mut self, id: ReplayRunId) -> Result<bool, ReplayError> {
         if self.active_run.is_none()
             && self.last_run.as_ref().is_some_and(|run| run.id == id && run.status == ReplayRunStatus::Completed)
@@ -140,6 +180,26 @@ pub const fn mix_replay_seed(campaign_seed: u64, sequence: u64) -> u64 {
     let mixed = campaign_seed ^ sequence.wrapping_mul(0x9E37_79B9_7F4A_7C15);
     if mixed == 0 { 0xD1B5_4A32_D192_ED03 } else { mixed }
 }
+
+/// Failure from preparing or committing an Echo replay completion transaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReplayTransactionError<E> {
+    /// Replay state rejected the completion.
+    Replay(ReplayError),
+    /// Reward preparation failed; replay state remains unchanged.
+    Preparation(E),
+}
+
+impl<E: fmt::Display> fmt::Display for ReplayTransactionError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Replay(error) => write!(f, "{error}"),
+            Self::Preparation(error) => write!(f, "replay reward preparation failed: {error}"),
+        }
+    }
+}
+
+impl<E: std::error::Error + 'static> std::error::Error for ReplayTransactionError<E> {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplayError {
@@ -229,6 +289,45 @@ mod tests {
         assert!(state.complete_run(run.id)?);
         assert!(!state.complete_run(run.id)?);
         assert_eq!(state.completed_runs, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_reward_preparation_does_not_complete_or_claim_run() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 1)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let run = state.start_run(&mut inventory, &material, &catalog, 1, 321)?;
+        let before = state.clone();
+        let result = state.complete_run_transactionally(run.id, || -> Result<(), &'static str> {
+            Err("synthetic loot generation failure")
+        });
+        assert_eq!(
+            result,
+            Err(ReplayTransactionError::Preparation("synthetic loot generation failure"))
+        );
+        assert_eq!(state, before);
+        assert!(state.active_run.is_some());
+        assert!(!state.rewarded_runs.contains(&run.id));
+        Ok(())
+    }
+
+    #[test]
+    fn successful_reward_preparation_and_completion_commit_together() -> Result<(), ReplayError> {
+        let mut state = ReplayState::default();
+        let catalog = ItemCatalog::baseline_phase4();
+        let mut inventory = inventory_with_shards(&catalog, 1)?;
+        let material = ItemDefinitionId::parse("item.ashen_shard").map_err(|_| ReplayError::InvalidSavedState)?;
+        let run = state.start_run(&mut inventory, &material, &catalog, 1, 654)?;
+        let (granted, staged_reward) = state
+            .complete_run_transactionally(run.id, || Ok::<_, &'static str>("staged loot"))
+            .map_err(|_| ReplayError::InvalidSavedState)?;
+        assert!(granted);
+        assert_eq!(staged_reward, Some("staged loot"));
+        assert!(state.rewarded_runs.contains(&run.id));
+        assert_eq!(state.completed_runs, 1);
+        assert!(state.validate().is_ok());
         Ok(())
     }
 
