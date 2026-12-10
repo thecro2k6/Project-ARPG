@@ -26,7 +26,7 @@ The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](gam
 
 ## Current project status
 
-The current milestone is **Phase 5 — Character Progression**. Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 Rust/Bevy source implementations are in place under `/game` (pure-domain navigation, movement, action lifecycle, spatial targeting, Evade, skill catalog, enemy telegraph combat, items/modifiers, 20-slot inventory, 3-slot equipment, character stat aggregation, deterministic loot generation, bounded leveling & XP, core attributes, connected passive DAGs, and versioned `SaveFileV3`/`SaveFileV1`+`SaveFileV2`-migration DTOs in `arpg_domain`; RON zone/skill/enemy/modifier/item/loot-table/passive validation in `arpg_content`; plus explicit player skills, Evade, enemy telegraphs, deterministic enemy drops, interactive pickups, dark-fantasy HUD, `[I]` inventory/equipment UI, `[P]` progression UI, live stat integration, and RON save/load in `arpg_app`); Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md).
+The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The authoritative `/game` workspace now contains Phase 1–6 movement, combat, inventory/loot, progression, and campaign foundations, plus Phase 7 boss/crafting/replay domain and content foundations, `SaveFileV5` with V1–V4 migrations, and a station-gated Wayfarer's Anvil crafting interaction. Phase 6 still has an open fail-closed startup defect: the player spawn system does not yet reject an invalid campaign catalog (R-038). Phase 7 remains incomplete: the Obsidian Warden runtime/first-clear reward and Echo replay runtime/reconstruction are not implemented. Phases 0–7 remain unaccepted; Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md) and [Engineering Audit Findings](docs/AUDIT_FINDINGS.md).
 
 ## Start here
 
@@ -42,7 +42,7 @@ The current milestone is **Phase 5 — Character Progression**. Phase 0, Phase 1
 10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
 11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
 12. [Phase 4 Specification](docs/phase-4/PHASE_4_SPEC.md) — Equipment, inventory, deterministic loot, comparison UI, stat integration, and versioned save/load.
-13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and `SaveFileV3`/migration with persistent enemy reward history.
+13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and persistent enemy reward history.\n14. [Phase 6 Specification](docs/phase-6/PHASE_6_SPEC.md) — Three-zone campaign, objectives, encounters, checkpoints, and `SaveFileV4`; R-038 fail-closed player-spawn guard remains open.\n15. [Phase 7 Specification](docs/phase-7/PHASE_7_SPEC.md) — Obsidian Warden boss, station-gated deterministic crafting, Echo replay, and `SaveFileV5`; boss and replay runtime remain incomplete.
 
 ## Repository layout
 
@@ -82,7 +82,7 @@ The current milestone is **Phase 5 — Character Progression**. Phase 0, Phase 1
 
 Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
 
-Phase 0 through Phase 5 currently have detailed implementation specifications. Phases 6 onward are documented in the full roadmap with goals and expected outcomes; their detailed plans will be written just before implementation, not prematurely.
+Phase 0 through Phase 7 have detailed implementation specifications. The `/game` source is the authoritative runtime; a phase is not accepted until its own automated, content, and required native evidence is recorded.
 
 ## Source-of-truth rules
 
