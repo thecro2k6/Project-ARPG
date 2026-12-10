@@ -2,4 +2,48 @@
     content_version: 1,
     id: "zone.forgotten_ruins",
     display_name: "Forgotten Ruins",
+    layout: Some((
+        half_extent: 34.0,
+        cell_size: 0.50,
+        agent_radius: 0.45,
+        max_click_clamp_radius: 4.0,
+        default_entry: (x: 0.0, z: 14.0),
+        obstacles: [
+            Aabb(center: (x: -6.0, z: 5.0), half_extents: (x: 1.2, z: 0.8)),
+            Aabb(center: (x: 6.0, z: 5.0), half_extents: (x: 1.2, z: 0.8)),
+            Aabb(center: (x: -6.5, z: -6.0), half_extents: (x: 1.4, z: 0.8)),
+            Aabb(center: (x: 6.5, z: -6.0), half_extents: (x: 1.4, z: 0.8)),
+            Circle(center: (x: 0.0, z: 0.0), radius: 1.1),
+        ],
+        transitions: [
+            (id: "tr.ruins_to_courtyard", display_name: "Return to Ashen Courtyard", position: (x: 0.0, z: 17.0), interact_radius: 2.6, destination_zone: "zone.phase0_test_ground", arrival_point: (x: 0.0, z: -11.0), required_objective: None),
+            (id: "tr.ruins_to_sanctum", display_name: "Sanctum Stair", position: (x: 0.0, z: -17.0), interact_radius: 2.6, destination_zone: "zone.obsidian_sanctum", arrival_point: (x: 0.0, z: 13.5), required_objective: Some("obj.break_ruins_blockade")),
+        ],
+        checkpoints: [
+            (id: "chk.ruins_shrine", display_name: "Ruins Shrine", position: (x: -6.0, z: 11.5), interact_radius: 2.6),
+        ],
+        location_triggers: [],
+        encounters: [
+            (
+                id: "enc.ruins_outpost",
+                display_name: "Ruins Outpost",
+                spawns: [
+                    (spawn_id: "spawn.ruins_stalker_west", archetype_id: "enemy.ashen_stalker", position: (x: -5.0, z: 1.5)),
+                    (spawn_id: "spawn.ruins_stalker_east", archetype_id: "enemy.ashen_stalker", position: (x: 5.0, z: 1.5)),
+                ],
+                reward_id: Some("rew.ruins_outpost"),
+                reward_xp: 35,
+            ),
+            (
+                id: "enc.ruins_warden_pack",
+                display_name: "Gate Wardens",
+                spawns: [
+                    (spawn_id: "spawn.ruins_mauler_warden", archetype_id: "enemy.ashen_mauler", position: (x: 0.0, z: -9.5)),
+                    (spawn_id: "spawn.ruins_stalker_escort", archetype_id: "enemy.ashen_stalker", position: (x: -3.5, z: -10.5)),
+                ],
+                reward_id: Some("rew.ruins_warden_pack"),
+                reward_xp: 45,
+            ),
+        ],
+    )),
 )
