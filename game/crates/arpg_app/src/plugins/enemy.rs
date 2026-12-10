@@ -528,7 +528,6 @@ fn resolve_enemy_combat(
                     if player_action
                         .runtime
                         .try_interrupt(active_spec, ActionInterruptReason::IncomingDamage)
-                        .is_ok()
                     {
                         player_action.active_evade = None;
                         player_anticipation.active = false;
