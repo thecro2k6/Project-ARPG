@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
-import JSZip from 'jszip';
-import { Download } from 'lucide-react';
 import { ArenaView } from './components/ArenaView';
 import { RepoExplorerView } from './components/RepoExplorerView';
 import { RonValidatorView } from './components/RonValidatorView';
-import { PHASE0_REPO_FILES } from './data/phase0RepoFiles';
 import type { CameraConfig } from './types/arpg';
 
 type WorkspaceTab = 'arena' | 'repository' | 'validator';
@@ -74,7 +71,6 @@ export default function App() {
   const [cameraConfig, setCameraConfig] = useState<CameraConfig>(
     loadInitialCameraConfig,
   );
-  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     try {
@@ -83,34 +79,6 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [cameraConfig]);
-
-  const handleDownloadArchive = async () => {
-    if (isExporting) return;
-    setIsExporting(true);
-    try {
-      const zip = new JSZip();
-      const root = zip.folder('project-arpg');
-      if (root) {
-        for (const file of PHASE0_REPO_FILES) {
-          // The generated scaffold is a game workspace, never a replacement for
-          // the React/Vite workbench or the authoritative root documentation.
-          if (file.category === 'docs' || file.path.startsWith('.github/')) continue;
-          root.file(`game/${file.path}`, file.content);
-        }
-      }
-      const blob = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'project-arpg-phase-0.zip';
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D10] text-[#E5E0D8]">
@@ -166,16 +134,8 @@ export default function App() {
         </nav>
 
         {/* Zone 3: Primary Action */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={handleDownloadArchive}
-            disabled={isExporting}
-            className="flex items-center gap-2 bg-amber-600 px-4 py-2 text-xs font-semibold text-[#0B0D10] transition-colors hover:bg-amber-500 disabled:opacity-60 whitespace-nowrap shrink-0"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>{isExporting ? 'Preparing...' : 'Download Phase 0 (.zip)'}</span>
-          </button>
+        <div className="shrink-0 text-right text-xs text-[#9CA3AF]">
+          Bevy runtime: <a className="text-amber-400 hover:text-amber-300" href="https://github.com/thecro2k6/Project-ARPG/tree/main/game" target="_blank" rel="noreferrer">canonical /game source</a>
         </div>
       </header>
 
@@ -189,10 +149,7 @@ export default function App() {
           />
         )}
         {activeTab === 'repository' && (
-          <RepoExplorerView
-            onDownloadArchive={handleDownloadArchive}
-            isExporting={isExporting}
-          />
+          <RepoExplorerView />
         )}
         {activeTab === 'validator' && <RonValidatorView />}
       </main>
