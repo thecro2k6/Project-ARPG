@@ -452,6 +452,39 @@ impl ItemCatalog {
         self.affixes.get(id)
     }
 
+    /// Validates an item instance against both its base definition and every catalog affix.
+    ///
+    /// This is the authoritative ingress check for inventory, equipment, and restored state.
+    pub fn validate_instance(&self, instance: &ItemInstance) -> Result<(), ItemError> {
+        let Some(definition) = self.item(&instance.definition_id) else {
+            return Err(ItemError::InvalidRolledModifiers(
+                "item definition is missing from catalog",
+            ));
+        };
+        instance.validate_against_definition(definition)?;
+        for rolled in &instance.rolled_modifiers {
+            let Some(affix) = self.affix(&rolled.mod_id) else {
+                return Err(ItemError::InvalidRolledModifiers(
+                    "rolled modifier ID is missing from catalog",
+                ));
+            };
+            if !affix.allowed_categories.contains(&definition.category) {
+                return Err(ItemError::InvalidRolledModifiers(
+                    "rolled modifier is not eligible for this item category",
+                ));
+            }
+            if rolled.display_name != affix.display_name
+                || rolled.modifier.stat != affix.modifier.stat
+            {
+                return Err(ItemError::InvalidRolledModifiers(
+                    "rolled modifier identity, display name, or stat does not match catalog",
+                ));
+            }
+            rolled.modifier.validate()?;
+        }
+        Ok(())
+    }
+
     /// Iterates over all registered item definitions.
     pub fn iter_items(&self) -> impl Iterator<Item = &ItemDefinition> {
         self.items.values()
