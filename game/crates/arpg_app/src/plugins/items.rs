@@ -1,6 +1,7 @@
 //! Phase 4 runtime items, deterministic loot drops, world pickups, equipment stat sync, and versioned save/load.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use arpg_content::{load_content_directory, validate_bundle};
@@ -31,6 +32,92 @@ use crate::plugins::player::{
 };
 use crate::plugins::world::NavWorld;
 use crate::states::AppState;
+
+/// Writes a save through a same-directory temporary file before replacing the destination.
+///
+/// The staged file is flushed and synced before rename. On platforms that do not replace an
+/// existing destination with rename, the old file is first moved to a sibling backup and restored
+/// if promotion of the new file fails.
+fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name().ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "save path has no file name")
+    })?;
+
+    let mut temp_path = None;
+    let mut temp_file = None;
+    for attempt in 0..32_u32 {
+        let mut name = file_name.to_os_string();
+        name.push(format!(".tmp-{}-{attempt}", std::process::id()));
+        let candidate = parent.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(file) => {
+                temp_path = Some(candidate);
+                temp_file = Some(file);
+                break;
+            }
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    let temp_path = temp_path.ok_or_else(|| {
+        io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate a unique save temporary file")
+    })?;
+    let write_result = (|| {
+        let mut file = temp_file.ok_or_else(|| {
+            io::Error::other("save temporary file handle was lost")
+        })?;
+        file.write_all(contents)?;
+        file.flush()?;
+        file.sync_all()?;
+        drop(file);
+
+        match fs::rename(&temp_path, path) {
+            Ok(()) => Ok(()),
+            Err(rename_error) if path.exists() => {
+                let mut backup = None;
+                for attempt in 0..32_u32 {
+                    let mut name = file_name.to_os_string();
+                    name.push(format!(".backup-{}-{attempt}", std::process::id()));
+                    let candidate = parent.join(name);
+                    if !candidate.exists() {
+                        backup = Some(candidate);
+                        break;
+                    }
+                }
+                let backup = backup.ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::AlreadyExists, "could not allocate save backup path")
+                })?;
+                fs::rename(path, &backup)?;
+                match fs::rename(&temp_path, path) {
+                    Ok(()) => {
+                        let _ = fs::remove_file(backup);
+                        Ok(())
+                    }
+                    Err(promote_error) => {
+                        let restore_result = fs::rename(&backup, path);
+                        match restore_result {
+                            Ok(()) => Err(promote_error),
+                            Err(restore_error) => Err(io::Error::new(
+                                restore_error.kind(),
+                                format!("save promotion failed ({promote_error}); restoring prior save also failed ({restore_error}); prior save remains at '{}'", backup.display()),
+                            )),
+                        }
+                    }
+                }
+            }
+            Err(err) => Err(if err.kind() == io::ErrorKind::AlreadyExists {
+                rename_error
+            } else {
+                err
+            }),
+        }
+    })();
+    if temp_path.exists() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    write_result
+}
 
 /// Maximum planar distance in metres within which a player may collect a world pickup.
 pub const PICKUP_INTERACT_RANGE: f32 = 2.5;
@@ -770,7 +857,7 @@ fn process_save_load_requests(
                         format!("Save failed creating directory: {err}");
                     continue;
                 }
-                match fs::write(&params.save_config.path, encoded) {
+                match write_save_atomically(&params.save_config.path, encoded.as_bytes()) {
                     Ok(()) => {
                         params.panel_state.status_message = format!(
                             "Saved to '{}'.",
