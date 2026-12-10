@@ -374,40 +374,22 @@ fn track_campaign_encounters_and_locations(
         }
     }
 
-    // Reconcile durable per-spawn XP history with encounter completion. This covers a save/load
-    // boundary between the final spawn's XP award and the campaign encounter-clear event.
-    for zone in params.campaign_catalog.catalog.zones() {
-        for encounter in &zone.encounters {
-            if params.campaign.state.cleared_encounters.contains(&encounter.id) {
-                continue;
-            }
-            let all_spawns_paid = encounter
-                .spawns
-                .iter()
-                .all(|spawn| params.paid_xp.paid_spawn_ids.contains(&spawn.spawn_id));
-            if all_spawns_paid {
-                let outcome = params.campaign.state.apply_event(
-                    &CampaignEvent::EncounterCleared(encounter.id.clone()),
-                    &params.campaign_catalog.catalog,
-                );
-                award_campaign_xp_and_notify(
-                    outcome.granted_xp,
-                    &mut player_prog,
-                    &mut params.level_ups,
-                );
-                if !outcome.completed_objectives.is_empty() {
-                    if let Some(done_id) = outcome.completed_objectives.last()
-                        && let Some(obj_def) = params.campaign_catalog.catalog.objective(done_id)
-                    {
-                        params.campaign.status_message =
-                            format!("Objective complete: {}.", obj_def.display_name);
-                    }
-                } else if outcome.granted_xp > 0 {
-                    params.campaign.status_message =
-                        format!("Encounter cleared: {}.", encounter.display_name);
-                }
-            }
-        }
+    // Reconcile durable per-spawn XP history with encounter completion. This covers a
+    // save/load boundary between the final spawn's XP award and the encounter-clear event.
+    let reconciliation = params.campaign.state.reconcile_paid_enemy_xp(
+        &params.paid_xp.paid_spawn_ids,
+        &params.campaign_catalog.catalog,
+    );
+    award_campaign_xp_and_notify(
+        reconciliation.granted_xp,
+        &mut player_prog,
+        &mut params.level_ups,
+    );
+    if let Some(done_id) = reconciliation.completed_objectives.last()
+        && let Some(obj_def) = params.campaign_catalog.catalog.objective(done_id)
+    {
+        params.campaign.status_message =
+            format!("Objective complete: {}.", obj_def.display_name);
     }
 
     if player_health.health.is_alive() {
