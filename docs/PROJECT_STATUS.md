@@ -37,12 +37,12 @@
 - `cargo test --workspace` — **NOT RUN**
 - `cargo clippy --workspace --all-targets` — **NOT RUN**
 - `cargo run -p arpg_content_check -- assets/data` — **NOT RUN**
-- Native Bevy application launch and Phase 0 / Phase 1 / Phase 2 / Phase 3 / Phase 4 / Phase 5 manual smoke tests (`cargo run -p arpg_app`) — **NOT VERIFIED**
+- Native Bevy application launch and Phase 0–7 manual smoke tests (`cargo run -p arpg_app`) — **NOT VERIFIED**
 
 ## Audit findings carried forward
 
 - Static hygiene audit executed across all `39` Rust source files and `48` RON files on 2026-12-10 (`unsafe` = 0, `.unwrap()` = 0, `.expect()` = 0, `arpg_domain` Bevy code refs = 0, RON delimiter/cross-ref audit clean, missing `pub` item/field/enum docs = 0). Static checks do not substitute for `rustc`/`cargo` compilation, tests, Clippy, or native gameplay testing.
-- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`) and Phase 5 audit findings (`R-022`–`R-031`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`), Phase 5 findings (`R-022`–`R-031`), Phase 6 findings (`R-032`–`R-033`, `R-038`), and Phase 7 findings (`R-034`–`R-037`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
 
 ## Current next milestone
 
@@ -54,7 +54,7 @@ Update this file when a milestone starts, changes state, or is accepted. A miles
 
 
 
-## Phase 6 — Zones and Campaign Loop (source corrections applied; validation pending)
+## Phase 6 — Zones and Campaign Loop (partial corrections applied; R-038 open; validation pending)
 
 Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010b3aa38022f64a54344f`. The independent static correction pass found and corrected incomplete campaign content and two persistence/runtime defects.
 
