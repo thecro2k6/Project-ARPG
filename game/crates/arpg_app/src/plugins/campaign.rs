@@ -80,9 +80,20 @@ impl GameCampaignCatalog {
             return Err(format!("content validation issues: {summary}"));
         }
 
-        let Some(campaign_record) = bundle.campaigns.first() else {
-            return Err("no campaign manifest found in campaigns/".to_owned());
-        };
+        if bundle.campaigns.len() != 1 {
+            return Err(format!(
+                "expected exactly one campaign manifest, found {}",
+                bundle.campaigns.len()
+            ));
+        }
+        let campaign_record = &bundle.campaigns[0];
+        if bundle.zones.len() != campaign_record.data.zones.len() {
+            return Err(format!(
+                "campaign lists {} zones but {} zone definition files were loaded",
+                campaign_record.data.zones.len(),
+                bundle.zones.len()
+            ));
+        }
 
         let mut zone_defs = Vec::with_capacity(campaign_record.data.zones.len());
         for zone_id in &campaign_record.data.zones {
