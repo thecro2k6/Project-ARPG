@@ -260,10 +260,10 @@ impl PassiveCatalog {
             .find_map(|(id, def)| def.prerequisites.is_empty().then_some(id.clone()))
         else {
             // A finite acyclic graph with all references resolved must have a root.
-            return Err(PassiveGraphError::UnreachableNode(nodes.keys().next().cloned().unwrap_or_else(|| {
-                // The empty case was rejected above; this branch is defensive only.
-                unreachable!("non-empty passive catalog has at least one node")
-            })));
+            let Some(first_node) = nodes.keys().next().cloned() else {
+                return Err(PassiveGraphError::EmptyCatalog);
+            };
+            return Err(PassiveGraphError::UnreachableNode(first_node));
         };
         let mut connected = BTreeSet::new();
         let mut component_queue = VecDeque::from([first_root]);
