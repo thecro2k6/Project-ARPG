@@ -475,3 +475,11 @@ This ledger supplements those documents; it does not replace phase specification
 - The progression UI presents XP as a numeric fraction/readout; a dedicated visual XP progress bar is not implemented.
 - A multi-level XP award emits one aggregate `PlayerLevelUpMessage` carrying `levels_gained`, rather than one separate message per gained level. Consumers must process the aggregate count.
 - Existing Phase 0–4 risks and outstanding native validation remain in force; no earlier phase is accepted by this audit.
+
+
+### R-029 — CharacterProgression deserialization bypassed aggregate invariants
+
+- **Severity:** High — domain invariant boundary defect.
+- **Finding:** `CharacterProgression` derived Serde `Deserialize` while its fields were private and its valid state was otherwise constructed through `new`, XP operations, allocation methods, and `from_parts_validated`. A caller could deserialize a crafted value directly and bypass level/XP consistency, point conservation, attribute bounds, duplicate passive, and prerequisite checks.
+- **Correction:** Removed direct Serde serialization/deserialization derives from the runtime aggregate. Persistence remains exclusively through `SavedProgression` and `SaveFileV2`, whose conversion to the domain aggregate calls `from_parts_validated` against the active `PassiveCatalog`.
+- **Status:** Corrected in source; Rust compile/tests **NOT RUN**.
