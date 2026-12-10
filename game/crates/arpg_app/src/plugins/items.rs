@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use arpg_content::{load_content_directory, validate_bundle};
 use arpg_domain::boss::BossDefinition;
-use arpg_domain::crafting::CraftingRecipe;
+use arpg_domain::crafting::{CraftingTarget, CraftingRecipe, temper_equipment};
 use arpg_domain::equipment::{
     EquipmentState, equip_from_inventory, unequip_to_inventory,
 };
@@ -420,6 +420,14 @@ pub struct PickupInteractRequest {
     pub approach_if_far: bool,
 }
 
+/// Explicit player request to temper one selected inventory/equipment item.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct CraftingRequest {
+    pub recipe_id: RecipeId,
+    pub target: CraftingTarget,
+    pub item_instance_id: arpg_domain::ids::ItemInstanceId,
+}
+
 /// Explicit player command for equipping or unequipping an item via UI or tests.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EquipmentCommandRequest {
@@ -459,6 +467,7 @@ impl Plugin for ItemsPlugin {
             .init_resource::<UiInputCapture>()
             .add_message::<PickupInteractRequest>()
             .add_message::<EquipmentCommandRequest>()
+            .add_message::<CraftingRequest>()
             .add_message::<SaveLoadRequest>()
             .add_systems(
                 Update,
@@ -466,7 +475,8 @@ impl Plugin for ItemsPlugin {
                     roll_loot_on_enemy_death.after(resolve_player_combat),
                     process_pickup_requests.after(roll_loot_on_enemy_death),
                     process_equipment_commands.after(process_pickup_requests),
-                    process_save_load_requests.after(process_equipment_commands),
+                    process_crafting_requests.after(process_equipment_commands),
+                    process_save_load_requests.after(process_crafting_requests),
                     sync_player_effective_stats.after(process_save_load_requests),
                 )
                     .in_set(GameplaySet::Combat),
@@ -1107,6 +1117,63 @@ pub(crate) fn process_save_load_requests(
                     position: restored.position,
                     status_message: msg,
                 });
+            }
+        }
+    }
+}
+
+fn process_crafting_requests(
+    mut requests: MessageReader<CraftingRequest>,
+    catalog: Res<GameItemCatalog>,
+    mut sequence: ResMut<CraftingSequence>,
+    mut panel_state: ResMut<InventoryPanelState>,
+    mut player_query: Query<(&mut PlayerInventory, &mut PlayerEquipment, &CombatantHealth), With<Player>>,
+) {
+    let Ok((mut inventory, mut equipment, health)) = player_query.single_mut() else {
+        requests.clear();
+        return;
+    };
+    for request in requests.read() {
+        if health.health.is_dead() {
+            panel_state.status_message = "Crafting unavailable while dead.".to_owned();
+            continue;
+        }
+        if let Some(reason) = &catalog.phase7_load_error {
+            panel_state.status_message = format!("Crafting unavailable: {reason}.");
+            continue;
+        }
+        let Some(recipe) = catalog.recipes.get(&request.recipe_id) else {
+            panel_state.status_message = format!("Unknown crafting recipe '{}'.", request.recipe_id);
+            continue;
+        };
+        if sequence.next == 0 {
+            panel_state.status_message = "Crafting sequence invalid; no changes made.".to_owned();
+            continue;
+        }
+        let Some(next_sequence) = sequence.next.checked_add(1) else {
+            panel_state.status_message = "Crafting sequence exhausted; no changes made.".to_owned();
+            continue;
+        };
+        match temper_equipment(
+            &mut inventory.inventory,
+            &mut equipment.equipment,
+            &catalog.items,
+            recipe,
+            request.target,
+            request.item_instance_id,
+            sequence.next,
+        ) {
+            Ok(outcome) => {
+                sequence.next = next_sequence;
+                panel_state.status_message = format!(
+                    "Tempered item to {}: added {} (cost {} Ashen Shard(s)).",
+                    outcome.new_rarity.label(),
+                    outcome.added_modifier.display_name,
+                    outcome.material_cost
+                );
+            }
+            Err(err) => {
+                panel_state.status_message = format!("Crafting failed: {err}.");
             }
         }
     }
