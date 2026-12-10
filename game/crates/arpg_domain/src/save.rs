@@ -1108,6 +1108,40 @@ mod tests {
                 .cleared_encounters
                 .contains(&EncounterId::parse("enc.courtyard_vanguard").map_err(|_| SaveError::InvalidPosition)?)
         );
+        let campaign = CampaignRuntimeState::new(&campaign_catalog);
+        let v4 = to_save_file_v4(
+            ItemInstanceIdGenerator::default(),
+            &Inventory::default(),
+            &EquipmentState::default(),
+            &CharacterProgression::new(),
+            &paid,
+            &campaign,
+            &health,
+            PlanarPoint::new(0.0, 3.5),
+        );
+        let v4_migrated = parse_and_migrate_save_ron(
+            &ron::to_string(&v4).map_err(|e| SaveError::MalformedFormat(e.to_string()))?,
+        )?;
+        assert_eq!(v4_migrated.schema_version, 5);
+        assert_eq!(v4_migrated.paid_enemy_xp, paid);
+        assert_eq!(v4_migrated.crafting_sequence, 1);
+
+        let v5 = to_save_file_v5(
+            ItemInstanceIdGenerator::default(),
+            &Inventory::default(),
+            &EquipmentState::default(),
+            &CharacterProgression::new(),
+            &paid,
+            &campaign,
+            &health,
+            PlanarPoint::new(0.0, 3.5),
+            17,
+            &ReplayState::default(),
+        );
+        let v5_round_trip = parse_and_migrate_save_ron(
+            &ron::to_string(&v5).map_err(|e| SaveError::MalformedFormat(e.to_string()))?,
+        )?;
+        assert_eq!(v5_round_trip, v5);
         Ok(())
     }
 
