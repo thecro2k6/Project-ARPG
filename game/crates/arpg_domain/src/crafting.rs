@@ -187,7 +187,7 @@ pub fn temper_equipment(
 
     staged_inventory.consume_definition_quantity(&recipe.material_id, cost)
         .map_err(|error| match error {
-            InventoryError::Full => CraftingError::InsufficientMaterials,
+            InventoryError::InsufficientQuantity { .. } => CraftingError::InsufficientMaterials,
             other => CraftingError::Inventory(other),
         })?;
     match target {
