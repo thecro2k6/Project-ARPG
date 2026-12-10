@@ -889,7 +889,7 @@ fn sync_progression_ui(
 
     for (view, mut bg, mut border) in &mut ui.passive_views {
         let is_alloc = prog.allocated_passives().contains(&view.0);
-        let is_avail = !is_alloc && prog.can_allocate_passive(&view.0, &passive_catalog.catalog);
+        let is_avail = !is_alloc && prog.can_allocate_passive(&view.0, &passive_catalog.catalog).is_ok();
         if is_alloc {
             bg.0 = Color::srgb(0.14, 0.28, 0.20);
             *border = BorderColor::all(Color::srgb(0.38, 0.85, 0.52));
@@ -908,7 +908,7 @@ fn sync_progression_ui(
         };
         let state_tag = if prog.allocated_passives().contains(&node.id) {
             "ALLOCATED"
-        } else if prog.can_allocate_passive(&node.id, &passive_catalog.catalog) {
+        } else if prog.can_allocate_passive(&node.id, &passive_catalog.catalog).is_ok() {
             "AVAILABLE"
         } else {
             "LOCKED"
@@ -930,7 +930,7 @@ fn sync_progression_ui(
         };
         let line = format!(
             "[{}] {} ({} pt) — {} | {}",
-            state_tag, node.display_name, node.cost, node.summary, prereq_text
+            state_tag, node.display_name, node.point_cost, node.description, prereq_text
         );
         if text.as_str() != line {
             *text = Text::new(line);
