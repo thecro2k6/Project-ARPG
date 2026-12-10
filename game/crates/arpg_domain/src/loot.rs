@@ -544,6 +544,39 @@ mod tests {
     }
 
     #[test]
+    fn rejects_rarity_weights_when_category_has_too_few_eligible_affixes() -> Result<(), LootError> {
+        let baseline = ItemCatalog::baseline_phase4();
+        let items = baseline.iter_items().cloned().collect::<Vec<_>>();
+        let brutality_id = crate::ids::ModId::parse("mod.of_brutality")
+            .map_err(|_| LootError::DuplicateTableId)?;
+        let brutality = baseline
+            .affix(&brutality_id)
+            .cloned()
+            .ok_or(LootError::DuplicateTableId)?;
+        let catalog = ItemCatalog::new(items, vec![brutality])
+            .map_err(|_| LootError::DuplicateTableId)?;
+        let table = LootTable {
+            id: parse_loot_id("loot.insufficient_weapon_affixes"),
+            no_drop_weight: 0,
+            min_rolls: 1,
+            max_rolls: 1,
+            entries: vec![LootEntry {
+                item_id: parse_item_id("item.iron_cleaver"),
+                weight: 1,
+                min_quantity: 1,
+                max_quantity: 1,
+                rarity_weights: RarityWeights {
+                    normal: 0,
+                    magic: 0,
+                    rare: 1,
+                },
+            }],
+        };
+        assert!(matches!(table.validate(&catalog), Err(LootError::InvalidTable(_))));
+        Ok(())
+    }
+
+    #[test]
     fn supports_pure_no_drop_and_rejects_broken_loot_tables() -> Result<(), LootError> {
         let item_catalog = ItemCatalog::baseline_phase4();
         let empty_only = LootTable {
