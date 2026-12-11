@@ -15,7 +15,7 @@ license = "LicenseRef-Project-ARPG-NonCommercial"
 
 [workspace.metadata.dev]
 # The Bevy BRP MCP launcher enables this feature for local development launches.
-features = ["dev-brp"]
+features = ["arpg_app/dev-brp"]
 
 [workspace.dependencies]
 bevy = "=0.20.1"
