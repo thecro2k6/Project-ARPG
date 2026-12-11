@@ -167,6 +167,34 @@ mod tests {
     }
 
     #[test]
+    fn invalid_campaign_catalog_does_not_spawn_player() {
+        let mut app = build_headless_gameplay_app();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )));
+        app.insert_resource(GameCampaignCatalog {
+            catalog: arpg_domain::campaign::CampaignCatalog::baseline_phase6(),
+            load_error: Some("intentional invalid-catalog test fixture".to_owned()),
+        });
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::InWorld
+        );
+        let mut players = app.world_mut().query_filtered::<Entity, With<Player>>();
+        assert_eq!(players.iter(app.world()).count(), 0);
+    }
+
+    #[test]
+    fn valid_campaign_catalog_spawns_exactly_one_player() {
+        let mut app = setup_in_world_gameplay_app();
+        assert!(app.world().resource::<GameCampaignCatalog>().is_valid());
+        let mut players = app.world_mut().query_filtered::<Entity, With<Player>>();
+        assert_eq!(players.iter(app.world()).count(), 1);
+    }
+
+    #[test]
     fn startup_restores_paid_enemy_ledger_before_spawning_encounter() {
         let save_path = std::env::temp_dir().join(format!(
             "project_arpg_paid_enemy_startup_test_{}.ron",
@@ -187,7 +215,7 @@ mod tests {
             &arpg_domain::progression::CharacterProgression::new(),
             &paid,
             &health,
-            PlanarPoint::ZERO,
+            PlanarPoint::new(0.0, 0.0),
         );
         let Ok(encoded) = ron::ser::to_string(&save) else {
             panic!("serialize startup save fixture");
@@ -667,7 +695,7 @@ mod tests {
             let mut mods_query = app
                 .world_mut()
                 .query_filtered::<&mut PlayerMovementModifiers, With<Player>>();
-            let Ok(mut mods) = mods_query.single_mut(app.world()) else {
+            let Ok(mut mods) = mods_query.single_mut(app.world_mut()) else {
                 panic!("expected single PlayerMovementModifiers");
             };
             mods.modifiers.action_speed_multiplier = 0.0;
@@ -689,7 +717,7 @@ mod tests {
             let mut mods_query = app
                 .world_mut()
                 .query_filtered::<&mut PlayerMovementModifiers, With<Player>>();
-            let Ok(mut mods) = mods_query.single_mut(app.world()) else {
+            let Ok(mut mods) = mods_query.single_mut(app.world_mut()) else {
                 panic!("expected single PlayerMovementModifiers");
             };
             mods.modifiers.action_speed_multiplier = 1.0;
@@ -1396,7 +1424,7 @@ mod tests {
     }
 
     fn make_catalog_item(app: &mut App, def_slug: &str, rarity: ItemRarity) -> ItemInstance {
-        let Ok(def_id) = ItemDefinitionId::new(def_slug) else {
+        let Ok(def_id) = ItemDefinitionId::parse(def_slug) else {
             panic!("invalid test item id {def_slug}");
         };
         let def = {
@@ -1410,12 +1438,13 @@ mod tests {
             .world_mut()
             .resource_mut::<ItemIdCounter>()
             .generator
-            .next_id();
+            .allocate()
+            .expect("test item instance ID allocation");
         let rolled_mods = if rarity == ItemRarity::Normal {
             Vec::new()
         } else {
             let catalog = app.world().resource::<GameItemCatalog>();
-            let eligible = catalog.items.eligible_affixes(def.category);
+            let eligible = catalog.items.affixes_for_category(def.category);
             eligible
                 .into_iter()
                 .take(rarity.rolled_mod_count())
@@ -1864,7 +1893,7 @@ mod tests {
                     .map(|i| i.instance_id),
                 Some(second_id)
             );
-            assert_eq!(inv.inventory.slot(0).map(|i| i.instance_id), Some(first_id));
+            assert_eq!(inv.inventory.get(0).map(|i| i.instance_id), Some(first_id));
         }
 
         // Failed equip (non-equippable Supply at slot 1) & failed unequip (full bag) must not mutate or spawn drops.
@@ -2036,7 +2065,7 @@ mod tests {
                 panic!("expected Player state after Load");
             };
             assert_eq!(
-                inv.inventory.slot(0).map(|i| i.instance_id),
+                inv.inventory.get(0).map(|i| i.instance_id),
                 Some(cleaver_id)
             );
             assert_eq!(
@@ -2093,8 +2122,17 @@ mod tests {
         prog.progression.clone()
     }
 
+    fn total_xp_earned(progression: &arpg_domain::progression::CharacterProgression) -> u64 {
+        use arpg_domain::progression::xp_required_for_next_level;
+
+        (1..progression.level())
+            .filter_map(xp_required_for_next_level)
+            .sum::<u64>()
+            .saturating_add(progression.xp())
+    }
+
     fn passive_id(raw: &str) -> PassiveNodeId {
-        let Ok(id) = PassiveNodeId::new(raw) else {
+        let Ok(id) = PassiveNodeId::parse(raw) else {
             panic!("invalid passive ID literal: {raw}");
         };
         id
@@ -3004,7 +3042,7 @@ mod tests {
         );
 
         // Step onto Obsidian Reliquary trigger (0.0, -9.5) -> completes final campaign objective!
-        let xp_before_reliquary = player_progression_snapshot(&mut app).total_xp_earned();
+        let xp_before_reliquary = total_xp_earned(&player_progression_snapshot(&mut app));
         teleport_player(&mut app, Vec3::new(0.0, 0.0, -9.5));
         app.update();
         assert_eq!(
@@ -3015,14 +3053,14 @@ mod tests {
             ObjectiveStatus::Completed
         );
         assert_eq!(
-            player_progression_snapshot(&mut app).total_xp_earned(),
+            total_xp_earned(&player_progression_snapshot(&mut app)),
             xp_before_reliquary + 150
         );
         for _ in 0..10 {
             app.update();
         }
         assert_eq!(
-            player_progression_snapshot(&mut app).total_xp_earned(),
+            total_xp_earned(&player_progression_snapshot(&mut app)),
             xp_before_reliquary + 150
         );
 

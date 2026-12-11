@@ -20,6 +20,7 @@ use arpg_domain::targeting::{
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
+use crate::plugins::campaign::GameCampaignCatalog;
 use crate::plugins::combat::{
     ActionAnticipationState, AttackCueMessage, AttackCueState, CombatDamageMessage,
     CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
@@ -102,10 +103,16 @@ impl Plugin for PlayerPlugin {
 
 pub(crate) fn spawn_player(
     mut commands: Commands,
+    campaign_catalog: Res<GameCampaignCatalog>,
     nav_world: Res<NavWorld>,
     meshes: Option<ResMut<Assets<Mesh>>>,
     materials: Option<ResMut<Assets<StandardMaterial>>>,
 ) {
+    if !campaign_catalog.is_valid() {
+        error!("Refusing to spawn Player because the campaign catalog is invalid");
+        return;
+    }
+
     let spawn = nav_world.spawn_position();
     let planar_spawn = PlanarPoint::new(spawn.x, spawn.z);
     if !nav_world.grid().is_world_point_clear(planar_spawn) {
