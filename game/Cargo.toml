@@ -13,6 +13,10 @@ edition = "2024"
 rust-version = "1.97.1"
 license = "LicenseRef-Project-ARPG-NonCommercial"
 
+[workspace.metadata.dev]
+# The Bevy BRP MCP launcher enables this feature for local development launches.
+features = ["dev-brp"]
+
 [workspace.dependencies]
 bevy = "=0.20.1"
 ron = "0.12"
