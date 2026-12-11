@@ -8,11 +8,14 @@ use arpg_domain::campaign::{
     CampaignCatalog, CampaignError, CampaignEvent, CampaignRuntimeState, ObjectiveStatus,
     ZoneDefinition,
 };
-use arpg_domain::ids::{CheckpointId, EncounterId, TransitionId, ZoneId};
+use arpg_domain::ids::{CheckpointId, TransitionId, ZoneId};
 use arpg_domain::movement::PlanarMovementState;
 use arpg_domain::navigation::PlanarPoint;
 use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::Pressed;
+use bevy::ui_widgets::Button;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::{
@@ -30,12 +33,8 @@ use crate::plugins::inventory_ui::UiBlockerNode;
 use crate::plugins::items::{
     PlayerEffectiveStats, PlayerPickupApproach, WorldPickup, process_save_load_requests,
 };
-use crate::plugins::player::{
-    Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
-};
-use crate::plugins::progression::{
-    PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression, award_xp_on_enemy_death,
-};
+use crate::plugins::player::{Player, PlayerActionState, PlayerMovementState};
+use crate::plugins::progression::{PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression};
 use crate::plugins::world::{
     CheckpointVisualMarker, NavWorld, TransitionVisualMarker, ZoneScopedEntity,
     spawn_zone_environment,
@@ -190,7 +189,7 @@ pub struct ZoneReloadPlan {
     pub status_message: String,
 }
 
-/// Queued single-frame zone swap / reload plan processed in [`GameplaySet::Combat`].
+/// Queued single-frame zone swap / reload plan processed in [`GameplaySet::ZoneSwap`].
 #[derive(Resource, Debug, Default, Clone)]
 pub struct PendingZoneReload {
     /// Pending zone load request, consumed once executed.
@@ -240,16 +239,15 @@ impl Plugin for CampaignPlugin {
             .add_systems(
                 Update,
                 (
-                    track_campaign_encounters_and_locations
-                        .after(resolve_player_combat)
-                        .after(award_xp_on_enemy_death)
-                        .before(process_campaign_interactions),
-                    process_campaign_interactions
-                        .after(crate::plugins::enemy::resolve_enemy_combat)
-                        .before(process_save_load_requests),
-                    execute_pending_zone_reload.after(process_save_load_requests),
+                    track_campaign_encounters_and_locations,
+                    process_campaign_interactions,
                 )
-                    .in_set(GameplaySet::Combat),
+                    .chain()
+                    .in_set(GameplaySet::Campaign),
+            )
+            .add_systems(
+                Update,
+                execute_pending_zone_reload.in_set(GameplaySet::ZoneSwap),
             );
 
         if self.enable_ui {
@@ -269,8 +267,8 @@ impl Plugin for CampaignPlugin {
 }
 
 #[derive(SystemParam)]
-struct CampaignTrackerParams<'w> {
-    commands: Commands<'w, 'static>,
+struct CampaignTrackerParams<'w, 's> {
+    commands: Commands<'w, 's>,
     campaign_catalog: Res<'w, GameCampaignCatalog>,
     campaign: ResMut<'w, CampaignRuntime>,
     paid_xp: Res<'w, PaidEnemyXpLedger>,
@@ -487,7 +485,7 @@ fn find_nearest_interactable(
 
 #[derive(SystemParam)]
 struct InteractionParams<'w, 's> {
-    commands: Commands<'w, 'static>,
+    commands: Commands<'w, 's>,
     interact_requests: MessageReader<'w, 's, ZoneInteractRequest>,
     respawn_requests: MessageReader<'w, 's, RespawnAtCheckpointRequest>,
     campaign_catalog: Res<'w, GameCampaignCatalog>,
@@ -702,8 +700,8 @@ fn process_campaign_interactions(
 }
 
 #[derive(SystemParam)]
-struct ZoneSwapCatalogParams<'w> {
-    commands: Commands<'w, 'static>,
+struct ZoneSwapCatalogParams<'w, 's> {
+    commands: Commands<'w, 's>,
     pending_reload: ResMut<'w, PendingZoneReload>,
     campaign_catalog: Res<'w, GameCampaignCatalog>,
     campaign: ResMut<'w, CampaignRuntime>,
@@ -869,7 +867,7 @@ fn spawn_campaign_ui(mut commands: Commands) {
         .spawn((
             CampaignHudRoot,
             UiBlockerNode,
-            Interaction::None,
+            Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(12.0),
@@ -912,7 +910,8 @@ fn spawn_campaign_ui(mut commands: Commands) {
 
             panel
                 .spawn((
-                    Button,
+                    Button::default(),
+                    Hovered::default(),
                     CampaignInteractButton,
                     CampaignUiAction::InteractNearby,
                     Node {
@@ -938,7 +937,8 @@ fn spawn_campaign_ui(mut commands: Commands) {
 
             panel
                 .spawn((
-                    Button,
+                    Button::default(),
+                    Hovered::default(),
                     CampaignRespawnButton,
                     CampaignUiAction::RespawnAtCheckpoint,
                     Node {
@@ -965,12 +965,12 @@ fn spawn_campaign_ui(mut commands: Commands) {
 }
 
 fn handle_campaign_ui_buttons(
-    changed_buttons: Query<(&Interaction, &CampaignUiAction), Changed<Interaction>>,
+    changed_buttons: Query<(Has<Pressed>, &CampaignUiAction), (Changed<Pressed>, With<Button>)>,
     mut interact_writer: MessageWriter<ZoneInteractRequest>,
     mut respawn_writer: MessageWriter<RespawnAtCheckpointRequest>,
 ) {
-    for (interaction, action) in &changed_buttons {
-        if *interaction != Interaction::Pressed {
+    for (pressed, action) in &changed_buttons {
+        if !pressed {
             continue;
         }
         match *action {
@@ -1240,7 +1240,7 @@ fn sync_zone_marker_visuals(
 
     for (marker, mat_handle) in &transitions {
         if let Some(tr) = zone_def.transitions.iter().find(|t| t.id == marker.0)
-            && let Some(mat) = materials.get_mut(&mat_handle.0)
+            && let Some(mut mat) = materials.get_mut(&mat_handle.0)
         {
             if campaign.state.is_transition_unlocked(tr) {
                 mat.base_color = Color::srgb(0.18, 0.78, 0.72);
@@ -1253,7 +1253,7 @@ fn sync_zone_marker_visuals(
     }
 
     for (marker, mat_handle) in &checkpoints {
-        if let Some(mat) = materials.get_mut(&mat_handle.0) {
+        if let Some(mut mat) = materials.get_mut(&mat_handle.0) {
             if campaign.state.active_checkpoint.as_ref() == Some(&marker.0) {
                 mat.base_color = Color::srgb(0.95, 0.72, 0.16);
                 mat.emissive = LinearRgba::rgb(1.45, 0.92, 0.18);

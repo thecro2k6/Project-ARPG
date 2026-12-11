@@ -5,6 +5,7 @@ use arpg_domain::ids::{CheckpointId, TransitionId, ZoneId};
 use arpg_domain::navigation::{NavGrid2d, NavGridConfig, ObstacleFootprint, PlanarPoint};
 use bevy::prelude::*;
 
+use crate::plugins::SpawnSet;
 use crate::plugins::camera::spawn_camera;
 use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
 use crate::plugins::enemy::spawn_enemies;
@@ -188,10 +189,7 @@ impl Plugin for WorldPlugin {
             })
             .add_systems(
                 OnEnter(AppState::InWorld),
-                setup_test_environment
-                    .before(spawn_player)
-                    .before(spawn_camera)
-                    .before(spawn_enemies),
+                setup_test_environment.in_set(SpawnSet::World),
             );
 
         if self.enable_gizmos {

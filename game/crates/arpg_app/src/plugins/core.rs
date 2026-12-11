@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::plugins::GameplaySet;
+use crate::plugins::{GameplaySet, SpawnSet};
 use crate::startup::complete_boot;
 use crate::states::AppState;
 
@@ -15,15 +15,35 @@ impl Plugin for CorePlugin {
             .configure_sets(
                 Update,
                 (
+                    GameplaySet::UiCapture,
                     GameplaySet::Input,
                     GameplaySet::Navigation,
                     GameplaySet::Movement,
-                    GameplaySet::Combat,
+                    GameplaySet::PlayerCombat,
+                    GameplaySet::PlayerAction,
+                    GameplaySet::EnemyCombat,
+                    GameplaySet::CombatRewards,
+                    GameplaySet::ProgressionCommands,
+                    GameplaySet::Campaign,
+                    GameplaySet::SaveLoad,
+                    GameplaySet::ZoneSwap,
+                    GameplaySet::CameraSetup,
                     GameplaySet::CameraFollow,
                     GameplaySet::VisualSync,
                 )
                     .chain()
                     .run_if(in_state(AppState::InWorld)),
+            )
+            .configure_sets(
+                OnEnter(AppState::InWorld),
+                (
+                    SpawnSet::World,
+                    SpawnSet::ProgressionRestore,
+                    SpawnSet::Player,
+                    SpawnSet::Camera,
+                    SpawnSet::Enemies,
+                )
+                    .chain(),
             )
             .add_systems(Update, complete_boot.run_if(in_state(AppState::Boot)))
             .add_systems(OnEnter(AppState::InWorld), log_in_world_ready);

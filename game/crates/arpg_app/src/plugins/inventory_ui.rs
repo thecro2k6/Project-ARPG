@@ -7,12 +7,14 @@ use arpg_domain::inventory::INVENTORY_CAPACITY;
 use arpg_domain::item::{EquipmentSlot, ItemRarity};
 use arpg_domain::progression::xp_required_for_next_level;
 use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::Pressed;
+use bevy::ui_widgets::Button;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
 use crate::plugins::combat::CombatantHealth;
-use crate::plugins::input::handle_ground_click;
 use crate::plugins::items::{
     CraftingRequest, EquipmentCommandRequest, GameItemCatalog, InventoryPanelState,
     PlayerEffectiveStats, PlayerEquipment, PlayerInventory, SaveLoadRequest, SelectedItemTarget,
@@ -49,9 +51,7 @@ impl Plugin for InventoryUiPlugin {
             app.add_systems(OnEnter(AppState::InWorld), spawn_inventory_ui)
                 .add_systems(
                     Update,
-                    handle_ui_button_interactions
-                        .in_set(GameplaySet::Input)
-                        .before(handle_ground_click),
+                    handle_ui_button_interactions.in_set(GameplaySet::UiCapture),
                 )
                 .add_systems(Update, sync_inventory_ui.in_set(GameplaySet::VisualSync));
         }
@@ -119,6 +119,7 @@ fn spawn_inventory_ui(mut commands: Commands) {
     commands
         .spawn((
             UiBlockerNode,
+            Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(12.0),
@@ -156,6 +157,7 @@ fn spawn_inventory_ui(mut commands: Commands) {
         .spawn((
             InventoryModalRoot,
             UiBlockerNode,
+            Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(64.0),
@@ -215,7 +217,8 @@ fn spawn_inventory_ui(mut commands: Commands) {
                         for slot in EquipmentSlot::all() {
                             eq_col
                                 .spawn((
-                                    Button,
+                                    Button::default(),
+                                    Hovered::default(),
                                     EquipmentSlotView(slot),
                                     UiActionButton::SelectEquipmentSlot(slot),
                                     Node {
@@ -265,7 +268,8 @@ fn spawn_inventory_ui(mut commands: Commands) {
                             .with_children(|grid| {
                                 for slot_idx in 0..INVENTORY_CAPACITY {
                                     grid.spawn((
-                                        Button,
+                                        Button::default(),
+                                        Hovered::default(),
                                         InventorySlotView(slot_idx),
                                         UiActionButton::SelectInventorySlot(slot_idx),
                                         Node {
@@ -320,7 +324,8 @@ fn spawn_inventory_ui(mut commands: Commands) {
                             .with_children(|actions| {
                                 actions
                                     .spawn((
-                                        Button,
+                                        Button::default(),
+                                        Hovered::default(),
                                         UiActionButton::EquipOrUnequipSelected,
                                         Node {
                                             width: Val::Px(220.0),
@@ -371,7 +376,8 @@ fn spawn_ui_button(
 ) {
     parent
         .spawn((
-            Button,
+            Button::default(),
+            Hovered::default(),
             action,
             Node {
                 width: Val::Px(width),
@@ -405,9 +411,9 @@ struct UiButtonEvents<'w> {
 
 fn handle_ui_button_interactions(
     mut events: UiButtonEvents,
-    buttons: Query<&Interaction, With<Button>>,
-    changed_buttons: Query<(&Interaction, &UiActionButton), (Changed<Interaction>, With<Button>)>,
-    blockers: Query<&Interaction, With<UiBlockerNode>>,
+    buttons: Query<&Hovered, With<Button>>,
+    changed_buttons: Query<(Has<Pressed>, &UiActionButton), (Changed<Pressed>, With<Button>)>,
+    blockers: Query<&Hovered, With<UiBlockerNode>>,
     keyboard: Res<ButtonInput<KeyCode>>,
     campaign: Res<CampaignRuntime>,
     campaign_catalog: Res<GameCampaignCatalog>,
@@ -429,15 +435,15 @@ fn handle_ui_button_interactions(
         }
     }
     let mut hovering_ui = false;
-    for interaction in &blockers {
-        if *interaction != Interaction::None {
+    for hovered in &blockers {
+        if hovered.get() {
             hovering_ui = true;
             break;
         }
     }
     if !hovering_ui {
-        for interaction in &buttons {
-            if *interaction != Interaction::None {
+        for hovered in &buttons {
+            if hovered.get() {
                 hovering_ui = true;
                 break;
             }
@@ -445,8 +451,8 @@ fn handle_ui_button_interactions(
     }
     events.ui_capture.pointer_over_ui = hovering_ui;
 
-    for (interaction, action) in &changed_buttons {
-        if *interaction != Interaction::Pressed {
+    for (pressed, action) in &changed_buttons {
+        if !pressed {
             continue;
         }
         match *action {

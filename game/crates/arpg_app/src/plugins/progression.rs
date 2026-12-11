@@ -13,9 +13,11 @@ use arpg_domain::progression::{
 };
 use arpg_domain::save::parse_and_migrate_save_ron;
 use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::Pressed;
+use bevy::ui_widgets::Button;
 
-use crate::plugins::GameplaySet;
 use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
 use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyDropMeta, spawn_enemies};
 use crate::plugins::input::handle_ground_click;
@@ -24,6 +26,7 @@ use crate::plugins::items::{
     InventoryPanelState, PlayerEffectiveStats, SaveFileConfig, process_save_load_requests,
 };
 use crate::plugins::player::{Player, resolve_player_combat};
+use crate::plugins::{GameplaySet, SpawnSet};
 use crate::states::AppState;
 
 /// Authoritative Phase 5 passive graph catalog loaded from `assets/data/passives/*.ron`.
@@ -204,18 +207,16 @@ impl Plugin for ProgressionPlugin {
             .add_message::<ProgressionCommandRequest>()
             .add_systems(
                 Update,
-                (
-                    award_xp_on_enemy_death
-                        .after(resolve_player_combat)
-                        .before(process_progression_commands),
-                    process_progression_commands.before(process_save_load_requests),
-                )
-                    .in_set(GameplaySet::Combat),
+                award_xp_on_enemy_death.in_set(GameplaySet::CombatRewards),
+            )
+            .add_systems(
+                Update,
+                process_progression_commands.in_set(GameplaySet::ProgressionCommands),
             );
 
         app.add_systems(
             OnEnter(AppState::InWorld),
-            restore_paid_enemy_xp_ledger_on_enter.before(spawn_enemies),
+            restore_paid_enemy_xp_ledger_on_enter.in_set(SpawnSet::ProgressionRestore),
         );
 
         if self.enable_ui {
@@ -251,8 +252,8 @@ fn restore_paid_enemy_xp_ledger_on_enter(
 }
 
 #[derive(SystemParam)]
-struct XpAwardParams<'w> {
-    commands: Commands<'w, 'static>,
+struct XpAwardParams<'w, 's> {
+    commands: Commands<'w, 's>,
     panel_state: ResMut<'w, ProgressionPanelState>,
     level_ups: MessageWriter<'w, PlayerLevelUpMessage>,
     ledger: ResMut<'w, PaidEnemyXpLedger>,
@@ -475,6 +476,7 @@ fn spawn_progression_ui(mut commands: Commands, passive_catalog: Res<GamePassive
         .spawn((
             ProgressionModalRoot,
             UiBlockerNode,
+            Hovered::default(),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(64.0),
@@ -514,7 +516,8 @@ fn spawn_progression_ui(mut commands: Commands, passive_catalog: Res<GamePassive
                     .with_children(|actions| {
                         actions
                             .spawn((
-                                Button,
+                                Button::default(),
+                                Hovered::default(),
                                 ProgressionUiButton::RequestRespec,
                                 Node {
                                     width: Val::Px(136.0),
@@ -624,7 +627,8 @@ fn spawn_progression_ui(mut commands: Commands, passive_catalog: Res<GamePassive
                         for node in passive_catalog.catalog.iter_ordered() {
                             tree_col
                                 .spawn((
-                                    Button,
+                                    Button::default(),
+                                    Hovered::default(),
                                     PassiveNodeButtonView(node.id.clone()),
                                     ProgressionUiButton::TogglePassive(node.id.clone()),
                                     Node {
@@ -669,7 +673,8 @@ fn spawn_prog_button(
 ) {
     parent
         .spawn((
-            Button,
+            Button::default(),
+            Hovered::default(),
             action,
             Node {
                 width: Val::Px(width),
@@ -701,18 +706,15 @@ struct ProgressionUiEvents<'w> {
 fn handle_progression_button_interactions(
     mut events: ProgressionUiEvents,
     player_query: Query<&PlayerProgression, With<Player>>,
-    changed_buttons: Query<
-        (&Interaction, &ProgressionUiButton),
-        (Changed<Interaction>, With<Button>),
-    >,
+    changed_buttons: Query<(Has<Pressed>, &ProgressionUiButton), (Changed<Pressed>, With<Button>)>,
 ) {
     let allocated = player_query
         .single()
         .ok()
         .map(|prog| prog.progression.allocated_passives().clone());
 
-    for (interaction, action) in &changed_buttons {
-        if *interaction != Interaction::Pressed {
+    for (pressed, action) in &changed_buttons {
+        if !pressed {
             continue;
         }
         match action {

@@ -303,7 +303,7 @@ where
 }
 
 #[derive(SystemParam)]
-struct InputPickQueries<'w, 's> {
+pub(crate) struct InputPickQueries<'w, 's> {
     window_query: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     camera_query: Query<
         'w,
@@ -338,7 +338,7 @@ struct InputPickQueries<'w, 's> {
 }
 
 #[derive(SystemParam)]
-struct InputWriters<'w> {
+pub(crate) struct InputWriters<'w> {
     enemy_requests: MessageWriter<'w, EnemySelectRequest>,
     move_requests: MessageWriter<'w, GroundMoveRequest>,
     click_messages: MessageWriter<'w, GroundClickMessage>,

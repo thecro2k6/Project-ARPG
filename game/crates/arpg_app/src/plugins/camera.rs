@@ -3,9 +3,9 @@
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
 
-use crate::plugins::GameplaySet;
 use crate::plugins::player::Player;
 use crate::plugins::world::NavWorld;
+use crate::plugins::{GameplaySet, SpawnSet};
 use crate::states::AppState;
 
 /// Selects between narrow-FOV isometric perspective and true orthographic projection.
@@ -88,16 +88,16 @@ impl Plugin for CameraPlugin {
         app.init_resource::<CameraConfig>()
             .init_resource::<CameraFollowConfig>()
             .init_resource::<CameraTarget>()
-            .add_systems(OnEnter(AppState::InWorld), spawn_camera)
+            .add_systems(
+                OnEnter(AppState::InWorld),
+                spawn_camera.in_set(SpawnSet::Camera),
+            )
             .add_systems(
                 Update,
                 sync_camera_projection
                     .run_if(in_state(AppState::InWorld))
                     .run_if(resource_changed::<CameraConfig>)
-                    // Projection/config changes run before the per-frame follow system.
-                    // This leaves follow_player_camera as the sole final writer of
-                    // the camera Transform for the frame.
-                    .before(follow_player_camera),
+                    .in_set(GameplaySet::CameraSetup),
             )
             .add_systems(
                 Update,

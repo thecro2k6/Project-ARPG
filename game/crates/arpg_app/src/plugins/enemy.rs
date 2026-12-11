@@ -3,8 +3,8 @@
 use arpg_domain::action::ActionInterruptReason;
 use arpg_domain::campaign::{CampaignRuntimeState, ZoneDefinition};
 use arpg_domain::combat::{
-    COMBATANT_BODY_RADIUS, EnemyAiState, EnemyCombatConfig, EnemyCombatRuntime, Health,
-    needs_approach_retarget,
+    COMBATANT_BODY_RADIUS, EnemyAiState as DomainEnemyAiState, EnemyCombatConfig,
+    EnemyCombatRuntime, Health, needs_approach_retarget,
 };
 use arpg_domain::ids::{EncounterId, EnemyArchetypeId, EnemySpawnId};
 use arpg_domain::movement::{
@@ -16,7 +16,6 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use std::collections::BTreeSet;
 
-use crate::plugins::GameplaySet;
 use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
 use crate::plugins::combat::{
     ActionAnticipationState, ApproachTracker, AttackCueMessage, AttackCueState,
@@ -24,11 +23,10 @@ use crate::plugins::combat::{
     CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
     HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
-use crate::plugins::player::{
-    Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
-};
+use crate::plugins::player::{Player, PlayerActionState, PlayerMovementState};
 use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::world::{NavWorld, ZoneScopedEntity};
+use crate::plugins::{GameplaySet, SpawnSet};
 use crate::states::AppState;
 
 /// Default walkable courtyard spawn coordinates paired with distinct Phase 3 enemy variants.
@@ -125,6 +123,39 @@ pub struct EnemyDropMeta {
     pub spawn_index: u32,
 }
 
+/// ECS component mirroring the pure-domain enemy AI lifecycle state.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnemyAiState {
+    /// Enemy is idle at its home position.
+    Idle,
+    /// Enemy is pursuing the player.
+    Chasing,
+    /// Enemy is returning to its authored home position.
+    Returning,
+    /// Enemy has committed a telegraphed attack.
+    Telegraphing,
+    /// Enemy is resolving its committed attack.
+    Attacking,
+    /// Enemy is recovering after an attack.
+    Recovery,
+    /// Enemy has been defeated.
+    Dead,
+}
+
+impl From<DomainEnemyAiState> for EnemyAiState {
+    fn from(state: DomainEnemyAiState) -> Self {
+        match state {
+            DomainEnemyAiState::Idle => Self::Idle,
+            DomainEnemyAiState::Chasing => Self::Chasing,
+            DomainEnemyAiState::Returning => Self::Returning,
+            DomainEnemyAiState::Telegraphing => Self::Telegraphing,
+            DomainEnemyAiState::Attacking => Self::Attacking,
+            DomainEnemyAiState::Recovery => Self::Recovery,
+            DomainEnemyAiState::Dead => Self::Dead,
+        }
+    }
+}
+
 /// Identifies which authored Phase 6 [`EncounterId`] owns this spawned enemy entity.
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct EnemyEncounterMember(pub EncounterId);
@@ -135,7 +166,10 @@ pub struct EnemyPlugin;
 impl Plugin for EnemyPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<EnemyEncounterConfig>()
-            .add_systems(OnEnter(AppState::InWorld), spawn_enemies)
+            .add_systems(
+                OnEnter(AppState::InWorld),
+                spawn_enemies.in_set(SpawnSet::Enemies),
+            )
             .add_systems(
                 Update,
                 update_enemy_ai_and_navigation.in_set(GameplaySet::Navigation),
@@ -143,9 +177,7 @@ impl Plugin for EnemyPlugin {
             .add_systems(Update, step_enemy_movement.in_set(GameplaySet::Movement))
             .add_systems(
                 Update,
-                resolve_enemy_combat
-                    .in_set(GameplaySet::Combat)
-                    .after(resolve_player_combat),
+                resolve_enemy_combat.in_set(GameplaySet::EnemyCombat),
             );
     }
 }
@@ -271,38 +303,42 @@ pub(crate) fn spawn_enemies_for_zone(
             let enemy_entity = commands
                 .spawn((
                     Enemy,
-                    ZoneScopedEntity,
-                    EnemyEncounterMember(enc.id.clone()),
-                    EnemyAiState::Idle,
-                    EnemyCombatConfigComponent {
-                        config: cfg.clone(),
-                    },
-                    EnemyCombatState { runtime },
-                    EnemyDropMeta {
-                        spawn_id: slot.spawn_id.clone(),
-                        spawn_index: spawn_idx,
-                    },
-                    transform,
-                    GlobalTransform::from(transform),
-                    Visibility::Visible,
-                    move_cfg,
-                    EnemyMovementState {
-                        state: PlanarMovementState::new(planar_spawn, initial_yaw),
-                    },
-                    CombatantHealth { health },
-                    TargetableProxy {
-                        local_offset: Vec3::new(0.0, if is_mauler { 1.0 } else { 0.90 }, 0.0),
-                        radius: if is_mauler { 0.80 } else { 0.72 },
-                    },
-                    ApproachTracker::default(),
-                    HitFlashState::default(),
-                    AttackCueState::default(),
-                    EnemyTelegraphState {
-                        total: cfg.telegraph_seconds,
-                        shape: cfg.attack_shape,
-                        ..EnemyTelegraphState::default()
-                    },
-                    DeathPresentationState::default(),
+                    (
+                        ZoneScopedEntity,
+                        EnemyEncounterMember(enc.id.clone()),
+                        EnemyAiState::Idle,
+                        EnemyCombatConfigComponent {
+                            config: cfg.clone(),
+                        },
+                        EnemyCombatState { runtime },
+                        EnemyDropMeta {
+                            spawn_id: slot.spawn_id.clone(),
+                            spawn_index: spawn_idx,
+                        },
+                        transform,
+                        GlobalTransform::from(transform),
+                        Visibility::Visible,
+                    ),
+                    (
+                        move_cfg,
+                        EnemyMovementState {
+                            state: PlanarMovementState::new(planar_spawn, initial_yaw),
+                        },
+                        CombatantHealth { health },
+                        TargetableProxy {
+                            local_offset: Vec3::new(0.0, if is_mauler { 1.0 } else { 0.90 }, 0.0),
+                            radius: if is_mauler { 0.80 } else { 0.72 },
+                        },
+                        ApproachTracker::default(),
+                        HitFlashState::default(),
+                        AttackCueState::default(),
+                        EnemyTelegraphState {
+                            total: cfg.telegraph_seconds,
+                            shape: cfg.attack_shape,
+                            ..EnemyTelegraphState::default()
+                        },
+                        DeathPresentationState::default(),
+                    ),
                 ))
                 .id();
 
@@ -488,8 +524,8 @@ fn step_enemy_movement(
 }
 
 #[derive(SystemParam)]
-struct EnemyCombatWriters<'w> {
-    commands: Commands<'w, 'static>,
+struct EnemyCombatWriters<'w, 's> {
+    commands: Commands<'w, 's>,
     damage_events: MessageWriter<'w, CombatDamageMessage>,
     attack_cues: MessageWriter<'w, AttackCueMessage>,
     death_events: MessageWriter<'w, CombatDeathMessage>,
@@ -565,9 +601,9 @@ pub(super) fn resolve_enemy_combat(
             player_pos,
             &enemy_cfg.config,
         );
-        *ai_state = outcome.state_after;
+        *ai_state = outcome.state_after.into();
 
-        if outcome.state_after == EnemyAiState::Telegraphing {
+        if outcome.state_after == DomainEnemyAiState::Telegraphing {
             telegraph.active = true;
             telegraph.remaining = enemy_combat.runtime.phase_remaining;
             telegraph.total = enemy_cfg.config.telegraph_seconds;

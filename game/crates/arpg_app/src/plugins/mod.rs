@@ -35,16 +35,49 @@ pub use world::WorldPlugin;
 /// one-frame latency.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GameplaySet {
+    /// Refresh UI pointer capture before the world input system runs.
+    UiCapture,
     /// Read mouse buttons and raycast cursor positions against enemy hit proxies or ground.
     Input,
     /// Resolve player and enemy navigation targets and throttle path replanning.
     Navigation,
     /// Advance player and enemy planar positions and facing along active waypoints.
     Movement,
-    /// Advance attack wind-ups/cooldowns, validate range/targets, and apply discrete damage.
-    Combat,
+    /// Resolve player-issued combat actions and damage.
+    PlayerCombat,
+    /// Advance active player evade after player attack resolution.
+    PlayerAction,
+    /// Resolve enemy AI attacks after player actions.
+    EnemyCombat,
+    /// Process enemy death rewards, loot, pickups, equipment, and crafting.
+    CombatRewards,
+    /// Apply player progression commands after XP awards.
+    ProgressionCommands,
+    /// Track campaign progress and process world interactions.
+    Campaign,
+    /// Process save/load requests and reconcile derived player state.
+    SaveLoad,
+    /// Execute a queued zone transition or checkpoint reload.
+    ZoneSwap,
+    /// Update camera projection settings before camera follow.
+    CameraSetup,
     /// Smoothly damp camera target toward the player and update camera transform.
     CameraFollow,
     /// Synchronize click markers, health bars, hit flashes, attack cues, and death visuals.
     VisualSync,
+}
+
+/// Ordered world-entry spawn stages for dependencies between authored world entities.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SpawnSet {
+    /// Build the current zone and navigation grid.
+    World,
+    /// Restore persisted enemy reward state before enemy entities are created.
+    ProgressionRestore,
+    /// Spawn the player after the navigation world is ready.
+    Player,
+    /// Spawn the camera after the player exists.
+    Camera,
+    /// Spawn enemies after reward idempotency has been restored.
+    Enemies,
 }

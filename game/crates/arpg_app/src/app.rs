@@ -97,10 +97,11 @@ pub fn run() -> AppExit {
 mod tests {
     use std::time::Duration;
 
+    use crate::plugins::enemy::EnemyAiState;
     use arpg_domain::action::ActionPhase;
     use arpg_domain::attributes::AttributeId;
     use arpg_domain::campaign::ObjectiveStatus;
-    use arpg_domain::combat::{EnemyAiState, PLAYER_MAX_HEALTH};
+    use arpg_domain::combat::PLAYER_MAX_HEALTH;
     use arpg_domain::ids::{
         CheckpointId, EncounterId, EnemySpawnId, ItemDefinitionId, ObjectiveId, PassiveNodeId,
         ZoneId,

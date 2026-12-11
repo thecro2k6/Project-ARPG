@@ -29,6 +29,7 @@ use crate::plugins::campaign::{
 };
 use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
 use crate::plugins::enemy::EnemyCombatConfigComponent;
+use crate::plugins::enemy::EnemyDropMeta;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState, resolve_player_combat,
 };
@@ -36,7 +37,6 @@ use crate::plugins::progression::{
     GamePassiveCatalog, PaidEnemyXpLedger, PlayerProgression, ProgressionPanelState,
 };
 use crate::plugins::world::{NavWorld, ZoneScopedEntity};
-use crate::states::AppState;
 
 /// Next deterministic crafting operation sequence, persisted in SaveFileV5.
 #[derive(Resource, Debug, Clone, Copy)]
@@ -500,14 +500,19 @@ impl Plugin for ItemsPlugin {
             .add_systems(
                 Update,
                 (
-                    roll_loot_on_enemy_death.after(resolve_player_combat),
-                    process_pickup_requests.after(roll_loot_on_enemy_death),
-                    process_equipment_commands.after(process_pickup_requests),
-                    process_crafting_requests.after(process_equipment_commands),
-                    process_save_load_requests.after(process_crafting_requests),
-                    sync_player_effective_stats.after(process_save_load_requests),
+                    roll_loot_on_enemy_death,
+                    process_pickup_requests,
+                    process_equipment_commands,
+                    process_crafting_requests,
                 )
-                    .in_set(GameplaySet::Combat),
+                    .chain()
+                    .in_set(GameplaySet::CombatRewards),
+            )
+            .add_systems(
+                Update,
+                (process_save_load_requests, sync_player_effective_stats)
+                    .chain()
+                    .in_set(GameplaySet::SaveLoad),
             );
     }
 }
@@ -598,8 +603,8 @@ pub fn spawn_world_pickup(
 }
 
 #[derive(SystemParam)]
-struct LootSpawnParams<'w> {
-    commands: Commands<'w, 'static>,
+struct LootSpawnParams<'w, 's> {
+    commands: Commands<'w, 's>,
     nav_world: Res<'w, NavWorld>,
     item_catalog: Res<'w, GameItemCatalog>,
     encounter_seed: Res<'w, EncounterLootSeed>,
@@ -678,7 +683,7 @@ fn roll_loot_on_enemy_death(
 
 #[derive(SystemParam)]
 struct PickupParams<'w, 's> {
-    commands: Commands<'w, 'static>,
+    commands: Commands<'w, 's>,
     pickup_requests: MessageReader<'w, 's, PickupInteractRequest>,
     item_catalog: Res<'w, GameItemCatalog>,
     panel_state: ResMut<'w, InventoryPanelState>,
@@ -863,7 +868,7 @@ fn process_equipment_commands(
 
 #[derive(SystemParam)]
 pub(crate) struct SaveLoadParams<'w, 's> {
-    commands: Commands<'w, 'static>,
+    commands: Commands<'w, 's>,
     requests: MessageReader<'w, 's, SaveLoadRequest>,
     save_config: Res<'w, SaveFileConfig>,
     item_catalog: Res<'w, GameItemCatalog>,

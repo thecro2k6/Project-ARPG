@@ -4,7 +4,7 @@ use arpg_domain::action::{
     ActionInterruptReason, ActionPhase, ActionRuntime, CommittedActionTarget, MovementPolicy,
 };
 use arpg_domain::combat::{
-    COMBATANT_BODY_RADIUS, EnemyAiState, Health, MAX_COMBAT_STEP_DT_SECS, PLAYER_MAX_HEALTH,
+    COMBATANT_BODY_RADIUS, Health, MAX_COMBAT_STEP_DT_SECS, PLAYER_MAX_HEALTH,
 };
 use arpg_domain::evade::{EvadeRuntime, compute_evade_plan, step_evade_runtime};
 use arpg_domain::movement::{
@@ -20,14 +20,13 @@ use arpg_domain::targeting::{
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
     ActionAnticipationState, AttackCueMessage, AttackCueState, CombatDamageMessage,
     CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
     DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog, HitFlashState,
     SkillEffectMessage, TargetableProxy, heavy_strike_id, spawn_combatant_visuals,
 };
-use crate::plugins::enemy::EnemyCombatState;
+use crate::plugins::enemy::{EnemyAiState, EnemyCombatState};
 use crate::plugins::input::{
     CursorWorldAim, GroundMoveRequest, GroundSelection, PlayerActionRequest,
 };
@@ -37,6 +36,7 @@ use crate::plugins::items::{
 };
 use crate::plugins::progression::PlayerProgression;
 use crate::plugins::world::NavWorld;
+use crate::plugins::{GameplaySet, SpawnSet};
 use crate::states::AppState;
 
 /// Marker component for the active controllable player entity.
@@ -80,20 +80,23 @@ pub struct PlayerPlugin;
 
 impl Plugin for PlayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::InWorld), spawn_player)
-            .add_systems(
-                Update,
-                handle_player_navigation.in_set(GameplaySet::Navigation),
-            )
-            .add_systems(Update, step_player_movement.in_set(GameplaySet::Movement))
-            .add_systems(Update, resolve_player_combat.in_set(GameplaySet::Combat))
-            .add_systems(
-                Update,
-                step_active_player_evade
-                    .in_set(GameplaySet::Combat)
-                    .after(resolve_player_combat)
-                    .before(crate::plugins::enemy::resolve_enemy_combat),
-            );
+        app.add_systems(
+            OnEnter(AppState::InWorld),
+            spawn_player.in_set(SpawnSet::Player),
+        )
+        .add_systems(
+            Update,
+            handle_player_navigation.in_set(GameplaySet::Navigation),
+        )
+        .add_systems(Update, step_player_movement.in_set(GameplaySet::Movement))
+        .add_systems(
+            Update,
+            resolve_player_combat.in_set(GameplaySet::PlayerCombat),
+        )
+        .add_systems(
+            Update,
+            step_active_player_evade.in_set(GameplaySet::PlayerAction),
+        );
     }
 }
 
@@ -123,26 +126,30 @@ pub(crate) fn spawn_player(
     let player_entity = commands
         .spawn((
             Player,
-            transform,
-            GlobalTransform::from(transform),
-            Visibility::Visible,
-            PlayerMovementConfig::default(),
-            PlayerMovementModifiers::default(),
-            PlayerMovementState {
-                state: PlanarMovementState::new(planar_spawn, 0.0),
-            },
-            CombatantHealth { health },
-            PlayerInventory::default(),
-            PlayerEquipment::default(),
-            PlayerBaseStats::default(),
-            PlayerEffectiveStats::default(),
-            PlayerProgression::default(),
-            PlayerPickupApproach::default(),
-            PlayerActionState::default(),
-            ActionAnticipationState::default(),
-            HitFlashState::default(),
-            AttackCueState::default(),
-            DeathPresentationState::default(),
+            (
+                transform,
+                GlobalTransform::from(transform),
+                Visibility::Visible,
+                PlayerMovementConfig::default(),
+                PlayerMovementModifiers::default(),
+                PlayerMovementState {
+                    state: PlanarMovementState::new(planar_spawn, 0.0),
+                },
+                CombatantHealth { health },
+                PlayerInventory::default(),
+                PlayerEquipment::default(),
+            ),
+            (
+                PlayerBaseStats::default(),
+                PlayerEffectiveStats::default(),
+                PlayerProgression::default(),
+                PlayerPickupApproach::default(),
+                PlayerActionState::default(),
+                ActionAnticipationState::default(),
+                HitFlashState::default(),
+                AttackCueState::default(),
+                DeathPresentationState::default(),
+            ),
         ))
         .id();
 
@@ -618,8 +625,8 @@ fn step_active_player_evade(
 }
 
 #[derive(SystemParam)]
-struct PlayerCombatWriters<'w> {
-    commands: Commands<'w, 'static>,
+struct PlayerCombatWriters<'w, 's> {
+    commands: Commands<'w, 's>,
     damage_events: MessageWriter<'w, CombatDamageMessage>,
     attack_cues: MessageWriter<'w, AttackCueMessage>,
     skill_effects: MessageWriter<'w, SkillEffectMessage>,
