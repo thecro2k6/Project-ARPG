@@ -14,6 +14,8 @@ Before editing, inspect the repository and read:
 
 The repository root is the existing React/TypeScript/Vite/Three.js workbench. The Rust/Bevy game belongs under `/game`. Never move the workbench or put Cargo workspace files at repository root.
 
+The workbench uses Bun `1.4.5` and the committed root `bun.lock`; use `bun install --frozen-lockfile`, `bun run lint`, and `bun run build`. The game uses Rust `1.100.1` pinned in `game/rust-toolchain.toml` (workspace MSRV `1.97.1`), Bevy `=0.20.1`, and the Cargo-generated `game/Cargo.lock`. Never hand-author a lockfile.
+
 ## Copy/paste implementation prompt
 
 ```text

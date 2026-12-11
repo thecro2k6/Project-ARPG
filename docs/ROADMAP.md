@@ -42,7 +42,7 @@ Specification: [Phase 2](phase-2/PHASE_2_SPEC.md).
 
 ## Phase 3 — Skills and combat identity
 
-**Goal:** Establish the first playable slice of Path of Exile 2-inspired action combat and introduce the initial skill system.
+**Goal:** Establish the first playable slice of deliberate, skill-led action combat and introduce the initial skill system.
 
 Expected outcomes include explicit player-issued attack/skill actions (selection alone never auto-attacks), spatial/directional/area targeting, per-action wind-up/active/recovery and interruption rules, movement/action coexistence, a responsive evade/dodge action with explicit collision/damage semantics, readable enemy attack telegraphs, and a small set of abilities with meaningfully different behaviours. Keep click-to-move as the approved movement baseline; do not silently add WASD. Support-gem or skill-modifier depth should be incremental, not a complete replica. Phase 2's auto-repeat selected-target melee is a temporary test harness and must not become the default Phase 3 execution model.
 

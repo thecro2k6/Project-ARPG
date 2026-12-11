@@ -1,8 +1,8 @@
 # Phase 0 Specification — Project Foundation
 
-**Status:** In progress — workspace implemented under `/game`; Cargo build and native smoke test pending local Rust toolchain  
+**Status:** In progress — workspace implemented under `/game`; latest app build and native smoke test remain unverified
 **Scope:** Foundation only  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 
 ## 1. Objective
 
@@ -13,7 +13,7 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 - Preserve the existing Google AI Studio workbench at repository root.
 - Inspect current files before generating or replacing anything.
 - Select a stable Rust toolchain and a specific Bevy release compatible with that toolchain. Verify APIs against that exact release; record the pins in `game/rust-toolchain.toml`, `game/Cargo.toml`, and `game/Cargo.lock`.
-  - **Selected Rust toolchain:** `1.97.1` (`game/rust-toolchain.toml`, Rust edition `2024`, `rust-version = "1.97.1"`).
+  - **Selected Rust toolchain:** `1.100.1` (workspace MSRV `1.97.1`) (`game/rust-toolchain.toml`, Rust edition `2024`, `rust-version = "1.97.1"`).
   - **Selected Bevy version:** `=0.20.1` (`game/Cargo.toml`, documented MSRV `1.97.1`).
 - Create the Rust workspace under `/game`, never at repository root.
 - The workspace may begin with the crate boundaries in [Architecture](../ARCHITECTURE.md). Do not add empty crates unless they have a real role in this phase.
@@ -23,8 +23,8 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 ### 3.1 Workspace
 
 - A valid Cargo workspace at `game/Cargo.toml`.
-- A lockfile committed for reproducibility (`game/Cargo.lock` pending generation via `cargo generate-lockfile` on a Rust host).
-- A pinned or explicitly documented stable toolchain (`game/rust-toolchain.toml` pinning `1.97.1`).
+- A lockfile committed for reproducibility (`game/Cargo.lock` committed for reproducible dependency resolution).
+- A pinned or explicitly documented stable toolchain (`game/rust-toolchain.toml` pinning `1.100.1`).
 - Minimal buildable crate structure (`arpg_app`, `arpg_domain`, `arpg_content`, `arpg_content_check`).
 - A root `.gitignore` that retains existing workbench exclusions and also excludes Rust build artifacts such as `/game/target/`.
 
@@ -50,7 +50,7 @@ Create a reproducible Rust/Bevy foundation under `/game` and demonstrate the min
 ### 3.4 Documentation & Linux Prerequisites
 
 - Build/run commands are documented in `game/README.md` and root `README.md`.
-- Linux development prerequisites: Rust `1.97.1` via `rustup`, system libraries (`g++`, `pkg-config`, `libx11-dev`, `libasound2-dev`, `libudev-dev`, `libxkbcommon-x11-0`, `libwayland-dev`, `libxkbcommon-dev`), and Vulkan drivers.
+- Linux development prerequisites: Rust `1.100.1` via `rustup` (workspace MSRV: `1.97.1`), system libraries (`g++`, `pkg-config`, `libx11-dev`, `libasound2-dev`, `libudev-dev`, `libxkbcommon-x11-0`, `libwayland-dev`, `libxkbcommon-dev`), and Vulkan drivers.
 
 ## 4. Explicit exclusions
 
@@ -71,7 +71,7 @@ Do not implement:
 Phase 0 is accepted only when all of the following are true:
 
 1. The Rust workspace exists under `/game` and does not disrupt the root workbench. *(Implemented)*
-2. The game compiles with the documented toolchain and pinned dependencies. *(NOT VERIFIED — no Rust toolchain in container)*
+2. The game compiles with the documented toolchain and pinned dependencies. *(NOT VERIFIED — latest Bevy app changes have not yet been compiled; full app build previously encountered a missing `wayland-client` system dependency)*
 3. Running the application opens a 3D window with a ground plane, lighting, and fixed-angle camera. *(NOT VERIFIED)*
 4. Clicking a visible point on the ground computes a valid world-space position. *(NOT VERIFIED natively; covered by pure unit tests)*
 5. A marker appears at that position and updates on subsequent valid clicks. *(NOT VERIFIED)*
@@ -98,7 +98,7 @@ Because the current container lacks `rustc`/`cargo` and a native Vulkan window e
 ## 6. Implementation sequence
 
 1. Inspect repository structure and preserve existing files.
-2. Select and pin compatible Rust/Bevy versions (`1.97.1` / `=0.20.1`).
+2. Select and pin compatible Rust/Bevy versions (`1.100.1` / `=0.20.1` (MSRV `1.97.1`)).
 3. Create the smallest valid Cargo workspace and app entry point.
 4. Add the 3D scene, camera, ground, and lighting.
 5. Implement click detection and ray-to-ground intersection.

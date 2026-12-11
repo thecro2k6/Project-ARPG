@@ -1,7 +1,7 @@
 # Game Design Baseline
 
 **Status:** Baseline; details intentionally incomplete  
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 This document records approved high-level design constraints. It is not a complete game design document. Unspecified mechanics remain open questions and must not be invented as if already approved.
 
@@ -31,7 +31,7 @@ The player controls one character in a single-player dark-fantasy world. The cor
 
 ## 4. Combat and progression direction
 
-The combat direction is **Path of Exile 2-inspired action combat**, interpreted as Project ARPG's own design rather than a literal recreation. The intended combat feel is active, positional, skill-led, readable, and responsive. Combat must reward movement, timing, threat recognition, and deliberate ability use rather than reducing encounters to selecting an enemy and waiting for an automatic attack loop.
+The combat direction is **explicit, skill-led action combat** built around Project ARPG's own mechanics. The intended combat feel is active, positional, readable, and responsive. Combat must reward movement, timing, threat recognition, and deliberate ability use rather than reducing encounters to selecting an enemy and waiting for an automatic attack loop.
 
 Approved high-level principles:
 - **Player-issued actions:** selecting or hovering an enemy is not itself permission to attack. Attacks and skills require an explicit player action/skill command.

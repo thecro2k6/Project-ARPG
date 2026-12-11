@@ -1,7 +1,7 @@
 # Phase 5 Specification — Character Progression
 
-**Status:** Source implementation includes persistent enemy reward ledger (R-030 corrected); compilation, runtime, and native validation pending local Rust environment (`NO_RUST_TOOLCHAIN`)  
-**Last updated:** 2026-12-10  
+**Status:** Source implementation includes persistent enemy reward ledger (R-030 corrected); compilation, runtime, and native validation not yet completed; the latest app changes remain uncompiled
+**Last updated:** 2026-12-11
 **Related decisions:** `ADR-009`, `ADR-010`, `ADR-P016`, `ADR-P019`, `ADR-P022`, `ADR-P023`, `ADR-P024`, `ADR-P025`, `ADR-P026`, `ADR-P027`, `ADR-P028`
 
 ## 1. Purpose
@@ -33,7 +33,7 @@ Phase 5 delivers a bounded, deterministic, data-driven character progression sli
 - `SaveFileV2` (`SAVE_SCHEMA_VERSION = 2`) RON persistence + explicit `SaveFileV1 -> SaveFileV2` migration + full invariant validation on load.
 
 ### Explicit Exclusions
-- Full Path of Exile passive atlas / hundreds of nodes / cluster jewels.
+- A very large passive-skill constellation with hundreds of nodes and specialized sub-graphs.
 - Character classes, ascendancies, or starting class selection.
 - Skill gems, support gems, skill levels, or active skill acquisition.
 - Crafting, orb/currency systems, vendor economy, or gold-priced respecs.

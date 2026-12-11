@@ -2,7 +2,7 @@
 
 **Status:** Approved baseline  
 **Project:** Project ARPG  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-11
 
 ## 1. Vision
 
@@ -15,7 +15,7 @@ Build a polished, single-player, 3D dark-fantasy action role-playing game center
 | Genre | Action role-playing game |
 | Player mode | Single-player |
 | Camera | 3D fixed-angle isometric-style camera |
-| Controls | Click-to-move, inspired by the first Path of Exile |
+| Controls | Cursor-directed click-to-move with continuous retargeting while held |
 | Visual direction | Realistic dark fantasy |
 | World structure | Handcrafted, connected zones; not an open world |
 | Game engine | Bevy |
@@ -23,7 +23,7 @@ Build a polished, single-player, 3D dark-fantasy action role-playing game center
 | Initial development platform | PC, with Linux as an explicit development target |
 | Working title | Project ARPG |
 
-These are project decisions, not a requirement to copy another game's assets, story, interface, terminology, or proprietary content.
+These are project-owned design decisions. The game uses original assets, story, interface, terminology, and content.
 
 ## 3. Design pillars
 

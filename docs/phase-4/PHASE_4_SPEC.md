@@ -1,10 +1,10 @@
 # Phase 4 Specification — Equipment, Inventory, and Loot
 
-**Status:** In progress — specification and Phase 4 `/game` implementation authored; Cargo compilation, Clippy, tests, content validation, and native PC smoke tests remain unexecuted pending a Rust-enabled host.  
-**Last updated:** 2026-12-10  
+**Status:** In progress — specification and Phase 4 `/game` implementation authored; Cargo compilation, Clippy, tests, content validation, and native PC smoke tests have not yet been executed on the development PC.
+**Last updated:** 2026-12-11
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 navigation/movement/camera; Phase 2 health/damage/feedback; Phase 3 action combat, skills, Evade, and readable enemy telegraphs.  
-**Validation note:** Phase 0–3 Cargo/native validation remains outstanding (`NOT RUN` / `NOT VERIFIED`). Phase 4 adds its own automated and manual validation debt until executed on a Rust-enabled host. Do not mark any phase **Accepted** without executed verification evidence.
+**Validation note:** Phase 0–3 Cargo/native validation remains outstanding (`NOT RUN` / `NOT VERIFIED`). Phase 4 adds its own automated and manual validation debt until executed on the development PC. Do not mark any phase **Accepted** without executed verification evidence.
 
 ---
 

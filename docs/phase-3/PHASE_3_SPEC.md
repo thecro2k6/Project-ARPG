@@ -1,10 +1,10 @@
-# Phase 3 Specification — PoE2-Inspired Action Combat and Skill Foundation
+# Phase 3 Specification — Explicit Action Combat and Skill Foundation
 
-**Status:** In progress — specification and Phase 3 `/game` implementation authored; Cargo compilation, Clippy, tests, content validation, and native PC smoke tests remain unexecuted pending a Rust-enabled host.  
-**Last updated:** 2026-12-10  
+**Status:** In progress — specification and Phase 3 `/game` implementation authored; Cargo compilation, Clippy, tests, content validation, and native PC smoke tests have not yet been executed on the development PC.
+**Last updated:** 2026-12-11
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 player, navigation, movement, and camera systems; Phase 2 combat health, damage, enemy proxy selection, and feedback plumbing (with Phase 2's selected-target auto-repeat melee harness explicitly retired).  
-**Validation note:** Phase 0, Phase 1, and Phase 2 Cargo/native validation remains outstanding (`NOT RUN` / `NOT VERIFIED`). Phase 3 adds its own automated and manual validation debt until executed on a Rust-enabled host. Do not mark any phase **Accepted** without executed verification evidence.
+**Validation note:** Phase 0, Phase 1, and Phase 2 Cargo/native validation remains outstanding (`NOT RUN` / `NOT VERIFIED`). Phase 3 adds its own automated and manual validation debt until executed on the development PC. Do not mark any phase **Accepted** without executed verification evidence.
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 2. Combat Direction & Design Rules (ADR-P012)
 
-Phase 3 delivers the first playable **Path of Exile 2-inspired action-combat vertical slice** in Project ARPG's own terms:
+Phase 3 delivers the first playable **deliberate, skill-led action-combat vertical slice** in Project ARPG's own terms:
 
 1. **Selection never auto-attacks:** Left-clicking a living enemy selects it as an informational/inspection target (`CombatTargetSelection.selected_enemy`) only. It never issues a ground movement request and never initiates an automatic attack loop.
 2. **Explicit player commands:** Every offensive skill and defensive evade requires an explicit player input (`MouseButton::Right`, `Q`, `W`, `Space`, configurable via `ActionBindings`).

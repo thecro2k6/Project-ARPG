@@ -1,10 +1,10 @@
 # Phase 2 Specification — Combat and Enemy Foundation
 
 **Status:** Implemented as a combat foundation prototype — awaiting Cargo & native PC validation. The automatic repeat attack against a selected target is a temporary Phase 2 test harness, not the approved final combat interaction model. Phase 3 must replace/extend it with the explicit action-combat direction in ADR-P012. Phase 0 and Phase 1 validation also remain pending.  
-**Last updated:** 2026-12-09  
+**Last updated:** 2026-12-11
 **Target:** Authoritative Rust/Bevy runtime under `/game`  
 **Prerequisite source:** Phase 1 player, movement, navigation, and camera systems  
-**Validation note:** Phase 0 and Phase 1 Cargo/native validation remains outstanding. That debt must remain visible, and Phase 2 adds its own automated/manual validation debt until run on a Rust-enabled host. Do not mark Phase 0, Phase 1, or Phase 2 Accepted without executed evidence.
+**Validation note:** Phase 0 and Phase 1 Cargo/native validation remains outstanding. That debt must remain visible, and Phase 2 adds its own automated/manual validation debt until executed on the development PC. Do not mark Phase 0, Phase 1, or Phase 2 Accepted without executed evidence.
 
 ---
 
@@ -121,7 +121,7 @@ These are initial test values, not locked design decisions. Keep them in named c
 | Hit flash duration | 0.12 s |
 | Death presentation duration | 0.60 s |
 
-All distances are planar unless the target hit proxy explicitly requires a 3D ray intersection. Validate finite values and sensible bounds when configurations are constructed. Do not describe these values as Path of Exile constants.
+All distances are planar unless the target hit proxy explicitly requires a 3D ray intersection. Validate finite values and sensible bounds when configurations are constructed. Do not present these project-specific tuning values as universal constants.
 
 ## 5. Architecture and implementation guidance
 
@@ -237,7 +237,7 @@ cargo run -p arpg_content_check -- assets/data
 cargo run -p arpg_app
 ```
 
-Also preserve root workbench integrity with `npm run lint` and `npm run build` when the relevant environment is available.
+Also preserve root workbench integrity with `bun run lint` and `bun run build` when the relevant environment is available.
 
 A command not executed must be reported as **NOT RUN**. Do not claim a build, test, Clippy run, content validation, or native smoke test passed without actual output. PC-only checks do not block source implementation.
 
@@ -267,12 +267,12 @@ Phase 0 and Phase 1 validation debt remains separate. Do not mark either earlier
 7. **Completed in source:** Added one-shot damage/cue/death messages and lightweight Bevy placeholder health bars, hit flashes, strike cues, selection rings, and fallen/despawn death presentation under `GameplaySet::VisualSync`.
 8. **Completed in source:** Registered `CombatPlugin` and `EnemyPlugin` in `app.rs` and added 8 headless Bevy integration tests covering every state transition, range/wind-up cancellation, enemy aggro/kill/player-death, stale despawns, and input separation (source-level, unexecuted).
 9. **Completed:** Updated `docs/PROJECT_STATUS.md`, `docs/AUDIT_FINDINGS.md`, `docs/DECISIONS.md`, `docs/phase-2/PHASE_2_SPEC.md`, and `game/README.md`.
-10. **Pending (requires Rust-enabled host):** Generate `game/Cargo.lock`, execute `cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`, and perform the native `cargo run -p arpg_app` manual smoke test.
+10. **Pending execution on the development PC:** Use the committed `game/Cargo.lock` and execute `cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`, and perform the native `cargo run -p arpg_app` manual smoke test.
 
 
 ## 11. Combat-direction clarification (ADR-P012)
 
-The approved project direction is now **Path of Exile 2-inspired action combat**, not a universal enemy-target-lock/auto-attack loop. The Phase 2 implementation remains useful as a technical test harness for health, damage, timers, enemy AI, approach navigation, and feedback, but it must not be treated as the final player combat interaction.
+The approved project direction is now **deliberate, skill-led action combat**, not a universal enemy-target-lock/auto-attack loop. The Phase 2 implementation remains useful as a technical test harness for health, damage, timers, enemy AI, approach navigation, and feedback, but it must not be treated as the final player combat interaction.
 
 Phase 3 must design and implement a coherent first action-combat slice with these requirements:
 

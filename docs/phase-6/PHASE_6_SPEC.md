@@ -1,7 +1,7 @@
 # Phase 6 Specification — Zones and Campaign Loop
 
 **Status:** Substantial source implementation present; R-032 remains partially open due to the player-spawn fail-closed gap (R-038). Rust/native acceptance validation pending (see `docs/PROJECT_STATUS.md` and `docs/AUDIT_FINDINGS.md`).  
-**Authoritative runtime:** `/game` (Rust `1.97.1`, Bevy `=0.20.1`, Pure-domain logic in `arpg_domain`, RON schemas & strict validation in `arpg_content`)  
+**Authoritative runtime:** `/game` (Rust `1.100.1` (MSRV `1.97.1`), Bevy `=0.20.1`, Pure-domain logic in `arpg_domain`, RON schemas & strict validation in `arpg_content`)
 **Governing decisions:** `ADR-005`, `ADR-009`, `ADR-010`, `ADR-P028` through `ADR-P034`
 
 ---

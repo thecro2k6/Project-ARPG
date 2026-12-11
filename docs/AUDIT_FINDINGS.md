@@ -5,7 +5,7 @@
 **Branch inspected:** `main`  
 **Historical baselines:** `92fb753c637e59f92aa4be0778c557c7072eebb3` / `d37947ff3823983c6dbef2a1c1b6c1c54020c35f`  
 **Full-audit starting HEAD:** `5932334dad39a0983ae48812542b5736f280ffb3`  
-**Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
+**Historical inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6
 **Audit state:** Extended static review on 2026-12-11. R-038 remains open; R-039–R-043 are newly identified. Wayfarer's Anvil source integration is present; boss and Echo runtime remain outstanding. Rust/native validation remains NOT RUN / NOT VERIFIED.  
 **Phase state:** Phase 0 through Phase 7 remain unaccepted (**In progress** / awaiting source corrections where identified, Cargo/content validation, and native verification).
 
@@ -95,7 +95,7 @@ These are not silently considered resolved. They remain visible until specifical
 
 ### R-005 — Movement tuning remains provisional
 
-The current PoE1-inspired movement values are project hypotheses, not extracted or verified proprietary Path of Exile constants. They remain tunable and require native play-feel validation:
+The current responsive click-to-move values are project hypotheses; they are not derived from another game's proprietary implementation. They remain tunable and require native play-feel validation:
 
 | Parameter | Current provisional value |
 |---|---:|
@@ -209,7 +209,7 @@ cargo run -p arpg_content_check -- assets/data
 cargo run -p arpg_app
 ```
 
-Then perform the Phase 0 through Phase 4 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. Generate `game/Cargo.lock` using Cargo; never hand-author it.
+Then perform the Phase 0 through Phase 4 manual checks in their respective specifications. Record exact command outcomes, environment/toolchain versions, failures, and fixes in `docs/PROJECT_STATUS.md` and this audit ledger. `game/Cargo.lock` is now committed; regenerate it with Cargo only when intentionally refreshing dependency resolution, and never hand-author it.
 
 ## 6. Acceptance and workflow guardrails
 
@@ -276,7 +276,7 @@ This ledger supplements those documents; it does not replace phase specification
 
 - **Severity:** Gameplay architecture / design alignment
 - **Status:** Superseded in source by Phase 3 explicit action combat; Cargo & native verification pending.
-- **Finding:** Phase 2 previously treated an enemy click as persistent target selection and automatically repeated the basic melee attack whenever the player was in range. That exercised initial plumbing, but produced a target-lock/auto-attack interaction rather than the approved Path of Exile 2-inspired action-combat direction (ADR-P012).
+- **Finding:** Phase 2 previously treated an enemy click as persistent target selection and automatically repeated the basic melee attack whenever the player was in range. That exercised initial plumbing, but produced a target-lock/auto-attack interaction rather than the approved explicit, skill-led action-combat direction (ADR-P012).
 - **Correction:** Replaced the Phase 2 auto-repeat target loop in `/game` with the Phase 3 action-combat vertical slice (`docs/phase-3/PHASE_3_SPEC.md`, ADR-P012 through ADR-P016): `LMB` on an enemy now selects/inspects only (no move, no auto-attack), skills (`RMB`/`1` Basic Strike, `Q` Heavy Strike, `W` Area Burst) and `Space` Evade require explicit player commands and validate spatial shapes/grid displacement, and enemies execute non-homing telegraphs.
 - **Validation:** Source and headless integration tests authored; all Cargo/native checks remain NOT RUN / NOT VERIFIED due to missing Rust toolchain in container.
 
@@ -331,7 +331,7 @@ This ledger supplements those documents; it does not replace phase specification
 - **Severity:** High — provenance/licensing and developer workflow risk.
 - **Finding:** The root workbench exported an embedded Phase 0-only Rust scaffold rather than the current `/game` tree. Its embedded Cargo manifest and `LICENSE` template still declared MIT/Apache-2.0 terms, while the live repository now uses the custom non-commercial licence. The archive also omitted Phase 3 source and the root licence referenced by `game/LICENSE`.
 - **Correction:** Removed the ZIP export action from the workbench. The repository explorer now identifies its embedded files as a legacy Phase 0 snapshot and links to canonical `/game`. Corrected the stale embedded Cargo licence identifier and removed the embedded permissive dual-licence text. Updated the AI workflow and architecture documentation to prohibit use of the snapshot as current implementation source.
-- **Status:** Corrected at source level (subsequently restored the missing `Download` icon import in `src/components/RepoExplorerView.tsx`; root `npm run lint` and `npm run build` pass). The snapshot itself remains historical and intentionally incomplete; export must remain disabled unless a complete canonical sync and validation are implemented.
+- **Status:** Corrected at source level (subsequently restored the missing `Download` icon import in `src/components/RepoExplorerView.tsx`; root workbench lint and build pass). The snapshot itself remains historical and intentionally incomplete; export must remain disabled unless a complete canonical sync and validation are implemented.
 
 ### R-015 — Workbench RON validator accepted duplicate struct fields
 
@@ -358,7 +358,7 @@ This ledger supplements those documents; it does not replace phase specification
 
 - Source-level tests present: **91 total** (46 domain, 7 content, 2 CLI, 36 app). These are test definitions, not passing test results.
 - `cargo generate-lockfile`, `cargo fmt --all --check`, `cargo check --workspace`, `cargo test --workspace`, `cargo clippy --workspace --all-targets`, `cargo run -p arpg_content_check -- assets/data`, and native Bevy launch/manual testing: **NOT RUN / NOT VERIFIED**.
-- Root `npm run lint` (`tsc --noEmit`) and `npm run build`: **PASSED** on 2026-12-10 after restoring the missing `Download` icon import in `src/components/RepoExplorerView.tsx`.
+- Root workbench TypeScript lint (`tsc --noEmit`) and production build: **PASSED** on 2026-12-10 after restoring the missing `Download` icon import in `src/components/RepoExplorerView.tsx`.
 - Phase 0 through Phase 3 remain **In progress / unaccepted** until their own acceptance evidence is recorded.
 
 ### Residual engineering risks
@@ -672,7 +672,7 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 
 ## 12. Extended static source audit — 2026-12-11
 
-**Latest inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6  
+**Historical inspected HEAD:** f7860d8fb496dd4f03b24b5f1928570784be3cb6
 **Scope:** 44 Rust source files, 37 production RON files, 39 RON fixtures, Phase 1–7 specifications, and current project status/roadmap.  
 **Method:** GitHub source/content inspection only. No Rust compiler, Cargo, test runner, content checker, or native runtime was available. Findings below are static conclusions; no test failure or runtime behavior is claimed as observed.
 
@@ -753,3 +753,20 @@ The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design aut
 - R-040 is resolved. R-038 remains uncorrected pending a test-first implementation. R-039, R-041, R-042, and R-043 remain open.
 - `cargo run -p arpg_content_check -- assets/data` passed against all authored production content. `cargo clippy -p arpg_domain -p arpg_content -p arpg_content_check --all-targets` exited 0 with warnings (primarily missing public API docs and two too-many-arguments findings).
 - Full app build is blocked by missing `wayland-client` development files; install `libwayland-dev`, `libxkbcommon-dev`, and `libudev-dev` (ALSA is available). Full workspace tests and native/BRP runtime checks remain pending.
+
+
+## Documentation and repository snapshot — 2026-12-11
+
+**Latest inspected `main` HEAD:** `eee19ecd0b703bcc35d9da85f3d544f37e0bb6b8` (`fix: align Bevy app systems with 0.20 APIs`). The branch and local working tree were verified synchronized and clean after `git fetch --prune origin`.
+
+This documentation pass reconciles the current toolchain and lockfiles, replaces third-party game comparisons with project-owned design descriptions, and updates the workbench metadata. It does not change gameplay source or close the findings below.
+
+**Current open findings:**
+- **R-038 (High):** player spawning is not gated on `GameCampaignCatalog::is_valid()`; invalid campaign content can still create a Player entity.
+- **R-039 (Medium):** weighted loot/rarity/affix sampling truncates aggregate weights above `u32::MAX`.
+- **R-041 (Medium):** crafting recipe validation can accept categories with too few distinct eligible affixes for both rarity upgrades.
+- **R-042 (Low):** the invalid-version on-disk fixture is omitted from the content-check CLI fixture matrix.
+- **R-043 (Medium):** boss validation does not require at least three distinct attack definitions.
+- **R-040 is resolved:** the V4-to-V5 migration test expects supported schema 5; the focused regression passed.
+
+**Verification boundary:** the last recorded passing checks before `eee19ec` are `cargo fmt --all -- --check`, 108 domain/content/content-check tests, production content validation, and Clippy exit code 0 with warnings. The Bevy 0.20 UI/API changes in `eee19ec` have not been compiled or tested. Full app compilation was previously blocked by missing `wayland-client` development files. Native launch, gameplay smoke tests, and a live BRP endpoint handshake remain unverified. No source findings are marked corrected by this documentation-only change.

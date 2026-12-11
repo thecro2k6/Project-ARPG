@@ -17,7 +17,7 @@ This folder contains the authoritative project documentation.
 | [Phase 0 Specification](phase-0/PHASE_0_SPEC.md) | Foundation implementation scope and acceptance criteria |
 | [Phase 1 Specification](phase-1/PHASE_1_SPEC.md) | Player, navigation, movement, camera follow, implementation sequence, and acceptance criteria |
 | [Phase 2 Specification](phase-2/PHASE_2_SPEC.md) | Targeting, basic combat, enemy behavior, health, damage, feedback, and acceptance criteria |
-| [Phase 3 Specification](phase-3/PHASE_3_SPEC.md) | PoE2-inspired action combat, skills, spatial targeting, Evade, enemy telegraphs, and RON combat schemas |
+| [Phase 3 Specification](phase-3/PHASE_3_SPEC.md) | explicit, skill-led action combat, skills, spatial targeting, Evade, enemy telegraphs, and RON combat schemas |
 | [Phase 4 Specification](phase-4/PHASE_4_SPEC.md) | Equipment, fixed 20-slot inventory, deterministic loot tables, comparison UI, stat sync, and versioned save/load |
 | [Phase 5 Specification](phase-5/PHASE_5_SPEC.md) | Character progression, XP/leveling, attributes, connected RON passive DAG, `[P]` UI, and versioned progression saves |
 | [Phase 6 Specification](phase-6/PHASE_6_SPEC.md) | Three-zone campaign, objectives, encounters, checkpoints, SaveFileV4, and persistent campaign state |

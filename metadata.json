@@ -1,6 +1,6 @@
 {
   "name": "Project ARPG",
-  "description": "Dark-fantasy 3D isometric Phase 0 prototype, RON content validator, and Rust + Bevy 0.20.1 workspace exporter.",
+  "description": "Development workbench for Project ARPG, a single-player dark-fantasy action role-playing game built with Rust and Bevy.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

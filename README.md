@@ -1,6 +1,6 @@
 # Project ARPG
 
-Project ARPG is a single-player, 3D action role-playing game (ARPG) built with Rust and Bevy. Its design target is a dark-fantasy, loot-driven experience inspired by the systemic depth of the Path of Exile series, while remaining achievable as an independently developed project.
+Project ARPG is a single-player, 3D action role-playing game (ARPG) built with Rust and Bevy. Its design target is a dark-fantasy, loot-driven experience built around deep, interconnected loot, character-building, and combat systems, while remaining achievable as an independently developed project.
 
 This repository is a monorepo:
 - The repository root contains the Google AI Studio-assisted development workbench (React, TypeScript, Vite, Three.js).
@@ -26,7 +26,7 @@ The same terms apply to the Rust workspace under `/game`; see [game/LICENSE](gam
 
 ## Current project status
 
-The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The authoritative `/game` workspace now contains Phase 1–6 movement, combat, inventory/loot, progression, and campaign foundations, plus Phase 7 boss/crafting/replay domain and content foundations, `SaveFileV5` with V1–V4 migrations, and a station-gated Wayfarer's Anvil crafting interaction. Phase 6 still has an open fail-closed startup defect: the player spawn system does not yet reject an invalid campaign catalog (R-038). Phase 7 remains incomplete: the Obsidian Warden runtime/first-clear reward and Echo replay runtime/reconstruction are not implemented. Phases 0–7 remain unaccepted; Cargo compilation, tests, Clippy, content validation, and native Bevy smoke tests remain **unverified** pending a Rust-enabled PC. See [Project Status](docs/PROJECT_STATUS.md) and [Engineering Audit Findings](docs/AUDIT_FINDINGS.md).
+The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The authoritative `/game` workspace now contains Phase 1–6 movement, combat, inventory/loot, progression, and campaign foundations, plus Phase 7 boss/crafting/replay domain and content foundations, `SaveFileV5` with V1–V4 migrations, and a station-gated Wayfarer's Anvil crafting interaction. Phase 6 still has an open fail-closed startup defect: the player spawn system does not yet reject an invalid campaign catalog (R-038). Phase 7 remains incomplete: the Obsidian Warden runtime/first-clear reward and Echo replay runtime/reconstruction are not implemented. Phases 0–7 remain unaccepted. The last recorded Rust checks before commit `eee19ec` include formatting, 108 domain/content/content-check tests, and production content validation passing; Clippy exited successfully with warnings. The latest Bevy app API migration has not yet been compiled or tested, full app compilation was previously blocked by missing `wayland-client` development files, and native gameplay remains unverified. See [Project Status](docs/PROJECT_STATUS.md) and [Engineering Audit Findings](docs/AUDIT_FINDINGS.md).
 
 ## Start here
 
@@ -40,7 +40,7 @@ The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The autho
 8. [Phase 0 Specification](docs/phase-0/PHASE_0_SPEC.md) — first implementation scope and acceptance criteria.
 9. [Phase 1 Specification](docs/phase-1/PHASE_1_SPEC.md) — implementation-ready scope, technical design, sequence, and acceptance criteria.
 10. [Phase 2 Specification](docs/phase-2/PHASE_2_SPEC.md) — initial health/damage/feedback foundation (temporary auto-repeat model retired in Phase 3).
-11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — PoE2-inspired action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
+11. [Phase 3 Specification](docs/phase-3/PHASE_3_SPEC.md) — explicit, skill-led action combat, spatial targeting, Evade, enemy telegraphs, and RON combat schemas.
 12. [Phase 4 Specification](docs/phase-4/PHASE_4_SPEC.md) — Equipment, inventory, deterministic loot, comparison UI, stat integration, and versioned save/load.
 13. [Phase 5 Specification](docs/phase-5/PHASE_5_SPEC.md) — Character progression, XP/leveling, core attributes, connected RON passive DAG, `[P]` UI, and persistent enemy reward history.
 14. [Phase 6 Specification](docs/phase-6/PHASE_6_SPEC.md) — Three-zone campaign, objectives, encounters, checkpoints, and `SaveFileV4`; R-038 fail-closed player-spawn guard remains open.
@@ -64,9 +64,10 @@ The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The autho
 │   ├── phase-7/
 │   └── superpowers/
 └── game/                   # Rust/Bevy game workspace
-    ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
+    ├── Cargo.toml          # Workspace manifest (Bevy =0.20.1, Rust 1.100.1 toolchain, MSRV 1.97.1)
+    ├── Cargo.lock          # Cargo-generated dependency lockfile
     ├── LICENSE             # Points to repository-wide licence
-    ├── rust-toolchain.toml # Pins Rust 1.97.1 with rustfmt and clippy
+    ├── rust-toolchain.toml # Pins Rust 1.100.1 with rustfmt and clippy
     ├── README.md           # Game build, run, and Linux prerequisite instructions
     ├── crates/
     │   ├── arpg_app/
@@ -84,7 +85,7 @@ The current milestone is **Phase 7 — Bosses, Crafting, and Replay**. The autho
     └── tests/fixtures/
 ```
 
-Note: `game/Cargo.lock` is pending generation via `cargo generate-lockfile` in a Rust-enabled environment.
+Note: `game/Cargo.lock` is committed; Cargo is the only supported way to regenerate it after dependency changes.
 
 Phase 0 through Phase 7 have detailed implementation specifications. The `/game` source is the authoritative runtime; a phase is not accepted until its own automated, content, and required native evidence is recorded.
 
@@ -100,18 +101,17 @@ Phase 0 through Phase 7 have detailed implementation specifications. The `/game`
 
 The workbench and game are separate applications with separate toolchains.
 
-Workbench:
+Workbench (Bun `1.4.5`, declared in `package.json`; `bun.lock` is the committed lockfile):
 ```bash
-npm install
-npm run dev
-npm run lint
-npm run build
+bun install --frozen-lockfile
+bun run dev
+bun run lint
+bun run build
 ```
 
-Game (from `/game`, requires Rust `1.97.1` via `rustup` and Linux Vulkan/X11/Wayland dev packages; see `game/README.md`):
+Game (from `/game`, requires Rust `1.100.1` via `rustup` (workspace MSRV `1.97.1`) and Linux Vulkan/X11/Wayland dev packages; see `game/README.md`):
 ```bash
 cd game
-cargo generate-lockfile
 cargo fmt --all --check
 cargo check --workspace
 cargo test --workspace

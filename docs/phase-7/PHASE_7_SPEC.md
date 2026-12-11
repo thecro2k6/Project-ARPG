@@ -1,7 +1,7 @@
 # Phase 7 Specification — Bosses, Crafting, and Replay
 
 **Status:** Design baseline approved; pure-domain, authored-content, SaveFileV5 foundations, and Wayfarer's Anvil crafting station/UI are present in source. Boss and Echo replay runtime integration remain pending; native verification is outstanding.  
-**Authoritative runtime:** /game (Rust 1.97.1 provisional, Bevy =0.20.1 provisional; pure rules in arpg_domain, authored RON in arpg_content).  
+**Authoritative runtime:** /game (Rust 1.100.1 (MSRV 1.97.1), Bevy =0.20.1; pure rules in arpg_domain, authored RON in arpg_content).
 **Prerequisite source:** Phases 0–6. Phase 6 PC/native acceptance remains pending and must not be represented as accepted.  
 **Governing decisions:** ADR-P037 through ADR-P041.
 

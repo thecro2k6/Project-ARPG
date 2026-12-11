@@ -1,7 +1,7 @@
 # Technical Architecture
 
 **Status:** Approved architectural direction; implementation details subject to phase validation  
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 ## 1. Repository and runtime boundaries
 
@@ -21,7 +21,7 @@ The implemented workspace layout is:
 ```text
 game/
 ├── Cargo.toml              # Workspace manifest (Bevy =0.20.1, edition 2024, MSRV 1.97.1)
-├── rust-toolchain.toml     # Pinned Rust 1.97.1 toolchain (rustfmt, clippy)
+├── rust-toolchain.toml     # Pinned Rust 1.100.1 toolchain (rustfmt, clippy; MSRV 1.97.1)
 ├── README.md               # Game build, run, and platform prerequisites
 ├── LICENSE
 ├── crates/
@@ -36,33 +36,38 @@ game/
 │       ├── enemies/        # Phase 3/4 RON enemy archetype definitions
 │       ├── modifiers/      # Phase 4 RON item modifier definitions
 │       ├── items/          # Phase 4 RON item base definitions
-│       ├── loot_tables/    # Phase 4 RON deterministic loot table definitions
-│       └── passives/       # Phase 5 RON connected passive skill DAG nodes
+│       ├── loot_tables/    # Deterministic loot table definitions
+│       ├── passives/       # Connected passive skill graph nodes
+│       ├── campaigns/      # Campaign manifests and progression definitions
+│       ├── objectives/     # Campaign objective definitions
+│       ├── bosses/         # Boss encounter definitions
+│       └── recipes/        # Crafting recipe definitions
+├── Cargo.lock              # Cargo-generated workspace dependency lockfile
 └── tests/
     └── fixtures/           # Valid and invalid RON regression fixtures
 ```
 
-(`game/Cargo.lock` is not yet generated because the current container lacks `cargo`; generate and commit it on first local Rust build.)
+`game/Cargo.lock` is committed and is the reproducible dependency resolution for the game workspace.
 
 Crate responsibilities:
 
 | Crate | Responsibility | Dependency constraints |
 |---|---|---|
 | `arpg_app` | Bevy application, plugins, ECS systems, rendering, input, action/combat/AI, loot/pickup/inventory UI, progression/XP/UI, save/load | Depends on `bevy =0.20.1`, `arpg_domain`, `arpg_content`, `ron` |
-| `arpg_domain` | Pure domain types (`ids`, `navigation`, `movement`, `combat`, `targeting`, `action`, `skills`, `evade`, `item`, `inventory`, `equipment`, `stats`, `loot`, `attributes`, `passives`, `progression`, `save`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
-| `arpg_content` | Content schemas (`zones`, `skills`, `enemies`, `modifiers`, `items`, `loot_tables`, `passives`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
+| `arpg_domain` | Pure domain types (`ids`, `navigation`, `movement`, `combat`, `targeting`, `action`, `skills`, `evade`, `item`, `inventory`, `equipment`, `stats`, `loot`, `attributes`, `passives`, `progression`, `boss`, `crafting`, `replay`, `save`) and deterministic rules | Must not depend on Bevy or rendering/runtime crates |
+| `arpg_content` | Content schemas (`zones`, `skills`, `enemies`, `modifiers`, `items`, `loot_tables`, `passives`, `campaigns`, `objectives`, `bosses`, `recipes`), RON parsing, loading, validation interfaces | Depends on `arpg_domain`, `ron`, `serde`; no Bevy ECS systems |
 | `arpg_content_check` | CLI content validation entry point | Depends on `arpg_content`; no Bevy runtime required |
 
 This is the initial boundary, not a mandate to create empty abstractions. Add crates only when they provide a clear ownership or testing benefit.
 
 ## 3. Dependency and version policy
 
-- **Pinned Rust toolchain:** `1.97.1` in `game/rust-toolchain.toml`, matching Bevy `0.20.1`'s documented MSRV, with `edition = "2024"` and `rust-version = "1.97.1"` in `game/Cargo.toml`.
+- **Pinned Rust toolchain:** `1.100.1` in `game/rust-toolchain.toml`; the workspace minimum supported Rust version remains `1.97.1` in `game/Cargo.toml`.
 - **Pinned Bevy version:** `bevy = "=0.20.1"` in `game/Cargo.toml` (with `ron = "0.12"` and `serde = "1.0"`).
 - Do not copy API examples from a different Bevy release without checking them against `0.20.1`.
 - Keep dependencies minimal. Add a dependency only when it solves a concrete requirement.
-- Generate and commit `game/Cargo.lock` on the first Rust-enabled build for reproducibility.
-- The root Node dependency graph remains independent of the Rust dependency graph.
+- Keep the committed `game/Cargo.lock` in sync with dependency changes; regenerate it with Cargo, never by hand.
+- The root workbench uses Bun `1.4.5` and the committed `bun.lock`; the game uses Cargo and `game/Cargo.lock`. The two dependency graphs remain independent.
 
 ## 4. Domain and ECS separation
 

@@ -32,8 +32,9 @@ A check that was not run must be reported as **not run**, not implied to have pa
 Run from repository root:
 
 ```bash
-npm run lint
-npm run build
+bun install --frozen-lockfile
+bun run lint
+bun run build
 ```
 
 Run any additional test or formatting scripts that exist and are relevant. Do not invent a passing test result.

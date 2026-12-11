@@ -1,6 +1,6 @@
 //! Pure Rust Phase 3 skill definitions, catalog, and baseline skill constructors.
 //!
-//! Defines four distinct PoE2-inspired player actions:
+//! Defines four distinct player actions:
 //! - `skill.basic_strike`: snappy directional melee arc
 //! - `skill.heavy_strike`: high-commitment directional cleave
 //! - `skill.area_burst`: ground-targeted radial AoE burst

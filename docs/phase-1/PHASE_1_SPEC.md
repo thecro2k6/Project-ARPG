@@ -2,9 +2,9 @@
 
 **Status:** Implemented in `/game` source — awaiting Cargo & native PC validation (Phase 0 local validation also remains pending)  
 **Scope:** Player representation, click-to-move navigation, static obstacle handling, and smooth fixed-angle camera follow  
-**Last updated:** 2026-12-09  
+**Last updated:** 2026-12-11
 
- > **Validation notice:** [Phase 0](../phase-0/PHASE_0_SPEC.md) source implementation exists, but Cargo compilation, tests, Clippy, and native Bevy smoke testing remain pending on a Rust-enabled host. These checks remain required before Phase 0 can be marked **Accepted**, but their local-only availability does **not** block Phase 1 implementation. Any defects exposed later must be fixed and documented; do not claim unrun checks passed.
+ > **Validation notice:** [Phase 0](../phase-0/PHASE_0_SPEC.md) source implementation exists, but Cargo compilation, tests, Clippy, and native Bevy smoke testing have not yet been executed on the development PC. These checks remain required before Phase 0 can be marked **Accepted**, but their local-only availability does **not** block Phase 1 implementation. Any defects exposed later must be fixed and documented; do not claim unrun checks passed.
 
 ---
 
@@ -35,7 +35,7 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
    - **Phase 1 change:** Split projection sync (`resource_changed::<CameraConfig>`) from transform sync so `CameraFollowSet` never rebuilds `Projection` every frame; add frame-rate-independent smoothed camera follow (`CameraFollowConfig`), snap on `AppState::InWorld` spawn, and clamp `CameraTarget.position` inside zone-edge margins.
 2. **`InputPlugin` (`input.rs`):**
    - Currently places `ClickMarker` at any raw ground hit inside `[-32, +32]` without checking static obstacles or reachability, triggers only on `just_pressed`, and never hides `ClickMarker` after arrival.
-   - **Phase 1 change:** Keep `ray_ground_intersection` and `is_within_ground_bounds` intact, support PoE1-style move-only press + hold-to-retarget + persistent-destination-on-release, resolve clicked points through the navigation grid (clamping obstacle clicks to nearest walkable reachable point, or ignoring truly unreachable clicks), and hide `ClickMarker` when the player stops at the destination.
+   - **Phase 1 change:** Keep `ray_ground_intersection` and `is_within_ground_bounds` intact, support responsive cursor-directed move-only press + hold-to-retarget + persistent-destination-on-release, resolve clicked points through the navigation grid (clamping obstacle clicks to nearest walkable reachable point, or ignoring truly unreachable clicks), and hide `ClickMarker` when the player stops at the destination.
 3. **`WorldPlugin::setup_test_environment` (`world.rs`):**
    - Currently spawns the central origin plinth/spire at `(0.0, 0.0, 0.0)` and four `1.1m × 2.8m × 1.1m` pillars at `(±7.5, ±7.5)` as purely visual meshes with no obstacle footprints.
    - **Phase 1 change:** Register static obstacle footprints for the origin plinth (`radius 1.35 m`) and the four pillars (`1.1m × 1.1m`) in the zone navigation grid, and spawn the player at a clear walkable offset (for example `(0.0, 0.0, 3.5)`) rather than `(0.0, 0.0, 0.0)`.
@@ -96,7 +96,7 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
 
 ### 3.2 Click-to-Move Contract
 
-1. **Input capture — PoE1-style move-only cursor control:**
+1. **Input capture — move-only cursor-directed control:**
    - A left-button press begins a move command immediately. While the button remains held, sample the cursor's ground projection and continuously update the ground destination as the cursor moves. This is continuous cursor-directed retargeting, not WASD movement.
    - On button release, retain the most recently accepted valid destination and continue moving toward it. A short click therefore remains a complete point-to-point movement command.
    - A new press while moving immediately replaces the active destination. Ignore clicks over UI when UI exists; Phase 1 has no production UI.
@@ -129,25 +129,19 @@ Inspection of the current `/game` Phase 0 codebase identified the following reus
    - Validate every candidate movement segment against the inflated navigation grid. If an unexpected block is encountered, halt safely at the last walkable point (with optional axis-aligned fallback only across verified walkable cells) and mark the route dirty for recomputation; never tunnel through obstacles.
 6. **Marker feedback:** Move `ClickMarker` and amber `Gizmos::circle` to the **resolved walkable destination** (never inside a blocked pillar). Keep it visible while a destination is active (`MovementPhase::Moving`) and hide it immediately on arrival (`MovementPhase::Idle`).
 
-### 3.2.1 PoE1 Movement Reference and Deliberate Adaptations
+### 3.2.1 Project Movement Feel and Design Rationale
 
-The target is **Path of Exile 1's classic mouse-driven movement feel**, not a literal recreation of its proprietary simulation:
+The movement contract is a project-owned, mouse-driven control model. Its goals are precise intent, low input latency, reliable obstacle traversal, and predictable arrival. The following are design requirements rather than claims of equivalence to another title:
 
-- **Cursor-directed move-only input:** a press establishes movement and holding updates the ground destination as the cursor moves. Releasing leaves the latest destination active, supporting both continuous cursor tracking and single-click point-to-point traversal.
-- **Immediate intent response:** the character redirects promptly along the new path vector without heavy inertia, lateral drift, or wide steering arcs.
-- **Precise arrival:** movement stops cleanly at the requested reachable point without a conspicuous braking glide or overshoot.
-- **Separate movement speed and action speed:** in PoE1, movement speed modifies travel speed while action speed independently scales all action rates (both locomotion speed and animation/skill execution speed). Project ARPG models them as separate multiplicative domain inputs (`effective_speed = base * movement_speed_multiplier * action_speed_multiplier`) so future buffs, chills, freezes, and animation playback rates compose cleanly without collapsing two distinct mechanics into one stat.
-- **Pathing quality:** retain global pathfinding, obstacle clearance, narrow-passage reliability, and path smoothing. Grid A* + LOS string-pulling is our implementation choice; the player-facing result should feel smooth and reliable around corners and tight doorways.
-- **Facing and animation:** face the actual travel direction responsively. Future locomotion animation will be driven by actual planar speed and `action_speed_multiplier`, never used to introduce sluggish movement inertia.
-- **Move-only semantics:** movement input remains isolated from attacks and skills so a movement command can never accidentally trigger an attack.
+- **Cursor-directed move-only input:** pressing the movement binding establishes a destination; holding it continuously retargets that destination; releasing preserves the latest valid destination.
+- **Immediate intent response:** the character redirects promptly along the newly resolved path without heavy inertia, lateral drift, or wide steering arcs.
+- **Precise arrival:** movement stops cleanly at a reachable destination without conspicuous braking glide or overshoot.
+- **Composable speed inputs:** base movement speed, movement-speed modifiers, and action-speed modifiers remain distinct domain inputs. Their interaction is explicit and testable; no third-party mechanic or numerical constant is assumed.
+- **Reliable pathing:** global pathfinding, obstacle clearance, narrow-passage reliability, and path smoothing are required. Grid A* with line-of-sight string-pulling is the current implementation choice.
+- **Facing and animation:** facing follows actual planar travel direction. Future locomotion animation is driven by actual speed and configured action rate, not used to introduce sluggish movement inertia.
+- **Input separation:** movement input is isolated from attacks and skills so a movement command cannot accidentally trigger a combat action.
 
-Public references describe PoE1's movement-speed and action-speed distinction, the move-only binding convention, and GGG's 3.7 pathing/fluidity improvements. They do not disclose exact internal acceleration, braking, or steering constants. Therefore the numeric values in Section 3.5 are **Project ARPG provisional tuning hypotheses**, not claims about PoE1's internal values.
-
-References:
-- [PoE Wiki — Moving](https://www.poewiki.net/wiki/Moving)
-- [PoE Wiki — Action speed](https://www.poewiki.net/wiki/Action_speed)
-- [PoE Vault — Beginner guide (move-only binding)](https://www.poe-vault.com/guides/path-of-exile-beginner-guide-welcome-to-wraeclast-fresh-exiles-start-here)
-- [Path of Exile 3.7.0 patch notes (pathing and animation fluidity)](https://poedb.tw/us/Version_3.7.0)
+All numeric values in Section 3.5 are provisional Project ARPG tuning hypotheses. They must be calibrated through native play testing against the project's own player capsule, scene scale, animation, and navigation constraints. No third-party game values or assets are required or intended.
 
 ### 3.3 Navigation & Obstacle Handling Evaluation
 
@@ -201,7 +195,7 @@ All values below are **provisional tuning parameters** stored in configurable st
 
 | Parameter | Provisional Value | Purpose / Rationale |
 |---|---|---|
-| `base_move_speed` | `3.7 m/s` (provisional world-scale baseline) | Starting point inspired by commonly documented PoE1 base movement speed; calibrate against actual player capsule and scene scale. |
+| `base_move_speed` | `3.7 m/s` (provisional world-scale baseline) | Project-specific provisional starting point; calibrate against actual player capsule and scene scale. |
 | `movement_speed_multiplier` | `1.0` | Separate multiplicative stat for boots, passives, buffs and debuffs. |
 | `action_speed_multiplier` | `1.0` | Separate multiplier for animation/action rate; distinct from movement speed. |
 | `acceleration` | `80.0 m/s²` | Very short ramp for continuity only; movement should feel almost immediate, not momentum-driven. |
@@ -240,7 +234,7 @@ Phase 1 must **not** introduce:
 3. **Completed in source:** Updated `arpg_app::plugins::world` (`NavWorld`, courtyard plinth/pillar footprints, `PLAYER_SPAWN_POSITION`, and headless construction support).
 4. **Completed in source:** Added `arpg_app::plugins::player` (`PlayerPlugin`) and refactored `camera.rs` + `input.rs` into the ordered `Update` pipeline (`GameplaySet::{Input, Navigation, Movement, CameraFollow, VisualSync}`).
 5. **Completed in source:** Added headless Bevy integration tests (`build_headless_gameplay_app`) in `arpg_app` covering spawn, click/hold/release, $180^\circ$ retargeting, pillar navigation/clamping, and smoothed edge-clamped camera follow.
-6. **Pending (requires Rust-enabled host):** Run the full workspace validation suite (`cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`) and native manual smoke test (`cargo run -p arpg_app`).
+6. **Pending execution on the development PC:** Run the full workspace validation suite (`cargo fmt`, `check`, `test`, `clippy`, `arpg_content_check`) and native manual smoke test (`cargo run -p arpg_app`).
 
 ---
 
@@ -280,4 +274,4 @@ Phase 1 is accepted when its own implementation and acceptance criteria below ar
    - Rapidly retargeting behind the player ($180^\circ$) redirects promptly without visible sideways sliding; move-only input never triggers an attack.
    - Clicking behind a pillar or through a narrow gap routes cleanly without clipping.
    - Walking toward courtyard edges pans the camera smoothly and clamps framing at the margin.
-5. **Root workbench integrity:** `npm run lint` and `npm run build` continue to pass from repository root.
+5. **Root workbench integrity:** `bun run lint` and `bun run build` continue to pass from repository root.
