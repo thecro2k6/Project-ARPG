@@ -48,6 +48,9 @@ pub fn build_app() -> App {
         CampaignPlugin::default(),
     ));
 
+    #[cfg(feature = "dev-brp")]
+    app.add_plugins(bevy_brp_extras::BrpExtrasPlugin);
+
     app
 }
 
