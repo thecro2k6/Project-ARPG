@@ -81,3 +81,71 @@ current. If a future task reactivates export, first regenerate the complete file
 set from canonical `/game`, include the repository-wide root `LICENSE`, verify
 all manifests/assets/fixtures and current licence metadata, and run workbench
 lint/build before enabling the export again.
+
+## Live Bevy inspection through MCP
+
+The game supports the Bevy Remote Protocol (BRP) through an optional local-development
+feature. The supported toolchain is pinned to the compatible release pair:
+- Bevy Engine: `0.20.1`
+- `bevy_brp_extras`: `0.24.0`
+- `bevy_brp_mcp`: `0.24.0`
+
+The optional `dev-brp` feature on `arpg_app` adds
+`bevy_brp_extras::BrpExtrasPlugin`. It is not enabled in ordinary builds by default.
+The workspace `metadata.dev.features` declaration lets the BRP MCP launch workflow
+enable it for local development builds. The plugin provides BRP transport and
+development methods, including ECS inspection/mutation, screenshots, input simulation,
+diagnostics, and application lifecycle methods.
+
+### Local MCP server
+
+Install the MCP executable with the Rust toolchain:
+
+```sh
+cargo install bevy_brp_mcp --version 0.24.0 --locked
+```
+
+The MCP process uses stdio; it connects to the running game over Bevy Remote Protocol
+on port `15702`. Keep that endpoint local to the development machine. Do not bind it
+to `0.0.0.0` or expose it to an untrusted network: BRP can inspect and mutate live ECS
+state.
+
+### Claude Code CLI
+
+Register the local stdio server:
+
+```sh
+claude mcp add --scope user brp -- bevy_brp_mcp
+claude mcp list
+```
+
+### Hermes
+
+Add this entry under the top-level `mcp_servers:` key in
+`~/.hermes/config.yaml` (merge it with existing configuration; do not replace the
+file):
+
+```yaml
+mcp_servers:
+  brp:
+    command: "/home/crow/.cargo/bin/bevy_brp_mcp"
+    args: []
+    timeout: 120
+    connect_timeout: 60
+```
+
+Restart Hermes after changing the configuration. The server is a local stdio child
+process; both agents may use the same installed executable, but should not share one
+running MCP process.
+
+### Launch and verification
+
+Run the game from the `game` workspace using the MCP server's `brp_launch` tool, or
+build/run with the `dev-brp` feature explicitly enabled. Confirm the game responds
+on the local BRP port, then use `rpc_discover`, `world_query`, and
+`brp_extras_screenshot` to verify connectivity. The screenshot/input extras require
+the `png` feature, which is enabled for the app.
+
+Do not treat a successful MCP handshake as proof that game behavior is correct. Use
+the MCP for live inspection and interaction alongside Rust tests and the phase
+acceptance checks. Mark unavailable or unexecuted checks honestly.
