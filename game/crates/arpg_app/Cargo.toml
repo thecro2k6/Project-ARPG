@@ -6,10 +6,15 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bevy = { workspace = true }
+bevy = { workspace = true, features = ["bevy_remote", "png"] }
+bevy_brp_extras = { version = "=0.23.0", optional = true }
 ron = { workspace = true }
 arpg_domain = { workspace = true }
 arpg_content = { workspace = true }
+
+[features]
+default = []
+dev-brp = ["dep:bevy_brp_extras"]
 
 [lints]
 workspace = true
