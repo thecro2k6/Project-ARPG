@@ -7,10 +7,8 @@ use std::path::{Path, PathBuf};
 
 use arpg_content::{load_content_directory, validate_bundle};
 use arpg_domain::boss::BossDefinition;
-use arpg_domain::crafting::{CraftingTarget, CraftingRecipe, temper_equipment};
-use arpg_domain::equipment::{
-    EquipmentState, equip_from_inventory, unequip_to_inventory,
-};
+use arpg_domain::crafting::{CraftingRecipe, CraftingTarget, temper_equipment};
+use arpg_domain::equipment::{EquipmentState, equip_from_inventory, unequip_to_inventory};
 use arpg_domain::ids::{BossId, ItemInstanceIdGenerator, LootTableId, RecipeId};
 use arpg_domain::inventory::Inventory;
 use arpg_domain::item::{EquipmentSlot, ItemCatalog, ItemInstance, ItemRarity};
@@ -32,8 +30,7 @@ use crate::plugins::campaign::{
 use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
 use crate::plugins::enemy::EnemyCombatConfigComponent;
 use crate::plugins::player::{
-    Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
-    resolve_player_combat,
+    Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState, resolve_player_combat,
 };
 use crate::plugins::progression::{
     GamePassiveCatalog, PaidEnemyXpLedger, PlayerProgression, ProgressionPanelState,
@@ -48,7 +45,9 @@ pub struct CraftingSequence {
 }
 
 impl Default for CraftingSequence {
-    fn default() -> Self { Self { next: 1 } }
+    fn default() -> Self {
+        Self { next: 1 }
+    }
 }
 
 /// Persistent Echo replay lifecycle, persisted in SaveFileV5.
@@ -67,9 +66,9 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let file_name = path.file_name().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "save path has no file name")
-    })?;
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "save path has no file name"))?;
 
     let mut temp_path = None;
     let mut temp_file = None;
@@ -98,8 +97,8 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
         )
     })?;
     let write_result = (|| {
-        let mut file = temp_file
-            .ok_or_else(|| io::Error::other("save temporary file handle was lost"))?;
+        let mut file =
+            temp_file.ok_or_else(|| io::Error::other("save temporary file handle was lost"))?;
         file.write_all(contents)?;
         file.flush()?;
         file.sync_all()?;
@@ -136,7 +135,10 @@ fn write_save_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
                             Ok(()) => Err(promote_error),
                             Err(restore_error) => Err(io::Error::new(
                                 restore_error.kind(),
-                                format!("save promotion failed ({promote_error}); restoring prior save also failed ({restore_error}); prior save remains at '{}'", backup.display()),
+                                format!(
+                                    "save promotion failed ({promote_error}); restoring prior save also failed ({restore_error}); prior save remains at '{}'",
+                                    backup.display()
+                                ),
                             )),
                         }
                     }
@@ -229,18 +231,44 @@ impl GameItemCatalog {
             LootTableCatalog::new(table_defs, &items).map_err(|err| err.to_string())?
         };
 
-        let boss_defs: Vec<_> = bundle.bosses.iter().map(|record| record.data.to_domain()).collect();
-        let recipe_defs: Vec<_> = bundle.recipes.iter().map(|record| record.data.to_domain()).collect();
-        let bosses: BTreeMap<_, _> = boss_defs.into_iter().map(|boss| (boss.id.clone(), boss)).collect();
-        let recipes: BTreeMap<_, _> = recipe_defs.into_iter().map(|recipe| (recipe.id.clone(), recipe)).collect();
+        let boss_defs: Vec<_> = bundle
+            .bosses
+            .iter()
+            .map(|record| record.data.to_domain())
+            .collect();
+        let recipe_defs: Vec<_> = bundle
+            .recipes
+            .iter()
+            .map(|record| record.data.to_domain())
+            .collect();
+        let bosses: BTreeMap<_, _> = boss_defs
+            .into_iter()
+            .map(|boss| (boss.id.clone(), boss))
+            .collect();
+        let recipes: BTreeMap<_, _> = recipe_defs
+            .into_iter()
+            .map(|recipe| (recipe.id.clone(), recipe))
+            .collect();
         let echo_table = LootTableId::parse("loot.obsidian_echo").map_err(|err| err.to_string())?;
-        let phase7_load_error = if bosses.is_empty() || recipes.is_empty() || loot_tables.table(&echo_table).is_none() {
-            Some("Phase 7 requires an authored boss, crafting recipe, and obsidian_echo loot table".to_owned())
+        let phase7_load_error = if bosses.is_empty()
+            || recipes.is_empty()
+            || loot_tables.table(&echo_table).is_none()
+        {
+            Some(
+                "Phase 7 requires an authored boss, crafting recipe, and obsidian_echo loot table"
+                    .to_owned(),
+            )
         } else {
             None
         };
 
-        Ok(Self { items, loot_tables, bosses, recipes, phase7_load_error })
+        Ok(Self {
+            items,
+            loot_tables,
+            bosses,
+            recipes,
+            phase7_load_error,
+        })
     }
 
     /// Loads `assets/data` (or manifest fallback), falling back cleanly to [`Self::phase4_default`].
@@ -507,10 +535,7 @@ pub fn find_walkable_drop_position(
         .grid()
         .clamp_or_find_nearest_walkable(origin)
         .unwrap_or_else(|| {
-            PlanarPoint::new(
-                nav_world.spawn_position().x,
-                nav_world.spawn_position().z,
-            )
+            PlanarPoint::new(nav_world.spawn_position().x, nav_world.spawn_position().z)
         })
 }
 
@@ -593,16 +618,15 @@ fn roll_loot_on_enemy_death(
             &EnemyCombatConfigComponent,
             Option<&EnemyDropMeta>,
         ),
-        (
-            With<Enemy>,
-            Added<CombatantDead>,
-            Without<EnemyLootDropped>,
-        ),
+        (With<Enemy>, Added<CombatantDead>, Without<EnemyLootDropped>),
     >,
 ) {
     let mut dropped_total = 0usize;
     for (enemy_entity, enemy_tf, cfg, drop_meta) in &newly_dead_enemies {
-        params.commands.entity(enemy_entity).insert(EnemyLootDropped);
+        params
+            .commands
+            .entity(enemy_entity)
+            .insert(EnemyLootDropped);
 
         let Some(table_id) = &cfg.config.loot_table_id else {
             continue;
@@ -647,9 +671,8 @@ fn roll_loot_on_enemy_death(
     }
 
     if dropped_total > 0 {
-        params.panel_state.status_message = format!(
-            "Dropped {dropped_total} item(s). Click drop or press [F] nearby to pick up."
-        );
+        params.panel_state.status_message =
+            format!("Dropped {dropped_total} item(s). Click drop or press [F] nearby to pick up.");
     }
 }
 
@@ -692,8 +715,7 @@ fn process_pickup_requests(
     for request in params.pickup_requests.read() {
         if let Some(target_entity) = request.target {
             if let Ok((_, pickup_tf, _)) = pickup_query.get(target_entity) {
-                let pickup_pos =
-                    PlanarPoint::new(pickup_tf.translation.x, pickup_tf.translation.z);
+                let pickup_pos = PlanarPoint::new(pickup_tf.translation.x, pickup_tf.translation.z);
                 if player_pos.distance(pickup_pos) <= PICKUP_INTERACT_RANGE {
                     candidate_to_collect = Some(target_entity);
                     approach.target = None;
@@ -705,8 +727,7 @@ fn process_pickup_requests(
             // [F] key: find nearest pickup within interaction range.
             let mut nearest: Option<(Entity, f32)> = None;
             for (entity, pickup_tf, _) in &pickup_query {
-                let pickup_pos =
-                    PlanarPoint::new(pickup_tf.translation.x, pickup_tf.translation.z);
+                let pickup_pos = PlanarPoint::new(pickup_tf.translation.x, pickup_tf.translation.z);
                 let dist = player_pos.distance(pickup_pos);
                 if dist <= PICKUP_INTERACT_RANGE {
                     match nearest {
@@ -724,8 +745,7 @@ fn process_pickup_requests(
             }
             candidate_to_collect = nearest.map(|(entity, _)| entity);
             if candidate_to_collect.is_none() {
-                params.panel_state.status_message =
-                    "No world drop within pickup range.".to_owned();
+                params.panel_state.status_message = "No world drop within pickup range.".to_owned();
             }
         }
     }
@@ -772,8 +792,7 @@ fn process_pickup_requests(
         }
         Err(err) => {
             // Intentionally leave the WorldPickup untouched on failure (e.g. Inventory full).
-            params.panel_state.status_message =
-                format!("Cannot pick up {item_name}: {err}.");
+            params.panel_state.status_message = format!("Cannot pick up {item_name}: {err}.");
         }
     }
 }
@@ -783,11 +802,7 @@ fn process_equipment_commands(
     item_catalog: Res<GameItemCatalog>,
     mut panel_state: ResMut<InventoryPanelState>,
     mut player_query: Query<
-        (
-            &CombatantHealth,
-            &mut PlayerInventory,
-            &mut PlayerEquipment,
-        ),
+        (&CombatantHealth, &mut PlayerInventory, &mut PlayerEquipment),
         With<Player>,
     >,
 ) {
@@ -830,13 +845,10 @@ fn process_equipment_commands(
                     slot,
                 ) {
                     Ok(item) => {
-                        let name = item_catalog
-                            .items
-                            .item(&item.definition_id)
-                            .map_or_else(
-                                || item.definition_id.as_str().to_owned(),
-                                |def| item.display_name(def),
-                            );
+                        let name = item_catalog.items.item(&item.definition_id).map_or_else(
+                            || item.definition_id.as_str().to_owned(),
+                            |def| item.display_name(def),
+                        );
                         panel_state.selected = SelectedItemTarget::None;
                         panel_state.status_message = format!("Unequipped {name}.");
                     }
@@ -923,11 +935,13 @@ pub(crate) fn process_save_load_requests(
         match request {
             SaveLoadRequest::Save => {
                 if params.crafting_sequence.next == 0 {
-                    params.panel_state.status_message = "Save rejected: crafting sequence is invalid.".to_owned();
+                    params.panel_state.status_message =
+                        "Save rejected: crafting sequence is invalid.".to_owned();
                     continue;
                 }
                 if let Err(err) = params.replay_runtime.state.validate() {
-                    params.panel_state.status_message = format!("Save rejected: invalid replay state ({err}).");
+                    params.panel_state.status_message =
+                        format!("Save rejected: invalid replay state ({err}).");
                     continue;
                 }
                 // Progression/equipment commands and F5 can arrive in the same frame.
@@ -943,10 +957,9 @@ pub(crate) fn process_save_load_requests(
                     &player_eq.equipment,
                     &params.item_catalog.items,
                 );
-                if let Err(err) =
-                    player_health
-                        .health
-                        .reconcile_max_health(current_breakdown.max_health)
+                if let Err(err) = player_health
+                    .health
+                    .reconcile_max_health(current_breakdown.max_health)
                 {
                     let msg = format!("Save rejected while reconciling effective health: {err}");
                     params.panel_state.status_message = msg.clone();
@@ -973,19 +986,17 @@ pub(crate) fn process_save_load_requests(
                     params.crafting_sequence.next,
                     &params.replay_runtime.state,
                 );
-                let encoded = match ron::ser::to_string_pretty(
-                    &dto,
-                    ron::ser::PrettyConfig::default(),
-                ) {
-                    Ok(text) => text,
-                    Err(err) => {
-                        let msg = format!("Save serialization failed: {err}");
-                        params.panel_state.status_message = msg.clone();
-                        params.progression_panel.status_message = msg.clone();
-                        params.campaign.status_message = msg;
-                        continue;
-                    }
-                };
+                let encoded =
+                    match ron::ser::to_string_pretty(&dto, ron::ser::PrettyConfig::default()) {
+                        Ok(text) => text,
+                        Err(err) => {
+                            let msg = format!("Save serialization failed: {err}");
+                            params.panel_state.status_message = msg.clone();
+                            params.progression_panel.status_message = msg.clone();
+                            params.campaign.status_message = msg;
+                            continue;
+                        }
+                    };
                 if let Some(parent) = params.save_config.path.parent()
                     && !parent.as_os_str().is_empty()
                     && let Err(err) = fs::create_dir_all(parent)
@@ -1021,18 +1032,14 @@ pub(crate) fn process_save_load_requests(
             }
             SaveLoadRequest::Load => {
                 if let Some(load_err) = &params.passive_catalog.load_error {
-                    let msg = format!(
-                        "Load rejected: passive catalog unavailable ({load_err})"
-                    );
+                    let msg = format!("Load rejected: passive catalog unavailable ({load_err})");
                     params.panel_state.status_message = msg.clone();
                     params.progression_panel.status_message = msg.clone();
                     params.campaign.status_message = msg;
                     continue;
                 }
                 if let Some(load_err) = &params.campaign_catalog.load_error {
-                    let msg = format!(
-                        "Load rejected: campaign catalog unavailable ({load_err})"
-                    );
+                    let msg = format!("Load rejected: campaign catalog unavailable ({load_err})");
                     params.panel_state.status_message = msg.clone();
                     params.progression_panel.status_message = msg.clone();
                     params.campaign.status_message = msg;
@@ -1071,7 +1078,8 @@ pub(crate) fn process_save_load_requests(
                 };
                 if restored.replay.active_run.is_some() {
                     params.panel_state.status_message =
-                        "Load rejected: this build cannot reconstruct an active Echo boss run yet.".to_owned();
+                        "Load rejected: this build cannot reconstruct an active Echo boss run yet."
+                            .to_owned();
                     continue;
                 }
 
@@ -1086,7 +1094,10 @@ pub(crate) fn process_save_load_requests(
                 player_prog.progression = restored.progression;
                 player_health.health = restored.health;
                 if player_health.health.is_alive() {
-                    params.commands.entity(player_entity).remove::<CombatantDead>();
+                    params
+                        .commands
+                        .entity(player_entity)
+                        .remove::<CombatantDead>();
                 } else {
                     params.commands.entity(player_entity).insert(CombatantDead);
                 }
@@ -1111,8 +1122,7 @@ pub(crate) fn process_save_load_requests(
                 effective_stats.breakdown = breakdown;
                 movement_mods.modifiers.movement_speed_multiplier =
                     breakdown.movement_speed_multiplier;
-                movement_mods.modifiers.action_speed_multiplier =
-                    breakdown.action_speed_multiplier;
+                movement_mods.modifiers.action_speed_multiplier = breakdown.action_speed_multiplier;
 
                 // Clear transient world pickups when restoring a save snapshot. These are deliberately
                 // zone-instance scoped: loading a save starts with no unclaimed ground drops.
@@ -1123,7 +1133,11 @@ pub(crate) fn process_save_load_requests(
 
                 params.panel_state.selected = SelectedItemTarget::None;
                 params.progression_panel.confirm_respec = false;
-                let drop_notice = if forfeited_unclaimed_drops { " Unclaimed ground drops were forfeited when loading." } else { "" };
+                let drop_notice = if forfeited_unclaimed_drops {
+                    " Unclaimed ground drops were forfeited when loading."
+                } else {
+                    ""
+                };
                 let msg = format!(
                     "Loaded save from '{}'.{drop_notice}",
                     params.save_config.path.display()
@@ -1147,25 +1161,52 @@ fn process_crafting_requests(
     campaign: Res<CampaignRuntime>,
     mut sequence: ResMut<CraftingSequence>,
     mut panel_state: ResMut<InventoryPanelState>,
-    mut player_query: Query<(&Transform, &mut PlayerInventory, &mut PlayerEquipment, &CombatantHealth), With<Player>>,
+    mut player_query: Query<
+        (
+            &Transform,
+            &mut PlayerInventory,
+            &mut PlayerEquipment,
+            &CombatantHealth,
+        ),
+        With<Player>,
+    >,
 ) {
-    let Ok((player_transform, mut inventory, mut equipment, health)) = player_query.single_mut() else {
+    let Ok((player_transform, mut inventory, mut equipment, health)) = player_query.single_mut()
+    else {
         requests.clear();
         return;
     };
     for request in requests.read() {
         if !campaign_catalog.is_valid()
             || campaign.state.current_zone.as_str() != "zone.phase0_test_ground"
-            || !campaign.state.completed_objectives.iter().any(|id| id.as_str() == "obj.clear_courtyard")
+            || !campaign
+                .state
+                .completed_objectives
+                .iter()
+                .any(|id| id.as_str() == "obj.clear_courtyard")
         {
-            panel_state.status_message = "Crafting is locked until the courtyard objective is complete.".to_owned();
+            panel_state.status_message =
+                "Crafting is locked until the courtyard objective is complete.".to_owned();
             continue;
         }
-        let station = campaign_catalog.catalog.zone(&campaign.state.current_zone)
-            .and_then(|zone| zone.location_triggers.iter().find(|trigger| trigger.id.as_str() == "loc.crafting_anvil"));
-        let player_pos = PlanarPoint::new(player_transform.translation.x, player_transform.translation.z);
-        if !station.is_some_and(|station| player_pos.distance(station.position) <= station.trigger_radius) {
-            panel_state.status_message = "Crafting request rejected: move within the Wayfarer's Anvil interaction radius.".to_owned();
+        let station = campaign_catalog
+            .catalog
+            .zone(&campaign.state.current_zone)
+            .and_then(|zone| {
+                zone.location_triggers
+                    .iter()
+                    .find(|trigger| trigger.id.as_str() == "loc.crafting_anvil")
+            });
+        let player_pos = PlanarPoint::new(
+            player_transform.translation.x,
+            player_transform.translation.z,
+        );
+        if !station
+            .is_some_and(|station| player_pos.distance(station.position) <= station.trigger_radius)
+        {
+            panel_state.status_message =
+                "Crafting request rejected: move within the Wayfarer's Anvil interaction radius."
+                    .to_owned();
             continue;
         }
         if health.health.is_dead() {
@@ -1177,7 +1218,8 @@ fn process_crafting_requests(
             continue;
         }
         let Some(recipe) = catalog.recipes.get(&request.recipe_id) else {
-            panel_state.status_message = format!("Unknown crafting recipe '{}'.", request.recipe_id);
+            panel_state.status_message =
+                format!("Unknown crafting recipe '{}'.", request.recipe_id);
             continue;
         };
         if sequence.next == 0 {
@@ -1236,7 +1278,8 @@ fn sync_player_effective_stats(
         ),
     >,
 ) {
-    for (equipment, base, progression, mut effective, mut move_mods, mut health) in &mut player_query
+    for (equipment, base, progression, mut effective, mut move_mods, mut health) in
+        &mut player_query
     {
         let prog_mods = progression
             .progression

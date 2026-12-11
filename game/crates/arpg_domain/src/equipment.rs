@@ -56,7 +56,8 @@ impl EquipmentState {
         let Some(def) = catalog.item(&item.definition_id) else {
             return Err(EquipmentError::MissingDefinition);
         };
-        catalog.validate_instance(&item)
+        catalog
+            .validate_instance(&item)
             .map_err(EquipmentError::InvalidItem)?;
         if item.quantity != 1 {
             return Err(EquipmentError::StackSizeMustBeOne);
@@ -88,10 +89,18 @@ impl EquipmentState {
         replacement: ItemInstance,
         catalog: &ItemCatalog,
     ) -> Result<EquipmentSlot, EquipmentError> {
-        let definition = catalog.item(&replacement.definition_id).ok_or(EquipmentError::MissingDefinition)?;
-        catalog.validate_instance(&replacement).map_err(EquipmentError::InvalidItem)?;
-        if replacement.quantity != 1 { return Err(EquipmentError::StackSizeMustBeOne); }
-        let slot = definition.equipment_slot().ok_or(EquipmentError::NotEquippable)?;
+        let definition = catalog
+            .item(&replacement.definition_id)
+            .ok_or(EquipmentError::MissingDefinition)?;
+        catalog
+            .validate_instance(&replacement)
+            .map_err(EquipmentError::InvalidItem)?;
+        if replacement.quantity != 1 {
+            return Err(EquipmentError::StackSizeMustBeOne);
+        }
+        let slot = definition
+            .equipment_slot()
+            .ok_or(EquipmentError::NotEquippable)?;
         let current = self.get(slot).ok_or(EquipmentError::SlotEmpty(slot))?;
         if current.instance_id != replacement.instance_id {
             return Err(EquipmentError::DuplicateInstanceId(replacement.instance_id));
@@ -223,7 +232,9 @@ pub fn equip_from_inventory(
     if let Some(old_equipped) = displaced.clone()
         && inventory.contains_instance_id(old_equipped.instance_id)
     {
-        return Err(EquipmentError::DuplicateInstanceId(old_equipped.instance_id));
+        return Err(EquipmentError::DuplicateInstanceId(
+            old_equipped.instance_id,
+        ));
     }
 
     // Perform atomic swap/move now that all preconditions succeeded.
@@ -368,7 +379,7 @@ mod tests {
     use crate::item::ItemRarity;
 
     fn spawn_item(
-        gen: &mut ItemInstanceIdGenerator,
+        id_generator: &mut ItemInstanceIdGenerator,
         catalog: &ItemCatalog,
         def_id: &str,
     ) -> Result<ItemInstance, EquipmentError> {
@@ -378,7 +389,7 @@ mod tests {
         let Some(def) = catalog.item(&parsed) else {
             return Err(EquipmentError::MissingDefinition);
         };
-        let Ok(id) = gen.allocate() else {
+        let Ok(id) = id_generator.allocate() else {
             return Err(EquipmentError::NotEquippable);
         };
         ItemInstance::new(id, def, ItemRarity::Normal, 1, Vec::new())
@@ -386,16 +397,16 @@ mod tests {
     }
 
     #[test]
-    fn equip_swap_works_on_full_inventory_and_unequip_refuses_when_full() -> Result<(), EquipmentError>
-    {
+    fn equip_swap_works_on_full_inventory_and_unequip_refuses_when_full()
+    -> Result<(), EquipmentError> {
         let catalog = ItemCatalog::baseline_phase4();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut inv = Inventory::with_capacity(2).map_err(EquipmentError::Inventory)?;
         let mut eq = EquipmentState::default();
 
-        let cleaver = spawn_item(&mut gen, &catalog, "item.iron_cleaver")?;
-        let maul = spawn_item(&mut gen, &catalog, "item.oak_maul")?;
-        let band = spawn_item(&mut gen, &catalog, "item.ashen_band")?;
+        let cleaver = spawn_item(&mut id_generator, &catalog, "item.iron_cleaver")?;
+        let maul = spawn_item(&mut id_generator, &catalog, "item.oak_maul")?;
+        let band = spawn_item(&mut id_generator, &catalog, "item.ashen_band")?;
         let cleaver_id = cleaver.instance_id;
         let maul_id = maul.instance_id;
 
@@ -441,11 +452,11 @@ mod tests {
     #[test]
     fn non_equippable_supply_item_is_rejected_without_mutation() -> Result<(), EquipmentError> {
         let catalog = ItemCatalog::baseline_phase4();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut inv = Inventory::with_capacity(2).map_err(EquipmentError::Inventory)?;
         let mut eq = EquipmentState::default();
 
-        let shard = spawn_item(&mut gen, &catalog, "item.ashen_shard")?;
+        let shard = spawn_item(&mut id_generator, &catalog, "item.ashen_shard")?;
         let shard_id = shard.instance_id;
         inv.add_item(shard, &catalog)
             .map_err(EquipmentError::Inventory)?;

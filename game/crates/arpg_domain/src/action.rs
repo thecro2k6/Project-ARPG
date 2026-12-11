@@ -105,7 +105,11 @@ pub struct PhaseCancellationPolicy {
 impl PhaseCancellationPolicy {
     /// Evaluates whether an action currently in `phase` may be cancelled for `reason`.
     #[must_use]
-    pub const fn allows_interrupt(&self, phase: ActionPhase, reason: ActionInterruptReason) -> bool {
+    pub const fn allows_interrupt(
+        &self,
+        phase: ActionPhase,
+        reason: ActionInterruptReason,
+    ) -> bool {
         if matches!(
             reason,
             ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel
@@ -119,21 +123,27 @@ impl PhaseCancellationPolicy {
                 ActionInterruptReason::Evade => self.evade_cancels_windup,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_windup,
                 ActionInterruptReason::IncomingDamage => self.damage_cancels_windup,
-                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
+                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => {
+                    true
+                }
             },
             ActionPhase::Active => match reason {
                 ActionInterruptReason::PlayerMove => self.move_cancels_active,
                 ActionInterruptReason::Evade => self.evade_cancels_active,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_active,
                 ActionInterruptReason::IncomingDamage => false,
-                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
+                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => {
+                    true
+                }
             },
             ActionPhase::Recovery => match reason {
                 ActionInterruptReason::PlayerMove => self.move_cancels_recovery,
                 ActionInterruptReason::Evade => self.evade_cancels_recovery,
                 ActionInterruptReason::SkillReplace => self.skill_cancels_recovery,
                 ActionInterruptReason::IncomingDamage => false,
-                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => true,
+                ActionInterruptReason::CombatantDied | ActionInterruptReason::ExternalCancel => {
+                    true
+                }
             },
         }
     }
@@ -328,7 +338,11 @@ impl ActionRuntime {
 
     /// Evaluates whether an in-flight action can be interrupted for `reason`.
     #[must_use]
-    pub fn can_interrupt(&self, active_spec: Option<&ActionSpec>, reason: ActionInterruptReason) -> bool {
+    pub fn can_interrupt(
+        &self,
+        active_spec: Option<&ActionSpec>,
+        reason: ActionInterruptReason,
+    ) -> bool {
         if !self.is_busy() {
             return true;
         }
@@ -714,7 +728,10 @@ mod tests {
         assert!(!rt.is_off_cooldown(&evade_skill.id));
 
         // Evade itself cannot be interrupted by PlayerMove or another SkillReplace.
-        assert!(!rt.try_interrupt(Some(&evade_skill.lifecycle), ActionInterruptReason::PlayerMove));
+        assert!(!rt.try_interrupt(
+            Some(&evade_skill.lifecycle),
+            ActionInterruptReason::PlayerMove
+        ));
         assert!(!rt.try_interrupt(
             Some(&evade_skill.lifecycle),
             ActionInterruptReason::SkillReplace
@@ -806,7 +823,10 @@ mod tests {
             )
             .is_ok()
         );
-        assert!(!rt.try_interrupt(Some(&poise.lifecycle), ActionInterruptReason::IncomingDamage));
+        assert!(!rt.try_interrupt(
+            Some(&poise.lifecycle),
+            ActionInterruptReason::IncomingDamage
+        ));
         assert_eq!(rt.phase(), ActionPhase::Windup);
 
         // Death cancels anything immediately and never fires Active strike later.

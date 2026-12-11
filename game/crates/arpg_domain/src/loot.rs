@@ -8,7 +8,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{ItemDefinitionId, ItemInstanceIdGenerator, LootTableId};
-use crate::item::{AffixDefinition, ItemCatalog, ItemError, ItemInstance, ItemRarity, RolledModifier};
+use crate::item::{
+    AffixDefinition, ItemCatalog, ItemError, ItemInstance, ItemRarity, RolledModifier,
+};
 
 /// Pure-Rust SplitMix64 deterministic pseudorandom number generator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,7 +135,8 @@ impl LootEntry {
                 "loot entry max_quantity exceeds item definition max_stack",
             ));
         }
-        if !def.category.is_equippable() && (self.rarity_weights.magic > 0 || self.rarity_weights.rare > 0)
+        if !def.category.is_equippable()
+            && (self.rarity_weights.magic > 0 || self.rarity_weights.rare > 0)
         {
             return Err(LootError::InvalidTable(
                 "non-equippable items cannot roll Magic or Rare rarities",
@@ -503,7 +506,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
-    fn seeded_loot_generation_is_deterministic_and_avoids_duplicate_mods() -> Result<(), LootError> {
+    fn seeded_loot_generation_is_deterministic_and_avoids_duplicate_mods() -> Result<(), LootError>
+    {
         let item_catalog = ItemCatalog::baseline_phase4();
         let loot_catalog = LootTableCatalog::baseline_phase4(&item_catalog);
         let stalker = loot_catalog
@@ -544,7 +548,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_rarity_weights_when_category_has_too_few_eligible_affixes() -> Result<(), LootError> {
+    fn rejects_rarity_weights_when_category_has_too_few_eligible_affixes() -> Result<(), LootError>
+    {
         let baseline = ItemCatalog::baseline_phase4();
         let items = baseline.iter_items().cloned().collect::<Vec<_>>();
         let brutality_id = crate::ids::ModId::parse("mod.of_brutality")
@@ -553,8 +558,8 @@ mod tests {
             .affix(&brutality_id)
             .cloned()
             .ok_or(LootError::DuplicateTableId)?;
-        let catalog = ItemCatalog::new(items, vec![brutality])
-            .map_err(|_| LootError::DuplicateTableId)?;
+        let catalog =
+            ItemCatalog::new(items, vec![brutality]).map_err(|_| LootError::DuplicateTableId)?;
         let table = LootTable {
             id: parse_loot_id("loot.insufficient_weapon_affixes"),
             no_drop_weight: 0,
@@ -572,7 +577,10 @@ mod tests {
                 },
             }],
         };
-        assert!(matches!(table.validate(&catalog), Err(LootError::InvalidTable(_))));
+        assert!(matches!(
+            table.validate(&catalog),
+            Err(LootError::InvalidTable(_))
+        ));
         Ok(())
     }
 
@@ -586,9 +594,9 @@ mod tests {
             max_rolls: 1,
             entries: Vec::new(),
         };
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut rng = DeterministicRng::from_seed(99);
-        let drops = roll_loot_table(&empty_only, &item_catalog, &mut gen, &mut rng)?;
+        let drops = roll_loot_table(&empty_only, &item_catalog, &mut id_generator, &mut rng)?;
         assert!(drops.is_empty());
 
         let zero_weight = LootTable {

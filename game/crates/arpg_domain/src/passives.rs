@@ -87,7 +87,10 @@ impl fmt::Display for PassiveGraphError {
                 write!(f, "invalid modifier on passive node '{id}': {error}")
             }
             Self::SelfPrerequisite(id) => {
-                write!(f, "passive node '{id}' cannot list itself as a prerequisite")
+                write!(
+                    f,
+                    "passive node '{id}' cannot list itself as a prerequisite"
+                )
             }
             Self::DuplicatePrerequisite { node, prerequisite } => write!(
                 f,
@@ -98,10 +101,16 @@ impl fmt::Display for PassiveGraphError {
                 "passive node '{node}' references unknown prerequisite '{prerequisite}'"
             ),
             Self::CycleDetected(id) => {
-                write!(f, "passive graph contains a dependency cycle involving '{id}'")
+                write!(
+                    f,
+                    "passive graph contains a dependency cycle involving '{id}'"
+                )
             }
             Self::UnreachableNode(id) => {
-                write!(f, "passive node '{id}' is disconnected from the main passive graph")
+                write!(
+                    f,
+                    "passive node '{id}' is disconnected from the main passive graph"
+                )
             }
         }
     }
@@ -183,10 +192,7 @@ impl PassiveCatalog {
             }
             for modifier in &def.modifiers {
                 if let Err(error) = modifier.validate() {
-                    return Err(PassiveGraphError::InvalidModifier {
-                        id: def.id,
-                        error,
-                    });
+                    return Err(PassiveGraphError::InvalidModifier { id: def.id, error });
                 }
             }
 
@@ -244,7 +250,10 @@ impl PassiveCatalog {
                     let Some(child_def) = nodes.get(child) else {
                         continue;
                     };
-                    if child_def.prerequisites.iter().all(|p| reachable.contains(p))
+                    if child_def
+                        .prerequisites
+                        .iter()
+                        .all(|p| reachable.contains(p))
                         && reachable.insert(child.clone())
                     {
                         queue.push_back(child.clone());
@@ -458,7 +467,10 @@ impl PassiveCatalog {
 
     /// Aggregates [`ProgressionStatModifiers`] contributed by `allocated` passive node IDs.
     #[must_use]
-    pub fn aggregate_modifiers(&self, allocated: &BTreeSet<PassiveNodeId>) -> ProgressionStatModifiers {
+    pub fn aggregate_modifiers(
+        &self,
+        allocated: &BTreeSet<PassiveNodeId>,
+    ) -> ProgressionStatModifiers {
         let mut mods = ProgressionStatModifiers::default();
         for id in allocated {
             let Some(def) = self.nodes.get(id) else {
@@ -515,7 +527,10 @@ mod tests {
     #[test]
     fn passive_catalog_rejects_duplicates_missing_prereqs_cycles_and_unreachable_nodes()
     -> Result<(), crate::ids::IdError> {
-        assert_eq!(PassiveCatalog::new(Vec::new()), Err(PassiveGraphError::EmptyCatalog));
+        assert_eq!(
+            PassiveCatalog::new(Vec::new()),
+            Err(PassiveGraphError::EmptyCatalog)
+        );
 
         let root = node("passive.root", &[], StatId::MaxHealthBonus, 10.0)?;
         assert_eq!(
@@ -523,12 +538,7 @@ mod tests {
             Err(PassiveGraphError::DuplicateNode(root.id.clone()))
         );
 
-        let disconnected = node(
-            "passive.second_root",
-            &[],
-            StatId::FlatStrikeDamage,
-            1.0,
-        )?;
+        let disconnected = node("passive.second_root", &[], StatId::FlatStrikeDamage, 1.0)?;
         assert!(matches!(
             PassiveCatalog::new(vec![root.clone(), disconnected]),
             Err(PassiveGraphError::UnreachableNode(_))

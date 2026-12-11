@@ -555,14 +555,14 @@ impl EnemyCombatRuntime {
             EnemyAiState::Chasing => {
                 if dist_from_home > config.leash_radius || dist_to_player > config.leash_radius {
                     self.state = EnemyAiState::Returning;
-                } else if dist_to_player <= config.trigger_range && self.cooldown_remaining <= 0.0
-                {
+                } else if dist_to_player <= config.trigger_range && self.cooldown_remaining <= 0.0 {
                     self.begin_telegraph(enemy_pos, player_pos, enemy_yaw, config);
                     outcome.entered_telegraph = true;
                 }
             }
             EnemyAiState::Returning => {
-                if dist_to_player <= config.aggro_radius && dist_from_home <= config.leash_radius * 0.75
+                if dist_to_player <= config.aggro_radius
+                    && dist_from_home <= config.leash_radius * 0.75
                 {
                     self.state = EnemyAiState::Chasing;
                 } else if dist_from_home <= 0.45 {
@@ -887,7 +887,11 @@ mod tests {
                 assert_eq!(rt.committed_yaw, locked_yaw);
                 assert!(!rt.committed_strike_hits_target(dodged_pos, COMBATANT_BODY_RADIUS, false));
                 // Standing at original spot WOULD have hit (no silent i-frames!).
-                assert!(rt.committed_strike_hits_target(player_start, COMBATANT_BODY_RADIUS, false));
+                assert!(rt.committed_strike_hits_target(
+                    player_start,
+                    COMBATANT_BODY_RADIUS,
+                    false
+                ));
                 break;
             }
         }

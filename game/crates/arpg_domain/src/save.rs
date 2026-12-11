@@ -20,7 +20,9 @@ use crate::ids::{
     ItemInstanceIdGenerator, ModId, ObjectiveId, PassiveNodeId, RewardId, ZoneId,
 };
 use crate::inventory::{INVENTORY_CAPACITY, Inventory, InventoryError};
-use crate::item::{EquipmentSlot, ItemCatalog, ItemError, ItemInstance, ItemRarity, RolledModifier};
+use crate::item::{
+    EquipmentSlot, ItemCatalog, ItemError, ItemInstance, ItemRarity, RolledModifier,
+};
 use crate::navigation::{NavGrid2d, PlanarPoint};
 use crate::passives::PassiveCatalog;
 use crate::progression::{CharacterProgression, ProgressionError};
@@ -261,17 +263,16 @@ impl SavedProgression {
             xp: progression.xp(),
             attributes: progression.attributes(),
             available_attribute_points: progression.available_attribute_points(),
-            allocated_passive_nodes: progression
-                .allocated_passives()
-                .iter()
-                .cloned()
-                .collect(),
+            allocated_passive_nodes: progression.allocated_passives().iter().cloned().collect(),
             available_passive_points: progression.available_passive_points(),
         }
     }
 
     /// Validates and reconstructs live [`CharacterProgression`] against `passive_catalog`.
-    pub fn to_domain(&self, passive_catalog: &PassiveCatalog) -> Result<CharacterProgression, SaveError> {
+    pub fn to_domain(
+        &self,
+        passive_catalog: &PassiveCatalog,
+    ) -> Result<CharacterProgression, SaveError> {
         CharacterProgression::from_parts_validated(
             self.level,
             self.xp,
@@ -472,7 +473,10 @@ pub fn migrate_v3_to_v4(v3: SaveFileV3) -> Result<SaveFileV4, SaveError> {
 /// Converts a legacy V4 snapshot into V5 with default Phase 7 crafting/replay state.
 pub fn migrate_v4_to_v5(v4: SaveFileV4) -> Result<SaveFileV5, SaveError> {
     if v4.schema_version != 4 {
-        return Err(SaveError::UnsupportedSchemaVersion { found: v4.schema_version, supported: SAVE_SCHEMA_VERSION });
+        return Err(SaveError::UnsupportedSchemaVersion {
+            found: v4.schema_version,
+            supported: SAVE_SCHEMA_VERSION,
+        });
     }
     Ok(SaveFileV5 {
         schema_version: SAVE_SCHEMA_VERSION,
@@ -497,7 +501,10 @@ pub trait IntoSaveFileV5 {
 impl IntoSaveFileV5 for SaveFileV5 {
     fn into_save_file_v5(self) -> Result<SaveFileV5, SaveError> {
         if self.schema_version != SAVE_SCHEMA_VERSION {
-            return Err(SaveError::UnsupportedSchemaVersion { found: self.schema_version, supported: SAVE_SCHEMA_VERSION });
+            return Err(SaveError::UnsupportedSchemaVersion {
+                found: self.schema_version,
+                supported: SAVE_SCHEMA_VERSION,
+            });
         }
         Ok(self)
     }
@@ -516,26 +523,35 @@ pub fn migrate_save_to_current(save: impl IntoSaveFileV5) -> Result<SaveFileV5, 
 
 /// Parses raw RON save text (V1 through V5) and migrates cleanly to SaveFileV5.
 pub fn parse_and_migrate_save_ron(raw: &str) -> Result<SaveFileV5, SaveError> {
-    let header: SaveVersionHeader = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+    let header: SaveVersionHeader =
+        ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
     match header.schema_version {
-        5 => ron::from_str::<SaveFileV5>(raw).map_err(|err| SaveError::MalformedFormat(err.to_string())),
+        5 => ron::from_str::<SaveFileV5>(raw)
+            .map_err(|err| SaveError::MalformedFormat(err.to_string())),
         4 => {
-            let v4: SaveFileV4 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            let v4: SaveFileV4 =
+                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
             migrate_v4_to_v5(v4)
         }
         3 => {
-            let v3: SaveFileV3 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            let v3: SaveFileV3 =
+                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
             migrate_v4_to_v5(migrate_v3_to_v4(v3)?)
         }
         2 => {
-            let v2: SaveFileV2 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            let v2: SaveFileV2 =
+                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
             migrate_v4_to_v5(migrate_v3_to_v4(migrate_v2_to_v3(v2)?)?)
         }
         1 => {
-            let v1: SaveFileV1 = ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
+            let v1: SaveFileV1 =
+                ron::from_str(raw).map_err(|err| SaveError::MalformedFormat(err.to_string()))?;
             migrate_v4_to_v5(migrate_v3_to_v4(migrate_v2_to_v3(migrate_v1_to_v2(v1)?)?)?)
         }
-        other => Err(SaveError::UnsupportedSchemaVersion { found: other, supported: SAVE_SCHEMA_VERSION }),
+        other => Err(SaveError::UnsupportedSchemaVersion {
+            found: other,
+            supported: SAVE_SCHEMA_VERSION,
+        }),
     }
 }
 
@@ -706,7 +722,9 @@ pub fn restore_from_save_file(
     nav_grid: Option<&NavGrid2d>,
 ) -> Result<RestoredGameState, SaveError> {
     let save = migrate_save_to_current(raw_save)?;
-    if save.crafting_sequence == 0 { return Err(SaveError::InvalidCraftingSequence); }
+    if save.crafting_sequence == 0 {
+        return Err(SaveError::InvalidCraftingSequence);
+    }
     save.replay.validate().map_err(SaveError::Replay)?;
     let mut id_generator = ItemInstanceIdGenerator::from_next_id(save.next_item_instance_id)
         .map_err(SaveError::InvalidInstanceId)?;
@@ -780,9 +798,9 @@ pub fn restore_from_save_file(
     }
 
     if let Some(catalog) = campaign_catalog {
-        let zone_grid = catalog
-            .nav_grid(&campaign.current_zone)
-            .ok_or_else(|| SaveError::Campaign(CampaignError::UnknownZone(campaign.current_zone.clone())))?;
+        let zone_grid = catalog.nav_grid(&campaign.current_zone).ok_or_else(|| {
+            SaveError::Campaign(CampaignError::UnknownZone(campaign.current_zone.clone()))
+        })?;
         if !zone_grid.is_world_walkable(pos) {
             return Err(SaveError::InvalidPosition);
         }
@@ -924,7 +942,7 @@ mod tests {
             id_gen.allocate().map_err(SaveError::InvalidInstanceId)?,
             item_catalog
                 .item(&cleaver_id)
-                .ok_or_else(|| SaveError::UnknownItemDefinition(cleaver_id))?,
+                .ok_or(SaveError::UnknownItemDefinition(cleaver_id))?,
             ItemRarity::Magic,
             1,
             vec![RolledModifier {
@@ -938,7 +956,7 @@ mod tests {
             id_gen.allocate().map_err(SaveError::InvalidInstanceId)?,
             item_catalog
                 .item(&armor_id)
-                .ok_or_else(|| SaveError::UnknownItemDefinition(armor_id))?,
+                .ok_or(SaveError::UnknownItemDefinition(armor_id))?,
             ItemRarity::Normal,
             1,
             Vec::new(),
@@ -955,9 +973,7 @@ mod tests {
             .map_err(SaveError::Equipment)?;
 
         let mut progression = CharacterProgression::new();
-        progression
-            .award_xp(350)
-            .map_err(SaveError::Progression)?;
+        progression.award_xp(350).map_err(SaveError::Progression)?;
         progression
             .allocate_attribute(AttributeId::Might)
             .map_err(SaveError::Progression)?;
@@ -971,16 +987,23 @@ mod tests {
             .map_err(SaveError::Progression)?;
 
         let mut campaign = CampaignRuntimeState::new(&campaign_catalog);
-        let enc_courtyard = EncounterId::parse("enc.courtyard_vanguard")
-            .map_err(|_| SaveError::InvalidPosition)?;
+        let enc_courtyard =
+            EncounterId::parse("enc.courtyard_vanguard").map_err(|_| SaveError::InvalidPosition)?;
         let tr_to_ruins = crate::ids::TransitionId::parse("tr.courtyard_to_ruins")
             .map_err(|_| SaveError::InvalidPosition)?;
-        let chk_ruins = CheckpointId::parse("chk.ruins_shrine")
-            .map_err(|_| SaveError::InvalidPosition)?;
+        let chk_ruins =
+            CheckpointId::parse("chk.ruins_shrine").map_err(|_| SaveError::InvalidPosition)?;
 
-        let _ = campaign.apply_event(&CampaignEvent::EncounterCleared(enc_courtyard.clone()), &campaign_catalog);
+        let _ = campaign.apply_event(
+            &CampaignEvent::EncounterCleared(enc_courtyard.clone()),
+            &campaign_catalog,
+        );
         let _ = campaign
-            .try_use_transition(&tr_to_ruins, PlanarPoint::new(0.0, -14.0), &campaign_catalog)
+            .try_use_transition(
+                &tr_to_ruins,
+                PlanarPoint::new(0.0, -14.0),
+                &campaign_catalog,
+            )
             .map_err(SaveError::Campaign)?;
         let _ = campaign
             .activate_checkpoint(&chk_ruins, &campaign_catalog)
@@ -1025,7 +1048,12 @@ mod tests {
             "zone.forgotten_ruins"
         );
         assert_eq!(restored.campaign.active_checkpoint, Some(chk_ruins));
-        assert!(restored.campaign.cleared_encounters.contains(&enc_courtyard));
+        assert!(
+            restored
+                .campaign
+                .cleared_encounters
+                .contains(&enc_courtyard)
+        );
         assert_eq!(restored.health.current(), 132.5);
         assert_eq!(restored.health.maximum(), 138.0);
         assert_eq!(restored.position, pos);
@@ -1106,10 +1134,10 @@ mod tests {
         assert_eq!(v3_migrated.replay, ReplayState::default());
         assert_eq!(v3_migrated.paid_enemy_xp, paid);
         assert!(
-            v3_migrated
-                .campaign
-                .cleared_encounters
-                .contains(&EncounterId::parse("enc.courtyard_vanguard").map_err(|_| SaveError::InvalidPosition)?)
+            v3_migrated.campaign.cleared_encounters.contains(
+                &EncounterId::parse("enc.courtyard_vanguard")
+                    .map_err(|_| SaveError::InvalidPosition)?
+            )
         );
         let campaign = CampaignRuntimeState::new(&campaign_catalog);
         let v4 = to_save_file_v4(
@@ -1149,7 +1177,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position() -> Result<(), SaveError> {
+    fn rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position() -> Result<(), SaveError>
+    {
         let item_catalog = ItemCatalog::baseline_phase4();
         let passive_catalog = PassiveCatalog::baseline_phase5();
         let campaign_catalog = CampaignCatalog::baseline_phase6();
@@ -1179,7 +1208,7 @@ mod tests {
             ),
             Err(SaveError::UnsupportedSchemaVersion {
                 found: 99,
-                supported: 4
+                supported: 5
             })
         ));
 

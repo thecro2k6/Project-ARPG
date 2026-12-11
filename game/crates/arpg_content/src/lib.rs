@@ -5,8 +5,8 @@ pub mod loader;
 pub mod validation;
 
 pub use definitions::{
-    BossAttackContentDefinition, BossContentDefinition, CraftingRecipeContentDefinition,
-    CURRENT_CONTENT_VERSION, CampaignContentDefinition, EnemyContentDefinition,
+    BossAttackContentDefinition, BossContentDefinition, CURRENT_CONTENT_VERSION,
+    CampaignContentDefinition, CraftingRecipeContentDefinition, EnemyContentDefinition,
     ItemContentDefinition, LootTableContentDefinition, ModifierContentDefinition,
     ObjectiveContentDefinition, PassiveNodeContentDefinition, SkillContentDefinition,
     ZoneLayoutContent, ZoneMetadata,

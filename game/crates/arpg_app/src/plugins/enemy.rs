@@ -7,7 +7,6 @@ use arpg_domain::combat::{
     needs_approach_retarget,
 };
 use arpg_domain::ids::{EncounterId, EnemyArchetypeId, EnemySpawnId};
-use std::collections::BTreeSet;
 use arpg_domain::movement::{
     MovementConfig, MovementModifiers, MovementPhase, PlanarMovementState, RetargetOutcome,
     StepOutcome, direction_to_yaw,
@@ -15,6 +14,7 @@ use arpg_domain::movement::{
 use arpg_domain::navigation::{NavGrid2d, PlanarPoint};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use std::collections::BTreeSet;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::campaign::{CampaignRuntime, GameCampaignCatalog};
@@ -24,10 +24,10 @@ use crate::plugins::combat::{
     CombatantVisualSpec, DeathPresentationState, Enemy, EnemyTelegraphState, GameCombatCatalog,
     HitFlashState, TargetableProxy, ashen_mauler_id, ashen_stalker_id, spawn_combatant_visuals,
 };
-use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::player::{
     Player, PlayerActionState, PlayerMovementState, resolve_player_combat,
 };
+use crate::plugins::progression::PaidEnemyXpLedger;
 use crate::plugins::world::{NavWorld, ZoneScopedEntity};
 use crate::states::AppState;
 
@@ -163,10 +163,7 @@ pub(crate) fn spawn_enemies(
     if !campaign_catalog.is_valid() {
         return;
     }
-    let Some(zone_def) = campaign_catalog
-        .catalog
-        .zone(&campaign.state.current_zone)
-    else {
+    let Some(zone_def) = campaign_catalog.catalog.zone(&campaign.state.current_zone) else {
         return;
     };
 
@@ -210,11 +207,17 @@ pub(crate) fn spawn_enemies_for_zone(
                 continue;
             }
             if !seen_spawn_ids.insert(slot.spawn_id.clone()) {
-                error!("Skipping duplicate enemy spawn identity '{}'", slot.spawn_id);
+                error!(
+                    "Skipping duplicate enemy spawn identity '{}'",
+                    slot.spawn_id
+                );
                 continue;
             }
             if paid_xp.paid_spawn_ids.contains(&slot.spawn_id) {
-                info!("Skipping previously defeated enemy spawn '{}'", slot.spawn_id);
+                info!(
+                    "Skipping previously defeated enemy spawn '{}'",
+                    slot.spawn_id
+                );
                 continue;
             }
             let Some(cfg) = combat_catalog.enemies.get(&slot.archetype_id).cloned() else {
@@ -252,8 +255,9 @@ pub(crate) fn spawn_enemies_for_zone(
                 0.0
             };
 
-            let transform = Transform::from_translation(Vec3::new(planar_spawn.x, 0.0, planar_spawn.z))
-                .with_rotation(Quat::from_rotation_y(initial_yaw));
+            let transform =
+                Transform::from_translation(Vec3::new(planar_spawn.x, 0.0, planar_spawn.z))
+                    .with_rotation(Quat::from_rotation_y(initial_yaw));
 
             let is_mauler = cfg.archetype_id == mauler_id;
             let runtime = EnemyCombatRuntime::new(planar_spawn, cfg.attack_shape);
@@ -459,10 +463,7 @@ fn step_enemy_movement(
 
     for (health, ai_state, move_cfg, mut movement, mut transform) in &mut enemy_query {
         if health.health.is_dead()
-            || !matches!(
-                *ai_state,
-                EnemyAiState::Chasing | EnemyAiState::Returning
-            )
+            || !matches!(*ai_state, EnemyAiState::Chasing | EnemyAiState::Returning)
         {
             movement.state.stop();
             continue;

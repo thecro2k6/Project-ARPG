@@ -1,9 +1,9 @@
 //! Minimal functional Bevy UI for Phase 4 inventory, equipment, comparison, and save/load.
 
-use arpg_domain::equipment::compare_item_with_equipped;
-use arpg_domain::inventory::INVENTORY_CAPACITY;
 use arpg_domain::crafting::CraftingTarget;
+use arpg_domain::equipment::compare_item_with_equipped;
 use arpg_domain::ids::RecipeId;
+use arpg_domain::inventory::INVENTORY_CAPACITY;
 use arpg_domain::item::{EquipmentSlot, ItemRarity};
 use arpg_domain::progression::xp_required_for_next_level;
 use bevy::ecs::system::SystemParam;
@@ -280,14 +280,16 @@ fn spawn_inventory_ui(mut commands: Commands) {
                                         BackgroundColor(Color::srgb(0.12, 0.13, 0.16)),
                                         BorderColor::all(Color::srgb(0.26, 0.26, 0.30)),
                                     ))
-                                    .with_children(|slot_btn| {
-                                        slot_btn.spawn((
-                                            InventorySlotLabel(slot_idx),
-                                            Text::new(format!("[{}]", slot_idx + 1)),
-                                            TextFont::from_font_size(11.0),
-                                            TextColor(Color::srgb(0.82, 0.82, 0.82)),
-                                        ));
-                                    });
+                                    .with_children(
+                                        |slot_btn| {
+                                            slot_btn.spawn((
+                                                InventorySlotLabel(slot_idx),
+                                                Text::new(format!("[{}]", slot_idx + 1)),
+                                                TextFont::from_font_size(11.0),
+                                                TextColor(Color::srgb(0.82, 0.82, 0.82)),
+                                            ));
+                                        },
+                                    );
                                 }
                             });
                     });
@@ -339,7 +341,13 @@ fn spawn_inventory_ui(mut commands: Commands) {
                                             TextColor(Color::srgb(0.98, 0.90, 0.70)),
                                         ));
                                     });
-                                spawn_ui_button(actions, "Temper Selected [at Anvil]", UiActionButton::TemperSelected, 220.0, 32.0);
+                                spawn_ui_button(
+                                    actions,
+                                    "Temper Selected [at Anvil]",
+                                    UiActionButton::TemperSelected,
+                                    220.0,
+                                    32.0,
+                                );
                             });
                     });
                 });
@@ -486,28 +494,41 @@ fn handle_ui_button_interactions(
             },
             UiActionButton::TemperSelected => {
                 if !at_station {
-                    events.panel_state.status_message = "Crafting requires proximity to the Wayfarer's Anvil.".to_owned();
+                    events.panel_state.status_message =
+                        "Crafting requires proximity to the Wayfarer's Anvil.".to_owned();
                     continue;
                 }
                 let Ok((_, inventory, equipment)) = player_query.single() else {
-                    events.panel_state.status_message = "Crafting unavailable: player state is missing.".to_owned();
+                    events.panel_state.status_message =
+                        "Crafting unavailable: player state is missing.".to_owned();
                     continue;
                 };
                 let target = match events.panel_state.selected {
-                    SelectedItemTarget::InventorySlot(slot) => inventory.inventory.get(slot)
+                    SelectedItemTarget::InventorySlot(slot) => inventory
+                        .inventory
+                        .get(slot)
                         .map(|item| (CraftingTarget::InventorySlot(slot), item.instance_id)),
-                    SelectedItemTarget::EquipmentSlot(slot) => equipment.equipment.get(slot)
+                    SelectedItemTarget::EquipmentSlot(slot) => equipment
+                        .equipment
+                        .get(slot)
                         .map(|item| (CraftingTarget::EquipmentSlot(slot), item.instance_id)),
                     SelectedItemTarget::None => None,
                 };
                 if let Some((target, item_instance_id)) = target {
                     if let Ok(recipe_id) = RecipeId::parse("recipe.temper_equipment") {
-                        events.crafting_requests.write(CraftingRequest { recipe_id, target, item_instance_id });
+                        events.crafting_requests.write(CraftingRequest {
+                            recipe_id,
+                            target,
+                            item_instance_id,
+                        });
                     } else {
-                        events.panel_state.status_message = "Crafting recipe identity is invalid.".to_owned();
+                        events.panel_state.status_message =
+                            "Crafting recipe identity is invalid.".to_owned();
                     }
                 } else {
-                    events.panel_state.status_message = "Select an occupied equipment slot or inventory equipment item first.".to_owned();
+                    events.panel_state.status_message =
+                        "Select an occupied equipment slot or inventory equipment item first."
+                            .to_owned();
                 }
             }
             UiActionButton::SaveGame => {
@@ -527,15 +548,22 @@ fn is_at_crafting_station(
 ) -> bool {
     if !catalog.is_valid()
         || campaign.state.current_zone.as_str() != "zone.phase0_test_ground"
-        || !campaign.state.completed_objectives.iter().any(|id| id.as_str() == "obj.clear_courtyard")
+        || !campaign
+            .state
+            .completed_objectives
+            .iter()
+            .any(|id| id.as_str() == "obj.clear_courtyard")
     {
         return false;
     }
     let Some(zone) = catalog.catalog.zone(&campaign.state.current_zone) else {
         return false;
     };
-    let player = arpg_domain::navigation::PlanarPoint::new(transform.translation.x, transform.translation.z);
-    zone.location_triggers.iter().find(|trigger| trigger.id.as_str() == "loc.crafting_anvil")
+    let player =
+        arpg_domain::navigation::PlanarPoint::new(transform.translation.x, transform.translation.z);
+    zone.location_triggers
+        .iter()
+        .find(|trigger| trigger.id.as_str() == "loc.crafting_anvil")
         .is_some_and(|station| player.distance(station.position) <= station.trigger_radius)
 }
 
@@ -763,10 +791,10 @@ fn sync_inventory_ui(
     for (label, mut text) in &mut slot_queries.eq_labels {
         let next = match equipment.equipment.get(label.0) {
             Some(item) => {
-                let name = item_catalog
-                    .items
-                    .item(&item.definition_id)
-                    .map_or_else(|| item.definition_id.as_str().to_owned(), |d| item.display_name(d));
+                let name = item_catalog.items.item(&item.definition_id).map_or_else(
+                    || item.definition_id.as_str().to_owned(),
+                    |d| item.display_name(d),
+                );
                 format!("{}: {name}", label.0.label())
             }
             None => format!("{}: Empty", label.0.label()),
@@ -790,10 +818,10 @@ fn sync_inventory_ui(
     for (label, mut text) in &mut slot_queries.inv_labels {
         let next = match inventory.inventory.get(label.0) {
             Some(item) => {
-                let base_name = item_catalog
-                    .items
-                    .item(&item.definition_id)
-                    .map_or_else(|| item.definition_id.as_str().to_owned(), |d| d.display_name.clone());
+                let base_name = item_catalog.items.item(&item.definition_id).map_or_else(
+                    || item.definition_id.as_str().to_owned(),
+                    |d| d.display_name.clone(),
+                );
                 if item.quantity > 1 {
                     format!("{base_name} x{}", item.quantity)
                 } else {
@@ -884,12 +912,18 @@ fn format_item_inspector(
         lines.push(format!("Quantity: {}", item.quantity));
     }
     for imp in &def.implicit_modifiers {
-        lines.push(format!("Implicit: {}", imp.stat.format_signed_value(imp.value)));
+        lines.push(format!(
+            "Implicit: {}",
+            imp.stat.format_signed_value(imp.value)
+        ));
     }
     for rolled in &item.rolled_modifiers {
         lines.push(format!(
             "Mod: {}",
-            rolled.modifier.stat.format_signed_value(rolled.modifier.value)
+            rolled
+                .modifier
+                .stat
+                .format_signed_value(rolled.modifier.value)
         ));
     }
 

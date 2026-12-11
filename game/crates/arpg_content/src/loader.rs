@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 
 use crate::definitions::{
-    BossContentDefinition, CampaignContentDefinition, CraftingRecipeContentDefinition, EnemyContentDefinition, ItemContentDefinition,
-    LootTableContentDefinition, ModifierContentDefinition, ObjectiveContentDefinition,
-    PassiveNodeContentDefinition, SkillContentDefinition, ZoneMetadata,
+    BossContentDefinition, CampaignContentDefinition, CraftingRecipeContentDefinition,
+    EnemyContentDefinition, ItemContentDefinition, LootTableContentDefinition,
+    ModifierContentDefinition, ObjectiveContentDefinition, PassiveNodeContentDefinition,
+    SkillContentDefinition, ZoneMetadata,
 };
 
 /// A deserialized content record paired with its source path.
@@ -89,7 +90,7 @@ pub enum ContentError {
         /// Path that failed to parse.
         path: PathBuf,
         /// Underlying RON parser error.
-        source: ron::error::SpannedError,
+        source: Box<ron::error::SpannedError>,
     },
 }
 
@@ -153,8 +154,16 @@ impl fmt::Display for ContentError {
                 "campaigns directory '{}' contains no RON files",
                 path.display()
             ),
-            Self::NoBossFiles(path) => write!(f, "bosses directory '{}' contains no RON files", path.display()),
-            Self::NoRecipeFiles(path) => write!(f, "recipes directory '{}' contains no RON files", path.display()),
+            Self::NoBossFiles(path) => write!(
+                f,
+                "bosses directory '{}' contains no RON files",
+                path.display()
+            ),
+            Self::NoRecipeFiles(path) => write!(
+                f,
+                "recipes directory '{}' contains no RON files",
+                path.display()
+            ),
             Self::Io { path, source } => {
                 write!(f, "failed to read '{}': {source}", path.display())
             }
@@ -182,7 +191,7 @@ impl std::error::Error for ContentError {
             | Self::NoBossFiles(_)
             | Self::NoRecipeFiles(_) => None,
             Self::Io { source, .. } => Some(source),
-            Self::RonParse { source, .. } => Some(source),
+            Self::RonParse { source, .. } => Some(source.as_ref()),
         }
     }
 }
@@ -281,14 +290,18 @@ pub fn load_content_directory(root: &Path) -> Result<ContentBundle, ContentError
     let bosses_dir = root.join("bosses");
     if bosses_dir.is_dir() {
         let files = collect_ron_files(&bosses_dir)?;
-        if files.is_empty() { return Err(ContentError::NoBossFiles(bosses_dir)); }
+        if files.is_empty() {
+            return Err(ContentError::NoBossFiles(bosses_dir));
+        }
         bundle.bosses = parse_ron_records(&files)?;
     }
 
     let recipes_dir = root.join("recipes");
     if recipes_dir.is_dir() {
         let files = collect_ron_files(&recipes_dir)?;
-        if files.is_empty() { return Err(ContentError::NoRecipeFiles(recipes_dir)); }
+        if files.is_empty() {
+            return Err(ContentError::NoRecipeFiles(recipes_dir));
+        }
         bundle.recipes = parse_ron_records(&files)?;
     }
 
@@ -306,7 +319,7 @@ fn parse_ron_records<T: DeserializeOwned>(
         })?;
         let data: T = ron::from_str(&contents).map_err(|source| ContentError::RonParse {
             path: path.clone(),
-            source,
+            source: Box::new(source),
         })?;
         records.push(LoadedRecord {
             source_path: path.clone(),
@@ -364,10 +377,8 @@ mod tests {
 
     #[test]
     fn rejects_zones_directory_without_ron_files() -> std::io::Result<()> {
-        let root = std::env::temp_dir().join(format!(
-            "project-arpg-empty-content-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("project-arpg-empty-content-{}", std::process::id()));
         let zones = root.join("zones");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&zones)?;

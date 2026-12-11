@@ -7,11 +7,11 @@ use std::path::Path;
 use arpg_content::{load_content_directory, validate_bundle};
 use arpg_domain::attributes::{AttributeId, BASE_ATTRIBUTE_VALUE, MAX_ATTRIBUTE_VALUE};
 use arpg_domain::ids::{EnemySpawnId, PassiveNodeId};
-use arpg_domain::save::parse_and_migrate_save_ron;
 use arpg_domain::passives::PassiveCatalog;
 use arpg_domain::progression::{
     CharacterProgression, MAX_CHARACTER_LEVEL, ProgressionError, xp_required_for_next_level,
 };
+use arpg_domain::save::parse_and_migrate_save_ron;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
@@ -20,7 +20,9 @@ use crate::plugins::combat::{CombatantDead, CombatantHealth, Enemy};
 use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyDropMeta, spawn_enemies};
 use crate::plugins::input::handle_ground_click;
 use crate::plugins::inventory_ui::UiBlockerNode;
-use crate::plugins::items::{InventoryPanelState, PlayerEffectiveStats, SaveFileConfig, process_save_load_requests};
+use crate::plugins::items::{
+    InventoryPanelState, PlayerEffectiveStats, SaveFileConfig, process_save_load_requests,
+};
 use crate::plugins::player::{Player, resolve_player_combat};
 use crate::states::AppState;
 
@@ -270,7 +272,11 @@ pub(crate) fn award_xp_on_enemy_death(
 
     for (enemy_entity, enemy_cfg, drop_meta) in &newly_dead_enemies {
         params.commands.entity(enemy_entity).insert(EnemyXpAwarded);
-        if !params.ledger.paid_spawn_ids.insert(drop_meta.spawn_id.clone()) {
+        if !params
+            .ledger
+            .paid_spawn_ids
+            .insert(drop_meta.spawn_id.clone())
+        {
             continue;
         }
         // A confirmed enemy kill pays XP even if the player is also killed in this frame.
@@ -341,14 +347,12 @@ pub(crate) fn process_progression_commands(
     for request in params.requests.read() {
         if player_health.health.is_dead() {
             params.panel_state.confirm_respec = false;
-            params.panel_state.status_message =
-                "Cannot modify progression while dead.".to_owned();
+            params.panel_state.status_message = "Cannot modify progression while dead.".to_owned();
             continue;
         }
         if let Some(load_err) = &params.passive_catalog.load_error {
             params.panel_state.confirm_respec = false;
-            params.panel_state.status_message =
-                format!("Passive catalog error: {load_err}");
+            params.panel_state.status_message = format!("Passive catalog error: {load_err}");
             continue;
         }
 
@@ -730,9 +734,7 @@ fn handle_progression_button_interactions(
             }
             ProgressionUiButton::TogglePassive(node_id) => {
                 events.panel_state.confirm_respec = false;
-                let is_allocated = allocated
-                    .as_ref()
-                    .is_some_and(|set| set.contains(node_id));
+                let is_allocated = allocated.as_ref().is_some_and(|set| set.contains(node_id));
                 if is_allocated {
                     events
                         .commands
@@ -926,7 +928,10 @@ fn sync_progression_ui(
 
     for (view, mut bg, mut border) in &mut ui.passive_views {
         let is_alloc = prog.allocated_passives().contains(&view.0);
-        let is_avail = !is_alloc && prog.can_allocate_passive(&view.0, &passive_catalog.catalog).is_ok();
+        let is_avail = !is_alloc
+            && prog
+                .can_allocate_passive(&view.0, &passive_catalog.catalog)
+                .is_ok();
         if is_alloc {
             bg.0 = Color::srgb(0.14, 0.28, 0.20);
             *border = BorderColor::all(Color::srgb(0.38, 0.85, 0.52));

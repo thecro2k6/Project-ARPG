@@ -35,7 +35,9 @@ pub const fn xp_required_for_next_level(level: u32) -> Option<u64> {
 /// Returns total cumulative attribute points earned by reaching `level` (`(level - 1) * 2`).
 #[must_use]
 pub const fn expected_attribute_points_for_level(level: u32) -> u32 {
-    level.saturating_sub(1).saturating_mul(ATTRIBUTE_POINTS_PER_LEVEL)
+    level
+        .saturating_sub(1)
+        .saturating_mul(ATTRIBUTE_POINTS_PER_LEVEL)
 }
 
 /// Returns total cumulative passive points earned by reaching `level` (`level - 1`).
@@ -130,10 +132,16 @@ impl fmt::Display for ProgressionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidXpAward(amount) => {
-                write!(f, "XP award must be within 1..={MAX_XP_AWARD_PER_EVENT}, got {amount}")
+                write!(
+                    f,
+                    "XP award must be within 1..={MAX_XP_AWARD_PER_EVENT}, got {amount}"
+                )
             }
             Self::InvalidLevel(level) => {
-                write!(f, "character level {level} is outside 1..={MAX_CHARACTER_LEVEL}")
+                write!(
+                    f,
+                    "character level {level} is outside 1..={MAX_CHARACTER_LEVEL}"
+                )
             }
             Self::InvalidXpForLevel { level, xp } => {
                 write!(f, "saved XP {xp} is invalid for level {level}")
@@ -318,9 +326,7 @@ impl CharacterProgression {
     #[must_use]
     pub fn xp_fraction(&self) -> f32 {
         match self.next_level_xp() {
-            Some(threshold) if threshold > 0 => {
-                (self.xp as f32 / threshold as f32).clamp(0.0, 1.0)
-            }
+            Some(threshold) if threshold > 0 => (self.xp as f32 / threshold as f32).clamp(0.0, 1.0),
             _ => 1.0,
         }
     }
@@ -431,7 +437,11 @@ impl CharacterProgression {
     }
 
     /// Validates whether `id` can currently be allocated against `catalog`.
-    pub fn can_allocate_passive(&self, id: &PassiveNodeId, catalog: &PassiveCatalog) -> Result<(), ProgressionError> {
+    pub fn can_allocate_passive(
+        &self,
+        id: &PassiveNodeId,
+        catalog: &PassiveCatalog,
+    ) -> Result<(), ProgressionError> {
         let Some(def) = catalog.get(id) else {
             return Err(ProgressionError::UnknownPassiveNode(id.clone()));
         };
@@ -471,7 +481,11 @@ impl CharacterProgression {
     }
 
     /// Validates whether `id` can currently be refunded without breaking prerequisite invariants.
-    pub fn can_refund_passive(&self, id: &PassiveNodeId, catalog: &PassiveCatalog) -> Result<(), ProgressionError> {
+    pub fn can_refund_passive(
+        &self,
+        id: &PassiveNodeId,
+        catalog: &PassiveCatalog,
+    ) -> Result<(), ProgressionError> {
         if catalog.get(id).is_none() {
             return Err(ProgressionError::UnknownPassiveNode(id.clone()));
         }
@@ -500,7 +514,8 @@ impl CharacterProgression {
             return Err(ProgressionError::UnknownPassiveNode(id.clone()));
         };
         self.allocated_passives.remove(id);
-        self.available_passive_points = self.available_passive_points.saturating_add(def.point_cost);
+        self.available_passive_points =
+            self.available_passive_points.saturating_add(def.point_cost);
         Ok(())
     }
 
@@ -557,11 +572,11 @@ mod tests {
         assert_eq!(prog.available_attribute_points(), 2);
         assert_eq!(prog.available_passive_points(), 1);
 
-        // Large XP award jumps multiple levels accurately (L2 needs 130 more -> L3 200 -> L4 300 = 630 -> L4 70/400 with 700 XP).
-        let out3 = prog.award_xp(700)?;
+        // 830 XP carries from Level 2 (70/200) through Levels 3 and 4 to Level 5.
+        let out3 = prog.award_xp(830)?;
         assert_eq!(out3.levels_gained, 3);
         assert_eq!(prog.level(), 5);
-        assert_eq!(prog.xp(), 70);
+        assert_eq!(prog.xp(), 0);
         assert_eq!(prog.available_attribute_points(), 8);
         assert_eq!(prog.available_passive_points(), 4);
 

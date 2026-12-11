@@ -9,7 +9,9 @@ use bevy::window::PrimaryWindow;
 
 use crate::plugins::GameplaySet;
 use crate::plugins::camera::MainCamera;
-use crate::plugins::campaign::{GameCampaignCatalog, RespawnAtCheckpointRequest, ZoneInteractRequest};
+use crate::plugins::campaign::{
+    GameCampaignCatalog, RespawnAtCheckpointRequest, ZoneInteractRequest,
+};
 use crate::plugins::combat::{
     CombatantDead, CombatantHealth, Enemy, EnemySelectRequest, TargetableProxy, area_burst_id,
     basic_strike_id, evade_id, heavy_strike_id,
@@ -229,11 +231,7 @@ pub fn is_within_ground_bounds(local_position: Vec3, half_extent: f32) -> bool {
 /// and intersections behind the ray origin so invalid inputs never yield `NaN` or
 /// infinite coordinates.
 #[must_use]
-pub fn ray_ground_intersection(
-    ray: Ray3d,
-    plane_origin: Vec3,
-    plane_normal: Vec3,
-) -> Option<Vec3> {
+pub fn ray_ground_intersection(ray: Ray3d, plane_origin: Vec3, plane_normal: Vec3) -> Option<Vec3> {
     if !ray.origin.is_finite() || !ray.direction.is_finite() || !plane_origin.is_finite() {
         return None;
     }
@@ -283,12 +281,9 @@ where
     let mut best: Option<(Entity, f32)> = None;
 
     for (entity, center, radius) in candidates {
-        let Some(t) = ray_sphere_intersection(
-            ray_origin,
-            ray_dir,
-            [center.x, center.y, center.z],
-            radius,
-        ) else {
+        let Some(t) =
+            ray_sphere_intersection(ray_origin, ray_dir, [center.x, center.y, center.z], radius)
+        else {
             continue;
         };
 
@@ -448,7 +443,10 @@ where
     let ground_normal = ground_transform.up().as_vec3();
 
     if let Some(world_pos) = ray_ground_intersection(ray, ground_origin, ground_normal) {
-        let local_pos = ground_transform.affine().inverse().transform_point3(world_pos);
+        let local_pos = ground_transform
+            .affine()
+            .inverse()
+            .transform_point3(world_pos);
         if !is_within_ground_bounds(local_pos, ground_half_extent) {
             debug!("Ignored ground cursor sample outside the finite ground plane");
             return PointerRayOutcome::Ignored;
@@ -549,10 +547,11 @@ pub(crate) fn handle_ground_click(
     {
         let ground_origin = ground_transform.translation();
         let ground_normal = ground_transform.up().as_vec3();
-        let bounded_hit = ray_ground_intersection(ray, ground_origin, ground_normal).filter(|hit| {
-            let local_pos = ground_transform.affine().inverse().transform_point3(*hit);
-            is_within_ground_bounds(local_pos, ground_half_extent)
-        });
+        let bounded_hit =
+            ray_ground_intersection(ray, ground_origin, ground_normal).filter(|hit| {
+                let local_pos = ground_transform.affine().inverse().transform_point3(*hit);
+                is_within_ground_bounds(local_pos, ground_half_extent)
+            });
         state.cursor_aim.world_position = bounded_hit;
         Some((ray, ground_transform))
     } else {
@@ -574,7 +573,11 @@ pub(crate) fn handle_ground_click(
                     .iter()
                     .filter(|(_, _, _, health)| health.health.is_alive())
                     .map(|(entity, global_tf, proxy, _)| {
-                        (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+                        (
+                            entity,
+                            global_tf.translation() + proxy.local_offset,
+                            proxy.radius,
+                        )
                     });
                 pick_nearest_proxy_with_distance(ray, candidates)
             } else {
@@ -599,9 +602,7 @@ pub(crate) fn handle_ground_click(
             };
 
             match (enemy_hit, pickup_hit) {
-                (Some((enemy, enemy_t)), Some((pickup, pickup_t)))
-                    if pickup_t + 1e-4 < enemy_t =>
-                {
+                (Some((enemy, enemy_t)), Some((pickup, pickup_t))) if pickup_t + 1e-4 < enemy_t => {
                     let _ = enemy;
                     state.pointer_state.mode = LmbCaptureMode::WorldPickupClick;
                     writers.pickup_requests.write(PickupInteractRequest {
@@ -622,7 +623,11 @@ pub(crate) fn handle_ground_click(
                         .iter()
                         .filter(|(_, _, _, health)| health.health.is_alive())
                         .map(|(entity, global_tf, proxy, _)| {
-                            (entity, global_tf.translation() + proxy.local_offset, proxy.radius)
+                            (
+                                entity,
+                                global_tf.translation() + proxy.local_offset,
+                                proxy.radius,
+                            )
                         });
 
                     match evaluate_pointer_ray_bounded(

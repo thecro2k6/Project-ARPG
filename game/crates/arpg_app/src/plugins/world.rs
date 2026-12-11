@@ -379,10 +379,7 @@ fn setup_test_environment(
         ));
     }
 
-    let Some(zone_def) = campaign_catalog
-        .catalog
-        .zone(&campaign.state.current_zone)
-    else {
+    let Some(zone_def) = campaign_catalog.catalog.zone(&campaign.state.current_zone) else {
         *nav_world = NavWorld::courtyard();
         commands.spawn((
             GroundPlane,
@@ -407,7 +404,11 @@ fn draw_origin_axes(mut gizmos: Gizmos) {
     let origin = Vec3::new(0.0, 0.03, 0.0);
     gizmos.line(origin, origin + Vec3::X * 2.5, Color::srgb(0.9, 0.25, 0.25));
     gizmos.line(origin, origin + Vec3::Y * 2.5, Color::srgb(0.25, 0.9, 0.35));
-    gizmos.line(origin, origin + Vec3::Z * 2.5, Color::srgb(0.25, 0.55, 0.95));
+    gizmos.line(
+        origin,
+        origin + Vec3::Z * 2.5,
+        Color::srgb(0.25, 0.55, 0.95),
+    );
 }
 
 #[cfg(test)]

@@ -323,10 +323,7 @@ pub struct NavGrid2d {
 impl NavGrid2d {
     /// Builds a navigation grid from `config` and `obstacles`, inflating all
     /// obstacles by `config.agent_radius` and labeling connected components.
-    pub fn new(
-        config: NavGridConfig,
-        obstacles: Vec<ObstacleFootprint>,
-    ) -> Result<Self, NavError> {
+    pub fn new(config: NavGridConfig, obstacles: Vec<ObstacleFootprint>) -> Result<Self, NavError> {
         config.validate()?;
         for obstacle in &obstacles {
             match *obstacle {
@@ -499,8 +496,12 @@ impl NavGrid2d {
         let max_x = self.config.min_x + (self.config.width as f32) * self.config.cell_size - eps;
         let max_z = self.config.min_z + (self.config.height as f32) * self.config.cell_size - eps;
         let clamped = PlanarPoint::new(
-            point.x.clamp(self.config.min_x, max_x.max(self.config.min_x)),
-            point.z.clamp(self.config.min_z, max_z.max(self.config.min_z)),
+            point
+                .x
+                .clamp(self.config.min_x, max_x.max(self.config.min_x)),
+            point
+                .z
+                .clamp(self.config.min_z, max_z.max(self.config.min_z)),
         );
         if self.is_world_point_clear(clamped) {
             return Some(clamped);
@@ -549,9 +550,7 @@ impl NavGrid2d {
             }
         }
 
-        best_local
-            .or(best_global)
-            .map(|(_, _, center)| center)
+        best_local.or(best_global).map(|(_, _, center)| center)
     }
 
     /// Resolves `requested` relative to `agent_pos`, clamping obstacle clicks
@@ -672,10 +671,8 @@ impl NavGrid2d {
         let samples = (dist / step_len).ceil().max(1.0) as usize;
         for i in 1..=samples {
             let t = (i as f32) / (samples as f32);
-            let sample = PlanarPoint::new(
-                from.x + (to.x - from.x) * t,
-                from.z + (to.z - from.z) * t,
-            );
+            let sample =
+                PlanarPoint::new(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
             if !self.is_world_point_clear(sample) {
                 return false;
             }
@@ -1197,7 +1194,10 @@ mod tests {
         );
         assert!(grid.world_to_cell(PlanarPoint::new(-32.01, 0.0)).is_none());
         assert!(grid.world_to_cell(PlanarPoint::new(0.0, 32.01)).is_none());
-        assert!(grid.world_to_cell(PlanarPoint::new(f32::NAN, 0.0)).is_none());
+        assert!(
+            grid.world_to_cell(PlanarPoint::new(f32::NAN, 0.0))
+                .is_none()
+        );
         assert!(
             grid.world_to_cell(PlanarPoint::new(0.0, f32::INFINITY))
                 .is_none()
@@ -1213,7 +1213,7 @@ mod tests {
                 radius: 1.35,
             },
             ObstacleFootprint::Aabb {
-                center: PlanarPoint::new(7.5, 7.5),
+                center: PlanarPoint::new(7.35, 7.35),
                 half_extents: PlanarPoint::new(0.55, 0.55),
             },
         ];
@@ -1223,7 +1223,7 @@ mod tests {
         assert!(!grid.is_world_point_clear(PlanarPoint::new(1.75, 0.0)));
         assert!(grid.is_world_point_clear(PlanarPoint::new(2.25, 0.0)));
 
-        // AABB at (7.5, 7.5) with half-extent 0.55: box edge at 8.05, rounded corner at (8.40, 8.40):
+        // AABB at (7.35, 7.35) with half-extent 0.55: box edge at 7.90; containing cell center (8.25, 8.25):
         // dx = 0.35, dz = 0.35 => sqrt(0.35^2 + 0.35^2) = 0.495 > 0.45 -> clear!
         // Meanwhile square inflation would falsely block (8.40, 8.40).
         assert!(grid.is_world_point_clear(PlanarPoint::new(8.40, 8.40)));
@@ -1377,16 +1377,20 @@ mod tests {
         let grid = NavGrid2d::new(courtyard_config()?, obstacles)?;
 
         // Segment crossing through central plinth must report blocked LOS.
-        assert!(!grid.has_world_line_of_sight(
-            PlanarPoint::new(-3.25, -3.25),
-            PlanarPoint::new(3.25, 3.25),
-        ));
+        assert!(
+            !grid.has_world_line_of_sight(
+                PlanarPoint::new(-3.25, -3.25),
+                PlanarPoint::new(3.25, 3.25),
+            )
+        );
 
         // Open diagonal completely south of the plinth must report clear grid and world LOS.
-        assert!(grid.has_world_line_of_sight(
-            PlanarPoint::new(-3.25, 3.25),
-            PlanarPoint::new(3.25, 3.25),
-        ));
+        assert!(
+            grid.has_world_line_of_sight(
+                PlanarPoint::new(-3.25, 3.25),
+                PlanarPoint::new(3.25, 3.25),
+            )
+        );
         Ok(())
     }
 

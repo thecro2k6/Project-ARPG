@@ -89,7 +89,8 @@ pub fn compute_evade_plan(
     direction: PlanarPoint,
     requested_distance: f32,
 ) -> EvadePlan {
-    let fallback_dir = normalize_planar(direction.x, direction.z).unwrap_or(PlanarPoint::new(0.0, -1.0));
+    let fallback_dir =
+        normalize_planar(direction.x, direction.z).unwrap_or(PlanarPoint::new(0.0, -1.0));
     if !start.is_finite()
         || !requested_distance.is_finite()
         || requested_distance <= 0.0
@@ -157,8 +158,7 @@ pub fn step_evade_runtime(
         runtime.plan.start.z + (runtime.plan.end.z - runtime.plan.start.z) * progress,
     );
 
-    if grid.is_world_point_clear(candidate) && grid.is_world_segment_clear(current_pos, candidate)
-    {
+    if grid.is_world_point_clear(candidate) && grid.is_world_segment_clear(current_pos, candidate) {
         candidate
     } else {
         current_pos
@@ -228,7 +228,12 @@ mod tests {
     #[test]
     fn evade_preserves_direction_stability_and_handles_blocked_start() -> Result<(), NavError> {
         let grid = courtyard_grid()?;
-        let blocked_plan = compute_evade_plan(&grid, PlanarPoint::new(0.0, 0.0), PlanarPoint::new(1.0, 0.0), 4.2);
+        let blocked_plan = compute_evade_plan(
+            &grid,
+            PlanarPoint::new(0.0, 0.0),
+            PlanarPoint::new(1.0, 0.0),
+            4.2,
+        );
         assert_eq!(blocked_plan.planned_distance, 0.0);
 
         let start = PlanarPoint::new(-4.0, 4.0);

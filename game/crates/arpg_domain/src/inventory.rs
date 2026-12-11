@@ -58,8 +58,16 @@ impl fmt::Display for InventoryError {
             Self::DuplicateInstanceId(id) => {
                 write!(f, "duplicate item instance ID {id} in inventory")
             }
-            Self::InsufficientQuantity { requested, available } => write!(f, "insufficient item quantity (requested {requested}, available {available})"),
-            Self::InstanceNotFound(id) => write!(f, "item instance {id} was not found in inventory"),
+            Self::InsufficientQuantity {
+                requested,
+                available,
+            } => write!(
+                f,
+                "insufficient item quantity (requested {requested}, available {available})"
+            ),
+            Self::InstanceNotFound(id) => {
+                write!(f, "item instance {id} was not found in inventory")
+            }
             Self::InvalidSplitCount => write!(f, "invalid stack split quantity"),
             Self::InvalidCapacity => write!(f, "inventory capacity must be >= 1"),
         }
@@ -120,7 +128,9 @@ impl Inventory {
     /// Returns the quantity of a supply definition across all matching stacks.
     #[must_use]
     pub fn quantity_of(&self, definition_id: &crate::ids::ItemDefinitionId) -> u64 {
-        self.slots.iter().flatten()
+        self.slots
+            .iter()
+            .flatten()
             .filter(|item| &item.definition_id == definition_id)
             .map(|item| u64::from(item.quantity))
             .sum()
@@ -134,7 +144,10 @@ impl Inventory {
     ) -> Result<(), InventoryError> {
         let available = self.quantity_of(definition_id);
         if quantity == 0 || available < u64::from(quantity) {
-            return Err(InventoryError::InsufficientQuantity { requested: quantity, available });
+            return Err(InventoryError::InsufficientQuantity {
+                requested: quantity,
+                available,
+            });
         }
         let mut remaining = quantity;
         for slot in &mut self.slots {
@@ -152,7 +165,10 @@ impl Inventory {
                 }
             }
         }
-        Err(InventoryError::InsufficientQuantity { requested: quantity, available })
+        Err(InventoryError::InsufficientQuantity {
+            requested: quantity,
+            available,
+        })
     }
 
     /// Replaces an owned item while preserving its stable instance identity.
@@ -161,9 +177,13 @@ impl Inventory {
         replacement: ItemInstance,
         catalog: &ItemCatalog,
     ) -> Result<(), InventoryError> {
-        catalog.validate_instance(&replacement).map_err(InventoryError::InvalidItem)?;
+        catalog
+            .validate_instance(&replacement)
+            .map_err(InventoryError::InvalidItem)?;
         let Some(slot) = self.slots.iter_mut().find(|entry| {
-            entry.as_ref().is_some_and(|item| item.instance_id == replacement.instance_id)
+            entry
+                .as_ref()
+                .is_some_and(|item| item.instance_id == replacement.instance_id)
         }) else {
             return Err(InventoryError::InstanceNotFound(replacement.instance_id));
         };
@@ -195,11 +215,16 @@ impl Inventory {
     }
 
     /// Checks whether `item` can fit completely (stack merging + free slots) without mutating state.
-    pub fn can_accept(&self, item: &ItemInstance, catalog: &ItemCatalog) -> Result<bool, InventoryError> {
+    pub fn can_accept(
+        &self,
+        item: &ItemInstance,
+        catalog: &ItemCatalog,
+    ) -> Result<bool, InventoryError> {
         let Some(def) = catalog.item(&item.definition_id) else {
             return Err(InventoryError::MissingDefinition);
         };
-        catalog.validate_instance(item)
+        catalog
+            .validate_instance(item)
             .map_err(InventoryError::InvalidItem)?;
         if self.contains_instance_id(item.instance_id) {
             return Err(InventoryError::DuplicateInstanceId(item.instance_id));
@@ -277,10 +302,11 @@ impl Inventory {
                 capacity: self.slots.len(),
             });
         }
-        let Some(def) = catalog.item(&item.definition_id) else {
+        if catalog.item(&item.definition_id).is_none() {
             return Err(InventoryError::MissingDefinition);
-        };
-        catalog.validate_instance(item)
+        }
+        catalog
+            .validate_instance(&item)
             .map_err(InventoryError::InvalidItem)?;
         if self.contains_instance_id(item.instance_id) {
             return Err(InventoryError::DuplicateInstanceId(item.instance_id));
@@ -321,9 +347,9 @@ impl Inventory {
         if self.slots[slot].is_none() {
             return Err(InventoryError::SlotEmpty(slot));
         }
-        let Some(def) = catalog.item(&replacement.definition_id) else {
+        if catalog.item(&replacement.definition_id).is_none() {
             return Err(InventoryError::MissingDefinition);
-        };
+        }
         catalog
             .validate_instance(&replacement)
             .map_err(InventoryError::InvalidItem)?;
@@ -447,7 +473,7 @@ mod tests {
     use crate::item::ItemRarity;
 
     fn make_item(
-        gen: &mut ItemInstanceIdGenerator,
+        id_generator: &mut ItemInstanceIdGenerator,
         catalog: &ItemCatalog,
         def_id: &str,
         qty: u32,
@@ -458,7 +484,7 @@ mod tests {
         let Some(def) = catalog.item(&parsed) else {
             return Err(InventoryError::MissingDefinition);
         };
-        let Ok(id) = gen.allocate() else {
+        let Ok(id) = id_generator.allocate() else {
             return Err(InventoryError::InvalidCapacity);
         };
         ItemInstance::new(id, def, ItemRarity::Normal, qty, Vec::new())
@@ -466,12 +492,13 @@ mod tests {
     }
 
     #[test]
-    fn add_rejects_when_full_without_mutating_and_blocks_duplicate_ids() -> Result<(), InventoryError> {
+    fn add_rejects_when_full_without_mutating_and_blocks_duplicate_ids()
+    -> Result<(), InventoryError> {
         let catalog = ItemCatalog::baseline_phase4();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut inv = Inventory::with_capacity(2)?;
 
-        let first = make_item(&mut gen, &catalog, "item.iron_cleaver", 1)?;
+        let first = make_item(&mut id_generator, &catalog, "item.iron_cleaver", 1)?;
         let dup = first.clone();
         inv.add_item(first, &catalog)?;
         assert_eq!(
@@ -481,11 +508,11 @@ mod tests {
             ))
         );
 
-        let second = make_item(&mut gen, &catalog, "item.oak_maul", 1)?;
+        let second = make_item(&mut id_generator, &catalog, "item.oak_maul", 1)?;
         inv.add_item(second, &catalog)?;
         assert_eq!(inv.free_slots(), 0);
 
-        let third = make_item(&mut gen, &catalog, "item.ashen_band", 1)?;
+        let third = make_item(&mut id_generator, &catalog, "item.ashen_band", 1)?;
         assert_eq!(inv.add_item(third, &catalog), Err(InventoryError::Full));
         assert_eq!(inv.used_slots(), 2);
         Ok(())
@@ -494,11 +521,11 @@ mod tests {
     #[test]
     fn stackable_items_merge_and_split_cleanly() -> Result<(), InventoryError> {
         let catalog = ItemCatalog::baseline_phase4();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut inv = Inventory::with_capacity(4)?;
 
-        let s1 = make_item(&mut gen, &catalog, "item.ashen_shard", 6)?;
-        let s2 = make_item(&mut gen, &catalog, "item.ashen_shard", 7)?;
+        let s1 = make_item(&mut id_generator, &catalog, "item.ashen_shard", 6)?;
+        let s2 = make_item(&mut id_generator, &catalog, "item.ashen_shard", 7)?;
         inv.add_item(s1, &catalog)?;
         inv.add_item(s2, &catalog)?;
 
@@ -506,7 +533,7 @@ mod tests {
         assert_eq!(inv.get(0).map(|i| i.quantity), Some(10));
         assert_eq!(inv.get(1).map(|i| i.quantity), Some(3));
 
-        let split_id = gen
+        let split_id = id_generator
             .allocate()
             .map_err(|_| InventoryError::InvalidCapacity)?;
         inv.split_stack(0, 2, 4, split_id, &catalog)?;

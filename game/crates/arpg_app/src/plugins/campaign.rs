@@ -112,9 +112,7 @@ impl GameCampaignCatalog {
             .map(|r| r.data.to_domain())
             .collect();
 
-        let domain = campaign_record
-            .data
-            .to_domain(zone_defs, objective_defs);
+        let domain = campaign_record.data.to_domain(zone_defs, objective_defs);
         CampaignCatalog::new(domain).map_err(|err| err.to_string())
     }
 
@@ -170,9 +168,10 @@ impl FromWorld for CampaignRuntime {
     fn from_world(world: &mut World) -> Self {
         let catalog = &world.resource::<GameCampaignCatalog>().catalog;
         let state = CampaignRuntimeState::new(catalog);
-        let zone_name = catalog
-            .zone(&state.current_zone)
-            .map_or_else(|| state.current_zone.as_str().to_owned(), |z| z.display_name.clone());
+        let zone_name = catalog.zone(&state.current_zone).map_or_else(
+            || state.current_zone.as_str().to_owned(),
+            |z| z.display_name.clone(),
+        );
         Self {
             state,
             status_message: format!("Entered {zone_name}. Clear enemies or explore [E]."),
@@ -276,6 +275,7 @@ struct CampaignTrackerParams<'w> {
     campaign: ResMut<'w, CampaignRuntime>,
     paid_xp: Res<'w, PaidEnemyXpLedger>,
     level_ups: MessageWriter<'w, PlayerLevelUpMessage>,
+}
 
 fn award_campaign_xp_and_notify(
     granted_xp: u64,
@@ -388,8 +388,7 @@ fn track_campaign_encounters_and_locations(
     if let Some(done_id) = reconciliation.completed_objectives.last()
         && let Some(obj_def) = params.campaign_catalog.catalog.objective(done_id)
     {
-        params.campaign.status_message =
-            format!("Objective complete: {}.", obj_def.display_name);
+        params.campaign.status_message = format!("Objective complete: {}.", obj_def.display_name);
     }
 
     if player_health.health.is_alive() {
@@ -416,10 +415,8 @@ fn track_campaign_encounters_and_locations(
                 if let Some(done_id) = outcome.completed_objectives.last()
                     && let Some(obj_def) = params.campaign_catalog.catalog.objective(done_id)
                 {
-                    params.campaign.status_message = format!(
-                        "Reached {loc_name}: completed '{}'.",
-                        obj_def.display_name
-                    );
+                    params.campaign.status_message =
+                        format!("Reached {loc_name}: completed '{}'.", obj_def.display_name);
                 }
             }
         }
@@ -519,7 +516,8 @@ fn process_campaign_interactions(
     if !params.campaign_catalog.is_valid() {
         params.interact_requests.clear();
         params.respawn_requests.clear();
-        params.campaign.status_message = "Campaign unavailable: authored content failed validation.".to_owned();
+        params.campaign.status_message =
+            "Campaign unavailable: authored content failed validation.".to_owned();
         return;
     }
     let Ok((
@@ -574,7 +572,11 @@ fn process_campaign_interactions(
             *hit_flash = HitFlashState::default();
             *attack_cue = AttackCueState::default();
 
-            let drop_notice = if world_pickups.is_empty() { String::new() } else { " Unclaimed ground drops were forfeited during recovery.".to_owned() };
+            let drop_notice = if world_pickups.is_empty() {
+                String::new()
+            } else {
+                " Unclaimed ground drops were forfeited during recovery.".to_owned()
+            };
             let label = recovery
                 .checkpoint_id
                 .as_ref()
@@ -639,8 +641,7 @@ fn process_campaign_interactions(
                         &mut player_prog,
                         &mut params.level_ups,
                     );
-                    params.campaign.status_message =
-                        format!("Checkpoint bound: {display_name}.");
+                    params.campaign.status_message = format!("Checkpoint bound: {display_name}.");
                 }
                 Err(err) => {
                     params.campaign.status_message = format!("Checkpoint error: {err}");
@@ -679,8 +680,7 @@ fn process_campaign_interactions(
                     });
                 }
                 Err(CampaignError::TransitionLocked {
-                    required_objective,
-                    ..
+                    required_objective, ..
                 }) => {
                     let obj_label = params
                         .campaign_catalog
@@ -745,7 +745,8 @@ fn execute_pending_zone_reload(
         return;
     };
     if !cat.campaign_catalog.is_valid() {
-        cat.campaign.status_message = "Zone change rejected: authored campaign content is unavailable.".to_owned();
+        cat.campaign.status_message =
+            "Zone change rejected: authored campaign content is unavailable.".to_owned();
         return;
     }
 
@@ -1087,9 +1088,7 @@ fn sync_campaign_ui(
         return;
     };
 
-    let current_zone = campaign_catalog
-        .catalog
-        .zone(&campaign.state.current_zone);
+    let current_zone = campaign_catalog.catalog.zone(&campaign.state.current_zone);
     let zone_title = current_zone.map_or_else(
         || campaign.state.current_zone.as_str().to_owned(),
         |z| z.display_name.clone(),
@@ -1160,12 +1159,7 @@ fn sync_campaign_ui(
         .then_some(current_zone)
         .flatten()
         .and_then(|zone| {
-            find_nearest_interactable(
-                zone,
-                player_pos,
-                &campaign.state,
-                &campaign_catalog.catalog,
-            )
+            find_nearest_interactable(zone, player_pos, &campaign.state, &campaign_catalog.catalog)
         });
 
     for (mut node, mut bg) in &mut ui.interact_btn_node {
@@ -1240,10 +1234,7 @@ fn sync_zone_marker_visuals(
     let Some(materials) = materials.as_deref_mut() else {
         return;
     };
-    let Some(zone_def) = campaign_catalog
-        .catalog
-        .zone(&campaign.state.current_zone)
-    else {
+    let Some(zone_def) = campaign_catalog.catalog.zone(&campaign.state.current_zone) else {
         return;
     };
 

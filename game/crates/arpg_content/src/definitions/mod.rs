@@ -2,16 +2,16 @@
 
 use arpg_domain::action::ActionSpec;
 use arpg_domain::boss::{BossAttackDefinition, BossDefinition, BossPhase};
-use arpg_domain::crafting::CraftingRecipe;
 use arpg_domain::campaign::{
     CampaignDefinition, CheckpointDef, EncounterDef, LocationTriggerDef, ObjectiveDefinition,
     ObjectiveRequirement, ObjectiveReward, ZoneDefinition, ZoneTransitionDef,
 };
 use arpg_domain::combat::EnemyCombatConfig;
+use arpg_domain::crafting::CraftingRecipe;
 use arpg_domain::evade::EvadeSpec;
 use arpg_domain::ids::{
-    BossAttackId, BossId, CampaignId, CheckpointId, EnemyArchetypeId, ItemDefinitionId, LootTableId, ModId,
-    ObjectiveId, PassiveNodeId, RecipeId, SkillId, ZoneId,
+    BossAttackId, BossId, CampaignId, CheckpointId, EnemyArchetypeId, ItemDefinitionId,
+    LootTableId, ModId, ObjectiveId, PassiveNodeId, RecipeId, SkillId, ZoneId,
 };
 use arpg_domain::item::{AffixDefinition, ItemCategory, ItemDefinition, StatModifier};
 use arpg_domain::loot::{LootEntry, LootTable};
@@ -402,7 +402,6 @@ impl PassiveNodeContentDefinition {
     }
 }
 
-
 /// Versioned RON schema for the Phase 7 multi-phase boss definition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BossContentDefinition {
@@ -436,16 +435,20 @@ impl BossContentDefinition {
             max_health: self.max_health,
             phase_two_threshold: self.phase_two_threshold,
             phase_three_threshold: self.phase_three_threshold,
-            attacks: self.attacks.iter().map(|attack| BossAttackDefinition {
-                id: attack.id.clone(),
-                phases: attack.phases.clone(),
-                shape: attack.shape,
-                damage: attack.damage,
-                windup_seconds: attack.windup_seconds,
-                active_seconds: attack.active_seconds,
-                recovery_seconds: attack.recovery_seconds,
-                cooldown_seconds: attack.cooldown_seconds,
-            }).collect(),
+            attacks: self
+                .attacks
+                .iter()
+                .map(|attack| BossAttackDefinition {
+                    id: attack.id.clone(),
+                    phases: attack.phases.clone(),
+                    shape: attack.shape,
+                    damage: attack.damage,
+                    windup_seconds: attack.windup_seconds,
+                    active_seconds: attack.active_seconds,
+                    recovery_seconds: attack.recovery_seconds,
+                    cooldown_seconds: attack.cooldown_seconds,
+                })
+                .collect(),
         }
     }
 }

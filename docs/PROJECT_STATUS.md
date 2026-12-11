@@ -29,20 +29,22 @@
 - `ADR-P023`–`ADR-P026` define Phase 5 XP/leveling (`1..=10`), core attributes (`Might`, `Vitality`, `Agility`), connected RON passive DAG rules, unified stat aggregation, and interactive `[P]` UI contracts.
 - `ADR-P027` defines the historical schema-2 progression snapshot. `ADR-P028` bumps `SAVE_SCHEMA_VERSION` to `3` (`SaveFileV3`) with persistent paid enemy spawn identities, startup restoration before encounter spawning, and explicit V1/V2 migration defaults.
 
-## Not yet verified (Environment blocked — no `cargo`/`rustc` in container)
+## Developer environment and latest verification (2026-12-11)
 
-- `game/Cargo.lock` has **not** been generated yet (`cargo generate-lockfile` not run).
-- `cargo fmt --all --check` — **NOT RUN**
-- `cargo check --workspace` — **NOT RUN**
-- `cargo test --workspace` — **NOT RUN**
-- `cargo clippy --workspace --all-targets` — **NOT RUN**
-- `cargo run -p arpg_content_check -- assets/data` — **NOT RUN**
-- Native Bevy application launch and Phase 0–7 manual smoke tests (`cargo run -p arpg_app`) — **NOT VERIFIED**
+- Rust stable toolchain `1.97.1` is installed and active for the pinned game workspace. Cargo generated `game/Cargo.lock` during the first check; it was not hand-authored.
+- Bevy Engine `0.20.1`, `bevy_brp_extras` `0.24.0`, and `bevy_brp_mcp` `0.24.0` are version-pinned. The MCP executable is installed at `~/.cargo/bin/bevy_brp_mcp`.
+- Claude CLI reports both Bevy BRP MCP and Blender MCP connected. Hermes reports BRP enabled; `hermes mcp test brp` connected and discovered 52 tools. This confirms MCP process/tool discovery, not a running game connection.
+- `cargo fmt --all -- --check`: **PASS**.
+- `cargo test -p arpg_domain -p arpg_content -p arpg_content_check`: **PASS** — 96 domain + 10 content + 2 content-check tests (108 total).
+- Full `cargo check --workspace --features arpg_app/dev-brp`: **BLOCKED** by missing `wayland-client` system library; install `libwayland-dev`, `libxkbcommon-dev`, and `libudev-dev` (ALSA is now available) and rerun.
+- `cargo test --workspace`: **NOT RUN**; app dependency compilation must complete first.
+- `cargo clippy -p arpg_domain -p arpg_content -p arpg_content_check --all-targets`: **PASS with warnings** (161 warnings, predominantly missing public API documentation; two `too_many_arguments` warnings remain).
+- Native Bevy launch, BRP endpoint handshake against the game, live ECS inspection/screenshot, and Phase 0–7 manual smoke tests: **NOT VERIFIED**.
 
 ## Audit findings carried forward
 
 - Static hygiene audit executed across all `39` Rust source files and `48` RON files on 2026-12-10 (`unsafe` = 0, `.unwrap()` = 0, `.expect()` = 0, `arpg_domain` Bevy code refs = 0, RON delimiter/cross-ref audit clean, missing `pub` item/field/enum docs = 0). Static checks do not substitute for `rustc`/`cargo` compilation, tests, Clippy, or native gameplay testing.
-- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`), Phase 5 findings (`R-022`–`R-031`), Phase 6 findings (`R-032`–`R-033`, `R-038`), and Phase 7 findings (`R-034`–`R-037`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md).
+- Residual limitations (`R-001`–`R-008`, `R-010`, `R-018`), Phase 5 findings (`R-022`–`R-031`), Phase 6 findings (`R-032`–`R-033`, `R-038`), and Phase 7 findings (`R-034`–`R-037`, `R-039`, `R-041`–`R-043`) remain documented in [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md). R-040's stale schema expectation was corrected and its regression test passed on 2026-12-11.
 
 ## Current next milestone
 
@@ -70,19 +72,18 @@ Google AI Studio's Phase 6 implementation base was commit `7c167b6c790f08f935010
 ### Current assessment
 These source corrections address most fail-closed campaign paths and the save-boundary encounter-completion edge case, but they do **not** fully close R-032: `PlayerPlugin::spawn_player` is registered independently and does not inspect `GameCampaignCatalog::is_valid()`. Invalid/missing authored campaign content can therefore still create a player entity, even though world setup and normal input are disabled. The formerly empty campaign assets are now populated. Unclaimed world drops are intentionally transient and are forfeited on zone departure, save load, and cross-zone checkpoint recovery; player-facing notices are authored for these boundaries. This is an explicit design trade-off, not a persistence guarantee. Phase 6 remains **In progress**, not accepted.
 
-### Validation status
-- `cargo generate-lockfile`: **NOT RUN**
-- `cargo fmt --all --check`: **NOT RUN**
-- `cargo check --workspace`: **NOT RUN**
-- `cargo test --workspace`: **NOT RUN**
-- `cargo clippy --workspace --all-targets`: **NOT RUN**
-- `cargo run -p arpg_content_check -- assets/data`: **NOT RUN**
-- Content-check positive/negative fixtures: **NOT EXECUTED**
-- Native three-zone transitions, partial encounter clear/revisit, checkpoint recovery, save/restart/load, and loot-forfeiture feedback: **NOT VERIFIED**
+### Validation status (latest focused run, 2026-12-11)
+- Cargo generated `game/Cargo.lock` during workspace dependency resolution; no manual lockfile was authored.
+- `cargo fmt --all -- --check`: **PASS**.
+- `cargo test -p arpg_domain -p arpg_content -p arpg_content_check`: **PASS** (108 tests).
+- `cargo run -p arpg_content_check -- assets/data`: **PASS** (all authored production records).
+- `cargo clippy -p arpg_domain -p arpg_content -p arpg_content_check --all-targets`: **PASS with warnings** (mostly missing public API documentation).
+- Full workspace check/tests: **BLOCKED / NOT RUN** because `wayland-client` development headers are missing; install the Linux packages recorded in `docs/AI_WORKFLOW.md`.
+- Native three-zone transitions, partial encounter clear/revisit, checkpoint recovery, save/restart/load, and loot-forfeiture feedback: **NOT VERIFIED**.
 
 ### Remaining risks
-- RON deserialization and all cross-references need execution through the content checker; Cargo is unavailable in this environment.
-- **R-038 (High):** `game/crates/arpg_app/src/plugins/player.rs::spawn_player` has no `GameCampaignCatalog` parameter or validity guard. `PlayerPlugin` registers it on `OnEnter(AppState::InWorld)` independently of `WorldPlugin::setup_test_environment`; invalid campaign content can therefore still spawn the player. A regression test and fail-closed guard are required. The test-first correction was not applied because no Rust toolchain is available to demonstrate RED→GREEN.
+- Authored production RON deserialization and cross-references passed `arpg_content_check`; the invalid-version fixture matrix omission remains tracked as R-042.
+- **R-038 (High):** `game/crates/arpg_app/src/plugins/player.rs::spawn_player` has no `GameCampaignCatalog` parameter or validity guard. Invalid campaign content can therefore still spawn the player. A regression test and fail-closed guard are required; the test-first correction is pending because the full app test target cannot yet compile without Wayland/XKB/udev development headers.
 - Other fail-closed guards are source-level only; verify all gameplay/input systems remain inert when authored campaign loading fails.
 - Verify reconciliation ordering relative to XP award, save/load restoration, and encounter spawning on a Rust-enabled PC.
 - Verify native geometry, obstacle/navigation parity, reachable interactables, UI warnings, and cross-zone recovery.
@@ -126,10 +127,13 @@ On the Rust-enabled PC, first add and run the R-038 regression test (confirm RED
 - Active replay reconstruction is not implemented. Save/load is explicitly blocked while a replay is active, and loading a V5 snapshot containing an active run is rejected until boss reconstruction is implemented. SaveFileV5 DTO/migrations and base runtime resources are present.
 - Full positive/negative content fixtures and end-to-end tests.
 
-### Validation status
-- Rust formatting, workspace check, workspace tests, Clippy, and content checker: **NOT RUN** (no local Rust execution in this environment).
+### Validation status (latest focused run, 2026-12-11)
+- `cargo fmt --all -- --check`: **PASS**.
+- Domain/content/content-check tests: **108 PASS**.
+- Production content checker: **PASS**.
+- Clippy on domain/content/content-check: **PASS with warnings**, primarily missing public API docs and two argument-count warnings.
+- Full Bevy workspace compile/tests remain blocked by missing Wayland/XKB/udev development headers; the native app has not yet been built or launched.
 - Native boss combat, crafting UI, Echo replay, save/restart, and loot/reward tests: **NOT VERIFIED**.
-- Source tests are authored but not executed; no claim of compilation or passing tests is made.
 
 ### Phase 7 assessment
 Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafting interaction are present, but the game does not yet expose the Obsidian Warden boss encounter or Echo replay challenge in the Bevy runtime. Active replay reconstruction is also absent; save/load is blocked during active runs and active-run snapshots are rejected. Phase 6 remains In Progress and unaccepted. R-038 is a newly confirmed Phase 6 fail-closed startup gap that also affects the Phase 7 startup path.
@@ -189,3 +193,15 @@ Phase 7 is **In Progress**. The pure-domain foundations and station-gated crafti
   - R-043: boss definition validation permits fewer than the three distinct attacks required by the Phase 7 specification.
 - No production Rust source was changed during this static pass. The source findings require regression tests and a Rust-enabled TDD cycle before correction.
 - Phase 7 implementation preparation is recorded in docs/superpowers/plans/2026-12-11-phase-7-runtime-completion.md. The plan is not an implementation or acceptance claim.
+
+
+## Rust toolchain bring-up and focused regression correction — 2026-12-11
+
+- Installed/activated the repository-pinned Rust `1.97.1` toolchain on the development PC.
+- Generated `game/Cargo.lock` through Cargo as part of the workspace check.
+- The first Rust parse exposed an unclosed `CampaignTrackerParams` declaration and Rust 2024 reserved `gen` identifiers; both were corrected.
+- Fixed domain compile errors: added the `ron` dependency, corrected `PlanarPoint` default construction, crafting match-arm return values, inventory borrowing, and replay validation borrowing.
+- Fixed content test fixtures missing newly added `bosses`/`recipes` fields and an enemy validation moved-value error.
+- Executed and corrected seven failing domain regressions, including replay reward-history validation, progression XP expectation, affix test values, save V5 supported-schema expectation, and rounded-corner navigation fixture alignment.
+- Latest focused test result: **108 passed, 0 failed** across `arpg_domain`, `arpg_content`, and `arpg_content_check`; `cargo fmt --all -- --check` passed.
+- The full Bevy app build remains blocked until Wayland, XKBCommon, and udev development headers are installed. R-038 and R-039/R-041–R-043 remain open; no phase is accepted by this verification.

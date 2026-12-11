@@ -183,7 +183,9 @@ impl StatModifier {
                     ));
                 }
             }
-            StatId::PercentStrikeDamage | StatId::MovementSpeedPercent | StatId::ActionSpeedPercent => {
+            StatId::PercentStrikeDamage
+            | StatId::MovementSpeedPercent
+            | StatId::ActionSpeedPercent => {
                 if self.value < -0.75 || self.value > 5.0 {
                     return Err(ItemError::InvalidModifierValue(
                         "percentage modifier must be within -0.75..=5.0",
@@ -336,7 +338,10 @@ impl ItemInstance {
     }
 
     /// Validates stack quantity, category rules, modifier bounds, and duplicate [`ModId`] guard.
-    pub fn validate_against_definition(&self, definition: &ItemDefinition) -> Result<(), ItemError> {
+    pub fn validate_against_definition(
+        &self,
+        definition: &ItemDefinition,
+    ) -> Result<(), ItemError> {
         if self.definition_id != definition.id {
             return Err(ItemError::DefinitionMismatch);
         }

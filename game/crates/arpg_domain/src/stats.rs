@@ -204,14 +204,14 @@ mod tests {
     #[test]
     fn equipped_weapon_armor_and_trinket_aggregate_across_all_stats() -> Result<(), String> {
         let catalog = ItemCatalog::baseline_phase4();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut eq = EquipmentState::default();
 
         let cleaver_def = catalog
             .item(&ItemDefinitionId::parse("item.iron_cleaver").map_err(|e| e.to_string())?)
             .ok_or_else(|| "missing cleaver".to_owned())?;
         let cleaver = crate::item::ItemInstance::new(
-            gen.allocate().map_err(|e| e.to_string())?,
+            id_generator.allocate().map_err(|e| e.to_string())?,
             cleaver_def,
             ItemRarity::Magic,
             1,
@@ -220,7 +220,7 @@ mod tests {
                 display_name: "of Precision".to_owned(),
                 modifier: StatModifier {
                     stat: StatId::PercentStrikeDamage,
-                    value: 0.20,
+                    value: 0.15,
                 },
             }],
         )
@@ -232,7 +232,7 @@ mod tests {
             .item(&ItemDefinitionId::parse("item.warden_hauberk").map_err(|e| e.to_string())?)
             .ok_or_else(|| "missing armor".to_owned())?;
         let armor = crate::item::ItemInstance::new(
-            gen.allocate().map_err(|e| e.to_string())?,
+            id_generator.allocate().map_err(|e| e.to_string())?,
             armor_def,
             ItemRarity::Normal,
             1,
@@ -246,7 +246,7 @@ mod tests {
             .item(&ItemDefinitionId::parse("item.ashen_band").map_err(|e| e.to_string())?)
             .ok_or_else(|| "missing trinket".to_owned())?;
         let band = crate::item::ItemInstance::new(
-            gen.allocate().map_err(|e| e.to_string())?,
+            id_generator.allocate().map_err(|e| e.to_string())?,
             band_def,
             ItemRarity::Magic,
             1,
@@ -255,7 +255,7 @@ mod tests {
                 display_name: "of Haste".to_owned(),
                 modifier: StatModifier {
                     stat: StatId::ActionSpeedPercent,
-                    value: 0.15,
+                    value: 0.12,
                 },
             }],
         )
@@ -271,12 +271,12 @@ mod tests {
         );
         assert!((stats.max_health - 135.0).abs() < 1e-4);
         assert!((stats.flat_strike_damage - 4.0).abs() < 1e-4);
-        assert!((stats.damage_multiplier - 1.20).abs() < 1e-4);
+        assert!((stats.damage_multiplier - 1.15).abs() < 1e-4);
         assert!((stats.movement_speed_multiplier - 1.08).abs() < 1e-4);
-        assert!((stats.action_speed_multiplier - 1.15).abs() < 1e-4);
+        assert!((stats.action_speed_multiplier - 1.12).abs() < 1e-4);
 
-        // (12 + 4) * 1.20 = 19.2
-        assert!((compute_effective_skill_damage(12.0, &stats) - 19.2).abs() < 1e-4);
+        // (12 + 4) * 1.15 = 18.4
+        assert!((compute_effective_skill_damage(12.0, &stats) - 18.4).abs() < 1e-4);
         // Utility evade remains 0 damage.
         assert_eq!(compute_effective_skill_damage(0.0, &stats), 0.0);
         Ok(())
@@ -287,14 +287,14 @@ mod tests {
     -> Result<(), String> {
         let item_catalog = ItemCatalog::baseline_phase4();
         let passive_catalog = PassiveCatalog::baseline_phase5();
-        let mut gen = ItemInstanceIdGenerator::default();
+        let mut id_generator = ItemInstanceIdGenerator::default();
         let mut eq = EquipmentState::default();
 
         let cleaver_def = item_catalog
             .item(&ItemDefinitionId::parse("item.iron_cleaver").map_err(|e| e.to_string())?)
             .ok_or_else(|| "missing cleaver".to_owned())?;
         let cleaver = crate::item::ItemInstance::new(
-            gen.allocate().map_err(|e| e.to_string())?,
+            id_generator.allocate().map_err(|e| e.to_string())?,
             cleaver_def,
             ItemRarity::Normal,
             1,

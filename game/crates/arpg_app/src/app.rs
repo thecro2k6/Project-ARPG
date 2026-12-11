@@ -109,7 +109,9 @@ mod tests {
     use arpg_domain::item::{EquipmentSlot, ItemInstance, ItemRarity};
     use arpg_domain::movement::MovementPhase;
     use arpg_domain::navigation::PlanarPoint;
-    use arpg_domain::save::{SAVE_SCHEMA_VERSION, to_save_file_v1, to_save_file_v2, to_save_file_v3};
+    use arpg_domain::save::{
+        SAVE_SCHEMA_VERSION, to_save_file_v1, to_save_file_v2, to_save_file_v3,
+    };
     use bevy::time::TimeUpdateStrategy;
 
     use super::*;
@@ -125,7 +127,9 @@ mod tests {
         EnemyTelegraphState, EvadeCueState, HitFlashState, TargetableProxy, area_burst_id,
         ashen_mauler_id, ashen_stalker_id, basic_strike_id, evade_id, heavy_strike_id,
     };
-    use crate::plugins::enemy::{EnemyCombatConfigComponent, EnemyCombatState, EnemyDropMeta, EnemyMovementState};
+    use crate::plugins::enemy::{
+        EnemyCombatConfigComponent, EnemyCombatState, EnemyDropMeta, EnemyMovementState,
+    };
     use crate::plugins::input::{
         ClickMarker, CursorWorldAim, GroundMoveRequest, GroundSelection, LmbCaptureMode,
         PlayerActionRequest, PointerActionState, PointerRayOutcome, evaluate_pointer_ray,
@@ -140,17 +144,17 @@ mod tests {
         Player, PlayerActionState, PlayerMovementModifiers, PlayerMovementState,
     };
     use crate::plugins::progression::{
-        EnemyXpAwarded, PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression, ProgressionCommandRequest,
-        ProgressionPanelState,
+        EnemyXpAwarded, PaidEnemyXpLedger, PlayerLevelUpMessage, PlayerProgression,
+        ProgressionCommandRequest, ProgressionPanelState,
     };
     use crate::plugins::world::{GroundPlane, NavWorld, ZoneScopedEntity};
     use crate::states::AppState;
 
     fn setup_in_world_gameplay_app() -> App {
         let mut app = build_headless_gameplay_app();
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(
-            Duration::from_secs_f64(1.0 / 60.0),
-        ));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )));
         // Frame 1 requests Boot -> InWorld; Frame 2 enters InWorld and spawns entities.
         app.update();
         app.update();
@@ -195,9 +199,9 @@ mod tests {
         app.insert_resource(SaveFileConfig {
             path: save_path.clone(),
         });
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(
-            Duration::from_secs_f64(1.0 / 60.0),
-        ));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+            1.0 / 60.0,
+        )));
         app.update();
         app.update();
 
@@ -292,10 +296,11 @@ mod tests {
     }
 
     fn teleport_player(app: &mut App, pos: Vec3) {
-        let mut q = app.world_mut().query_filtered::<
-            (&mut Transform, &mut GlobalTransform, &mut PlayerMovementState),
-            With<Player>,
-        >();
+        let mut q = app.world_mut().query_filtered::<(
+            &mut Transform,
+            &mut GlobalTransform,
+            &mut PlayerMovementState,
+        ), With<Player>>();
         let Ok((mut tf, mut gtf, mut mov)) = q.single_mut(app.world_mut()) else {
             panic!("expected single Player entity");
         };
@@ -630,7 +635,10 @@ mod tests {
             panic!("expected single MainCamera entity");
         };
 
-        assert!(projection.is_changed(), "camera config must rebuild Projection");
+        assert!(
+            projection.is_changed(),
+            "camera config must rebuild Projection"
+        );
         assert!(
             actual_transform.translation.distance(expected.translation) < 1e-4,
             "camera follow must write the final transform after projection sync"
@@ -964,8 +972,9 @@ mod tests {
         teleport_enemy(&mut app, mauler, Vec3::new(25.0, 0.0, -25.0));
 
         // 1. Trigger Evade via Space key + CursorWorldAim straight north toward the central plinth at (0, 0).
-        app.world_mut().resource_mut::<CursorWorldAim>().world_position =
-            Some(Vec3::new(0.0, 0.0, -5.0));
+        app.world_mut()
+            .resource_mut::<CursorWorldAim>()
+            .world_position = Some(Vec3::new(0.0, 0.0, -5.0));
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::Space);
@@ -1377,7 +1386,9 @@ mod tests {
     }
 
     fn world_pickup_entities(app: &mut App) -> Vec<Entity> {
-        let mut query = app.world_mut().query_filtered::<Entity, With<WorldPickup>>();
+        let mut query = app
+            .world_mut()
+            .query_filtered::<Entity, With<WorldPickup>>();
         let mut list: Vec<Entity> = query.iter(app.world()).collect();
         list.sort_by_key(|e| e.to_bits());
         list
@@ -1454,9 +1465,7 @@ mod tests {
         inv.inventory.used_slots()
     }
 
-    fn player_effective_breakdown(
-        app: &mut App,
-    ) -> arpg_domain::stats::CharacterStatsBreakdown {
+    fn player_effective_breakdown(app: &mut App) -> arpg_domain::stats::CharacterStatsBreakdown {
         let mut q = app
             .world_mut()
             .query_filtered::<&PlayerEffectiveStats, With<Player>>();
@@ -1509,7 +1518,10 @@ mod tests {
             };
             let planar = PlanarPoint::new(tf.translation.x, tf.translation.z);
             assert!(
-                app.world().resource::<NavWorld>().grid().is_world_point_clear(planar),
+                app.world()
+                    .resource::<NavWorld>()
+                    .grid()
+                    .is_world_point_clear(planar),
                 "dropped item at ({:.2}, {:.2}) must sit on walkable courtyard ground",
                 planar.x,
                 planar.z
@@ -1557,7 +1569,11 @@ mod tests {
             let drops = world_pickup_entities(&mut app);
             drops
                 .into_iter()
-                .filter_map(|e| app.world().get::<WorldPickup>(e).map(|w| w.instance.clone()))
+                .filter_map(|e| {
+                    app.world()
+                        .get::<WorldPickup>(e)
+                        .map(|w| w.instance.clone())
+                })
                 .collect::<Vec<_>>()
         };
 
@@ -1616,11 +1632,7 @@ mod tests {
 
         let spawn = app.world().resource::<NavWorld>().spawn_position();
         let ring = make_catalog_item(&mut app, "item.ashen_band", ItemRarity::Normal);
-        let pickup = spawn_pickup_at(
-            &mut app,
-            PlanarPoint::new(spawn.x + 5.0, spawn.z),
-            ring,
-        );
+        let pickup = spawn_pickup_at(&mut app, PlanarPoint::new(spawn.x + 5.0, spawn.z), ring);
 
         app.world_mut().write_message(PickupInteractRequest {
             target: Some(pickup),
@@ -1646,7 +1658,11 @@ mod tests {
         // Fill all 20 inventory slots with distinct items.
         let mut items = Vec::with_capacity(INVENTORY_CAPACITY);
         for _ in 0..INVENTORY_CAPACITY {
-            items.push(make_catalog_item(&mut app, "item.iron_cleaver", ItemRarity::Normal));
+            items.push(make_catalog_item(
+                &mut app,
+                "item.iron_cleaver",
+                ItemRarity::Normal,
+            ));
         }
         {
             let catalog = app.world().resource::<GameItemCatalog>().items.clone();
@@ -1803,7 +1819,11 @@ mod tests {
             let catalog = app.world().resource::<GameItemCatalog>().items.clone();
             let mut extras = Vec::new();
             for _ in 2..INVENTORY_CAPACITY {
-                extras.push(make_catalog_item(&mut app, "item.tattered_brigandine", ItemRarity::Normal));
+                extras.push(make_catalog_item(
+                    &mut app,
+                    "item.tattered_brigandine",
+                    ItemRarity::Normal,
+                ));
             }
             let mut q = app
                 .world_mut()
@@ -1838,13 +1858,12 @@ mod tests {
                 panic!("expected Player inventory & equipment");
             };
             assert_eq!(
-                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                eq.equipment
+                    .get(EquipmentSlot::Weapon)
+                    .map(|i| i.instance_id),
                 Some(second_id)
             );
-            assert_eq!(
-                inv.inventory.slot(0).map(|i| i.instance_id),
-                Some(first_id)
-            );
+            assert_eq!(inv.inventory.slot(0).map(|i| i.instance_id), Some(first_id));
         }
 
         // Failed equip (non-equippable Supply at slot 1) & failed unequip (full bag) must not mutate or spawn drops.
@@ -1888,7 +1907,9 @@ mod tests {
         teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
 
         // Open inventory modal and simulate LMB + Space press while UI is open.
-        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        app.world_mut()
+            .resource_mut::<InventoryPanelState>()
+            .is_open = true;
         {
             let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
             mouse.press(MouseButton::Left);
@@ -1907,16 +1928,26 @@ mod tests {
         assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
 
         // Close panel, but set pointer_over_ui = true (hovering HUD strip); actions stay blocked.
-        app.world_mut().resource_mut::<InventoryPanelState>().is_open = false;
-        app.world_mut().resource_mut::<UiInputCapture>().pointer_over_ui = true;
+        app.world_mut()
+            .resource_mut::<InventoryPanelState>()
+            .is_open = false;
+        app.world_mut()
+            .resource_mut::<UiInputCapture>()
+            .pointer_over_ui = true;
         app.update();
         assert_eq!(player_phase(&mut app), MovementPhase::Idle);
         assert_eq!(player_action_phase(&mut app), ActionPhase::Idle);
 
         // Release UI capture -> Space Evade works again!
-        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
-        app.world_mut().resource_mut::<UiInputCapture>().pointer_over_ui = false;
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .reset_all();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset_all();
+        app.world_mut()
+            .resource_mut::<UiInputCapture>()
+            .pointer_over_ui = false;
         app.update();
 
         app.world_mut()
@@ -2003,9 +2034,14 @@ mod tests {
             let Ok((inv, eq, stats, hp)) = q.single(app.world()) else {
                 panic!("expected Player state after Load");
             };
-            assert_eq!(inv.inventory.slot(0).map(|i| i.instance_id), Some(cleaver_id));
             assert_eq!(
-                eq.equipment.get(EquipmentSlot::Armor).map(|i| i.instance_id),
+                inv.inventory.slot(0).map(|i| i.instance_id),
+                Some(cleaver_id)
+            );
+            assert_eq!(
+                eq.equipment
+                    .get(EquipmentSlot::Armor)
+                    .map(|i| i.instance_id),
                 Some(hauberk_id)
             );
             assert!(stats.breakdown.max_health >= 150.0);
@@ -2013,7 +2049,8 @@ mod tests {
         }
 
         // Overwrite save file with corrupt RON and verify Load rejects cleanly without mutating player state.
-        let Ok(()) = std::fs::write(&save_path, "(schema_version: 999, invalid_field: true)") else {
+        let Ok(()) = std::fs::write(&save_path, "(schema_version: 999, invalid_field: true)")
+        else {
             panic!("failed writing corrupt save test file");
         };
         app.world_mut().write_message(SaveLoadRequest::Load);
@@ -2032,7 +2069,9 @@ mod tests {
                 panic!("expected PlayerEquipment");
             };
             assert_eq!(
-                eq.equipment.get(EquipmentSlot::Armor).map(|i| i.instance_id),
+                eq.equipment
+                    .get(EquipmentSlot::Armor)
+                    .map(|i| i.instance_id),
                 Some(hauberk_id),
                 "corrupt load must not clobber existing state"
             );
@@ -2121,7 +2160,9 @@ mod tests {
             });
             for _ in 0..85 {
                 app.update();
-                let mut reader = app.world_mut().resource_mut::<Messages<PlayerLevelUpMessage>>();
+                let mut reader = app
+                    .world_mut()
+                    .resource_mut::<Messages<PlayerLevelUpMessage>>();
                 for msg in reader.drain() {
                     level_up_events.push(msg);
                 }
@@ -2134,7 +2175,9 @@ mod tests {
             });
             for _ in 0..35 {
                 app.update();
-                let mut reader = app.world_mut().resource_mut::<Messages<PlayerLevelUpMessage>>();
+                let mut reader = app
+                    .world_mut()
+                    .resource_mut::<Messages<PlayerLevelUpMessage>>();
                 for msg in reader.drain() {
                     level_up_events.push(msg);
                 }
@@ -2160,7 +2203,8 @@ mod tests {
     }
 
     #[test]
-    fn allocating_attributes_and_passives_updates_live_combat_damage_health_and_evade_zero_damage() {
+    fn allocating_attributes_and_passives_updates_live_combat_damage_health_and_evade_zero_damage()
+    {
         let mut app = setup_in_world_gameplay_app();
         let stalker = enemy_by_archetype(&mut app, &ashen_stalker_id());
         let mauler = enemy_by_archetype(&mut app, &ashen_mauler_id());
@@ -2199,13 +2243,21 @@ mod tests {
         app.world_mut()
             .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Might,
+            ));
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Might,
+            ));
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Vitality));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Vitality,
+            ));
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Agility));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Agility,
+            ));
         app.world_mut()
             .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
                 "passive.battle_origin",
@@ -2326,7 +2378,9 @@ mod tests {
 
         // Allocate attributes + passives then trigger RespecAll -> everything restores cleanly!
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Might,
+            ));
         app.world_mut()
             .write_message(ProgressionCommandRequest::AllocateAttribute(
                 AttributeId::Vitality,
@@ -2362,7 +2416,9 @@ mod tests {
         teleport_enemy(&mut app, stalker, Vec3::new(24.0, 0.0, -24.0));
 
         // Open Inventory first, then press [P] -> opens Progression and closes Inventory cleanly.
-        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        app.world_mut()
+            .resource_mut::<InventoryPanelState>()
+            .is_open = true;
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::KeyP);
@@ -2414,7 +2470,8 @@ mod tests {
     }
 
     #[test]
-    fn save_v3_roundtrip_persists_enemy_xp_ledger_and_v1_migration_and_corrupt_progression_rejection() {
+    fn save_v3_roundtrip_persists_enemy_xp_ledger_and_v1_migration_and_corrupt_progression_rejection()
+     {
         let mut app = setup_in_world_gameplay_app();
         let save_path = std::env::temp_dir().join(format!(
             "project_arpg_phase5_save_test_{}.ron",
@@ -2448,7 +2505,9 @@ mod tests {
         app.world_mut()
             .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Might,
+            ));
         app.world_mut()
             .write_message(ProgressionCommandRequest::AllocatePassive(passive_id(
                 "passive.battle_origin",
@@ -2519,13 +2578,19 @@ mod tests {
         assert_eq!(player_progression_snapshot(&mut app).xp(), xp_before_repeat);
 
         // Corrupt progression save must reject cleanly without mutating live player state.
-        let bad_prog_save = saved_text.replace("available_attribute_points: 1", "available_attribute_points: 99");
+        let bad_prog_save = saved_text.replace(
+            "available_attribute_points: 1",
+            "available_attribute_points: 99",
+        );
         let Ok(()) = std::fs::write(&save_path, bad_prog_save) else {
             panic!("failed writing corrupt progression save");
         };
         app.world_mut().write_message(SaveLoadRequest::Load);
         app.update();
-        let status = &app.world().resource::<ProgressionPanelState>().status_message;
+        let status = &app
+            .world()
+            .resource::<ProgressionPanelState>()
+            .status_message;
         assert!(
             status.contains("Load rejected") || status.contains("Load failed"),
             "expected error diagnostic, got: {status}"
@@ -2549,7 +2614,8 @@ mod tests {
                 PlanarPoint::new(1.0, 3.0),
             )
         };
-        let Ok(v1_ron) = ron::ser::to_string_pretty(&v1_dto, ron::ser::PrettyConfig::default()) else {
+        let Ok(v1_ron) = ron::ser::to_string_pretty(&v1_dto, ron::ser::PrettyConfig::default())
+        else {
             panic!("serialize v1 fixture");
         };
         let Ok(()) = std::fs::write(&save_path, v1_ron) else {
@@ -2570,7 +2636,9 @@ mod tests {
                 panic!("expected PlayerEquipment");
             };
             assert_eq!(
-                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                eq.equipment
+                    .get(EquipmentSlot::Weapon)
+                    .map(|i| i.instance_id),
                 Some(cleaver_id)
             );
         }
@@ -3003,7 +3071,9 @@ mod tests {
         app.world_mut()
             .write_message(EquipmentCommandRequest::EquipFromInventory { inventory_slot: 0 });
         app.world_mut()
-            .write_message(ProgressionCommandRequest::AllocateAttribute(AttributeId::Might));
+            .write_message(ProgressionCommandRequest::AllocateAttribute(
+                AttributeId::Might,
+            ));
         app.update();
 
         let warden = enemy_by_spawn_id(&mut app, "spawn.ruins_mauler_warden");
@@ -3086,7 +3156,9 @@ mod tests {
             };
             assert!(dead_opt.is_none());
             assert_eq!(
-                eq.equipment.get(EquipmentSlot::Weapon).map(|i| i.instance_id),
+                eq.equipment
+                    .get(EquipmentSlot::Weapon)
+                    .map(|i| i.instance_id),
                 Some(maul_id)
             );
         }
@@ -3170,7 +3242,11 @@ mod tests {
             zone_id("zone.forgotten_ruins")
         );
 
-        let blocked_pos = v4_raw.replace("player_position: (\n        2.0,\n        8.0,\n    )", "player_position: (0.0, 0.0)")
+        let blocked_pos = v4_raw
+            .replace(
+                "player_position: (\n        2.0,\n        8.0,\n    )",
+                "player_position: (0.0, 0.0)",
+            )
             .replace("player_position: (2.0, 8.0)", "player_position: (0.0, 0.0)");
         let Ok(()) = std::fs::write(&save_path, &blocked_pos) else {
             panic!("write blocked_pos save");
@@ -3199,7 +3275,8 @@ mod tests {
             &hp,
             PlanarPoint::new(1.5, 4.0),
         );
-        let Ok(v2_ron) = ron::ser::to_string_pretty(&v2_dto, ron::ser::PrettyConfig::default()) else {
+        let Ok(v2_ron) = ron::ser::to_string_pretty(&v2_dto, ron::ser::PrettyConfig::default())
+        else {
             panic!("serialize v2 save");
         };
         let Ok(()) = std::fs::write(&save_path, v2_ron) else {
@@ -3232,7 +3309,8 @@ mod tests {
             &hp,
             PlanarPoint::new(0.0, 3.5),
         );
-        let Ok(v3_ron) = ron::ser::to_string_pretty(&v3_dto, ron::ser::PrettyConfig::default()) else {
+        let Ok(v3_ron) = ron::ser::to_string_pretty(&v3_dto, ron::ser::PrettyConfig::default())
+        else {
             panic!("serialize v3 save");
         };
         let Ok(()) = std::fs::write(&save_path, v3_ron) else {
@@ -3254,14 +3332,19 @@ mod tests {
         let mut app = setup_in_world_gameplay_app();
 
         // Authoritative assets/data directory loads cleanly, while broken fixtures fail explicitly.
-        let assets_root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data"));
+        let assets_root =
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data"));
         let Ok(loaded_catalog) = GameCampaignCatalog::load_from_directory(assets_root) else {
             panic!("expected assets/data campaign catalog to load cleanly");
         };
         assert_eq!(loaded_catalog.zones().count(), 3);
         assert_eq!(loaded_catalog.objectives_ordered().count(), 4);
 
-        for bad_fixture in ["invalid_campaign", "invalid_objective", "invalid_transition"] {
+        for bad_fixture in [
+            "invalid_campaign",
+            "invalid_objective",
+            "invalid_transition",
+        ] {
             let fixture_path = std::path::PathBuf::from(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../tests/fixtures"
@@ -3305,7 +3388,9 @@ mod tests {
 
         // Open Inventory blocks [E] interaction at Ruins Shrine (-6.0, 11.5).
         teleport_player(&mut app, Vec3::new(-6.0, 0.0, 11.5));
-        app.world_mut().resource_mut::<InventoryPanelState>().is_open = true;
+        app.world_mut()
+            .resource_mut::<InventoryPanelState>()
+            .is_open = true;
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .press(KeyCode::KeyE);
@@ -3322,7 +3407,9 @@ mod tests {
         app.world_mut()
             .resource_mut::<ButtonInput<KeyCode>>()
             .reset_all();
-        app.world_mut().resource_mut::<InventoryPanelState>().is_open = false;
+        app.world_mut()
+            .resource_mut::<InventoryPanelState>()
+            .is_open = false;
         app.update();
 
         let west_stalker = enemy_by_spawn_id(&mut app, "spawn.ruins_stalker_west");

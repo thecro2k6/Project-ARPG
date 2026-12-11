@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use arpg_domain::campaign::{CampaignCatalog, CampaignError};
 use arpg_domain::item::ItemCatalog;
@@ -121,9 +121,17 @@ pub enum ValidationIssue {
         reason: String,
     },
     /// A Phase 7 boss definition or attack pattern failed validation.
-    InvalidBoss { path: PathBuf, id: String, reason: String },
+    InvalidBoss {
+        path: PathBuf,
+        id: String,
+        reason: String,
+    },
     /// A Phase 7 crafting recipe failed validation against the item/affix catalog.
-    InvalidRecipe { path: PathBuf, id: String, reason: String },
+    InvalidRecipe {
+        path: PathBuf,
+        id: String,
+        reason: String,
+    },
 }
 
 impl fmt::Display for ValidationIssue {
@@ -153,53 +161,45 @@ impl fmt::Display for ValidationIssue {
                 "{}: definition '{id}' must have a non-empty display_name",
                 path.display()
             ),
-            Self::InvalidSkill { path, id, reason } => write!(
-                f,
-                "{}: invalid skill '{id}': {reason}",
-                path.display()
-            ),
+            Self::InvalidSkill { path, id, reason } => {
+                write!(f, "{}: invalid skill '{id}': {reason}", path.display())
+            }
             Self::InvalidEnemy { path, id, reason } => write!(
                 f,
                 "{}: invalid enemy archetype '{id}': {reason}",
                 path.display()
             ),
-            Self::InvalidModifier { path, id, reason } => write!(
-                f,
-                "{}: invalid modifier '{id}': {reason}",
-                path.display()
-            ),
-            Self::InvalidItem { path, id, reason } => write!(
-                f,
-                "{}: invalid item '{id}': {reason}",
-                path.display()
-            ),
-            Self::InvalidLootTable { path, id, reason } => write!(
-                f,
-                "{}: invalid loot table '{id}': {reason}",
-                path.display()
-            ),
+            Self::InvalidModifier { path, id, reason } => {
+                write!(f, "{}: invalid modifier '{id}': {reason}", path.display())
+            }
+            Self::InvalidItem { path, id, reason } => {
+                write!(f, "{}: invalid item '{id}': {reason}", path.display())
+            }
+            Self::InvalidLootTable { path, id, reason } => {
+                write!(f, "{}: invalid loot table '{id}': {reason}", path.display())
+            }
             Self::InvalidPassive { path, id, reason } => write!(
                 f,
                 "{}: invalid passive node '{id}': {reason}",
                 path.display()
             ),
-            Self::InvalidZone { path, id, reason } => write!(
+            Self::InvalidZone { path, id, reason } => {
+                write!(f, "{}: invalid zone '{id}': {reason}", path.display())
+            }
+            Self::InvalidObjective { path, id, reason } => {
+                write!(f, "{}: invalid objective '{id}': {reason}", path.display())
+            }
+            Self::InvalidCampaign { path, id, reason } => {
+                write!(f, "{}: invalid campaign '{id}': {reason}", path.display())
+            }
+            Self::InvalidBoss { path, id, reason } => {
+                write!(f, "{}: invalid boss '{id}': {reason}", path.display())
+            }
+            Self::InvalidRecipe { path, id, reason } => write!(
                 f,
-                "{}: invalid zone '{id}': {reason}",
+                "{}: invalid crafting recipe '{id}': {reason}",
                 path.display()
             ),
-            Self::InvalidObjective { path, id, reason } => write!(
-                f,
-                "{}: invalid objective '{id}': {reason}",
-                path.display()
-            ),
-            Self::InvalidCampaign { path, id, reason } => write!(
-                f,
-                "{}: invalid campaign '{id}': {reason}",
-                path.display()
-            ),
-            Self::InvalidBoss { path, id, reason } => write!(f, "{}: invalid boss '{id}': {reason}", path.display()),
-            Self::InvalidRecipe { path, id, reason } => write!(f, "{}: invalid crafting recipe '{id}': {reason}", path.display()),
         }
     }
 }
@@ -316,7 +316,14 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
     for record in &bundle.bosses {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
-        check_common_header(&record.source_path, data.content_version, &id_str, &data.display_name, &mut seen_ids, &mut issues);
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
         if let Err(err) = data.to_domain().validate() {
             issues.push(ValidationIssue::InvalidBoss {
                 path: record.source_path.clone(),
@@ -329,7 +336,14 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
     for record in &bundle.recipes {
         let data = &record.data;
         let id_str = data.id.as_str().to_owned();
-        check_common_header(&record.source_path, data.content_version, &id_str, &data.display_name, &mut seen_ids, &mut issues);
+        check_common_header(
+            &record.source_path,
+            data.content_version,
+            &id_str,
+            &data.display_name,
+            &mut seen_ids,
+            &mut issues,
+        );
         if let Err(err) = data.to_domain().validate(&item_catalog) {
             issues.push(ValidationIssue::InvalidRecipe {
                 path: record.source_path.clone(),
@@ -378,7 +392,7 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
         if let Err(err) = domain.validate() {
             issues.push(ValidationIssue::InvalidEnemy {
                 path: record.source_path.clone(),
-                id: id_str,
+                id: id_str.clone(),
                 reason: err.to_string(),
             });
         }
@@ -443,7 +457,9 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
                 | arpg_domain::passives::PassiveGraphError::SelfPrerequisite(id)
                 | arpg_domain::passives::PassiveGraphError::CycleDetected(id)
                 | arpg_domain::passives::PassiveGraphError::UnreachableNode(id) => id.as_str(),
-                arpg_domain::passives::PassiveGraphError::DuplicatePrerequisite { node, .. }
+                arpg_domain::passives::PassiveGraphError::DuplicatePrerequisite {
+                    node, ..
+                }
                 | arpg_domain::passives::PassiveGraphError::MissingPrerequisite { node, .. } => {
                     node.as_str()
                 }
@@ -520,7 +536,8 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
             issues.push(ValidationIssue::InvalidCampaign {
                 path: extra.source_path.clone(),
                 id: extra.data.id.as_str().to_owned(),
-                reason: "multiple campaign manifests found; expected exactly one campaign".to_owned(),
+                reason: "multiple campaign manifests found; expected exactly one campaign"
+                    .to_owned(),
             });
         }
     }
@@ -588,10 +605,10 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
                         });
                     }
                     CampaignError::InvalidObjectiveDag(reason) => {
-                        let path = bundle
-                            .objectives
-                            .first()
-                            .map_or_else(|| campaign_record.source_path.clone(), |r| r.source_path.clone());
+                        let path = bundle.objectives.first().map_or_else(
+                            || campaign_record.source_path.clone(),
+                            |r| r.source_path.clone(),
+                        );
                         issues.push(ValidationIssue::InvalidObjective {
                             path,
                             id: "objectives".to_owned(),
@@ -623,7 +640,7 @@ pub fn validate_bundle(bundle: &ContentBundle) -> Vec<ValidationIssue> {
 }
 
 fn check_common_header(
-    path: &PathBuf,
+    path: &Path,
     content_version: u32,
     id_str: &str,
     display_name: &str,
@@ -632,7 +649,7 @@ fn check_common_header(
 ) {
     if content_version != CURRENT_CONTENT_VERSION {
         issues.push(ValidationIssue::UnsupportedVersion {
-            path: path.clone(),
+            path: path.to_path_buf(),
             found: content_version,
             expected: CURRENT_CONTENT_VERSION,
         });
@@ -640,7 +657,7 @@ fn check_common_header(
 
     if display_name.trim().is_empty() {
         issues.push(ValidationIssue::EmptyDisplayName {
-            path: path.clone(),
+            path: path.to_path_buf(),
             id: id_str.to_owned(),
         });
     }
@@ -649,10 +666,10 @@ fn check_common_header(
         issues.push(ValidationIssue::DuplicateId {
             id: id_str.to_owned(),
             first_path: first_path.clone(),
-            duplicate_path: path.clone(),
+            duplicate_path: path.to_path_buf(),
         });
     } else {
-        seen_ids.insert(id_str.to_owned(), path.clone());
+        seen_ids.insert(id_str.to_owned(), path.to_path_buf());
     }
 }
 
@@ -792,6 +809,7 @@ mod tests {
             }],
             objectives: Vec::new(),
             campaigns: Vec::new(),
+            ..ContentBundle::default()
         };
 
         assert!(validate_bundle(&bundle).is_empty());
@@ -851,6 +869,7 @@ mod tests {
             passives: Vec::new(),
             objectives: Vec::new(),
             campaigns: Vec::new(),
+            ..ContentBundle::default()
         };
 
         let issues = validate_bundle(&bundle);
@@ -916,6 +935,7 @@ mod tests {
             passives: Vec::new(),
             objectives: Vec::new(),
             campaigns: Vec::new(),
+            ..ContentBundle::default()
         };
 
         let issues = validate_bundle(&bundle);
@@ -960,6 +980,7 @@ mod tests {
             passives: Vec::new(),
             objectives: Vec::new(),
             campaigns: Vec::new(),
+            ..ContentBundle::default()
         };
 
         let issues = validate_bundle(&bundle);
@@ -968,7 +989,10 @@ mod tests {
             issues[0],
             ValidationIssue::UnsupportedVersion { found: 99, .. }
         ));
-        assert!(matches!(issues[1], ValidationIssue::EmptyDisplayName { .. }));
+        assert!(matches!(
+            issues[1],
+            ValidationIssue::EmptyDisplayName { .. }
+        ));
         assert!(matches!(issues[2], ValidationIssue::DuplicateId { .. }));
         Ok(())
     }
@@ -1011,7 +1035,11 @@ mod tests {
             ..ContentBundle::default()
         };
         let issues = validate_bundle(&cycle_bundle);
-        assert!(issues.iter().any(|i| matches!(i, ValidationIssue::InvalidPassive { .. })));
+        assert!(
+            issues
+                .iter()
+                .any(|i| matches!(i, ValidationIssue::InvalidPassive { .. }))
+        );
 
         let missing_bundle = ContentBundle {
             passives: vec![LoadedRecord {

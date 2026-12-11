@@ -97,6 +97,19 @@ enable it for local development builds. The plugin provides BRP transport and
 development methods, including ECS inspection/mutation, screenshots, input simulation,
 diagnostics, and application lifecycle methods.
 
+### Native Linux build prerequisites
+
+On Ubuntu/Debian, install the development headers required by Bevy's default
+Wayland, gamepad, and audio backends before compiling the full application:
+
+```sh
+sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libudev-dev
+```
+
+A missing `wayland-client.pc`, `xkbcommon.pc`, `libudev.pc`, or `alsa.pc` is a
+system dependency issue, not a Rust source error. Re-run the workspace build after
+installing the corresponding development package.
+
 ### Local MCP server
 
 Install the MCP executable with the Rust toolchain:
@@ -149,3 +162,11 @@ the `png` feature, which is enabled for the app.
 Do not treat a successful MCP handshake as proof that game behavior is correct. Use
 the MCP for live inspection and interaction alongside Rust tests and the phase
 acceptance checks. Mark unavailable or unexecuted checks honestly.
+
+
+### Verified local integration state (2026-12-11)
+
+- `bevy_brp_mcp` 0.24.0 is installed at `~/.cargo/bin/bevy_brp_mcp`.
+- Claude CLI reports both `brp` and `blender` MCP servers connected.
+- Hermes reports `brp` enabled; `hermes mcp test brp` connected and discovered 52 tools.
+- This verifies MCP server startup and tool discovery only. A running Project-ARPG app, BRP endpoint handshake, live ECS query, and screenshot have not yet been verified.

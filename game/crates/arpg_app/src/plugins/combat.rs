@@ -994,7 +994,8 @@ fn sync_health_bars_and_cues(
     for (entity, root_tf, health, cue, death, visuals) in &combatants {
         let alive = health.health.is_alive() && !death.active && !death.completed;
 
-        if let Ok((mut anchor_tf, mut anchor_vis)) = bar_anchors.get_mut(visuals.bar_anchor_entity) {
+        if let Ok((mut anchor_tf, mut anchor_vis)) = bar_anchors.get_mut(visuals.bar_anchor_entity)
+        {
             anchor_tf.rotation = root_tf.rotation.inverse() * fixed_cam_rot;
             *anchor_vis = if alive {
                 Visibility::Visible

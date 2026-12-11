@@ -694,8 +694,8 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - **Evidence:** SAVE_SCHEMA_VERSION is 5. migrate_v4_to_v5 reports supported: SAVE_SCHEMA_VERSION for an unsupported input version, but rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position expects supported: 4 for the same V4 input path.
 - **Impact:** When this test executes, the returned error is expected to report supported version 5 while the assertion expects 4. The assertion is stale after the V5 schema bump.
 - **Required correction:** Update the assertion to expect 5 and retain coverage that V4 input is migrated to V5 while unsupported schema numbers are rejected. Run the focused test and full workspace suite.
-- **Status:** Open — assertion not changed because the Rust test could not be executed here.
-- **Validation:** Static call-path comparison only; failure NOT observed because tests NOT RUN.
+- **Status:** Resolved (2026-12-11). The assertion now expects supported schema 5.
+- **Validation:** `save::tests::rejects_bad_version_invalid_campaign_refs_and_blocked_zone_position` passed as part of `cargo test -p arpg_domain`; all 96 domain tests passed.
 
 ### R-041 — Crafting recipe validation permits categories that cannot complete both rarity upgrades
 
@@ -713,7 +713,7 @@ No Phase 7 acceptance claim is made. Phase 6 remains unaccepted.
 - 44 Rust source files across the four workspace crates.
 - 166 source-level test definitions: arpg_domain 96, arpg_app 58, arpg_content 10, arpg_content_check 2. These are source counts, not executed results.
 - 37 production RON files under game/assets/data; 39 RON fixture files under game/tests/fixtures.
-- R-038 remains High and open. R-039–R-043 are additional open findings. All phases remain unaccepted until their required validation evidence exists.
+- R-038 remains High and open. R-039 and R-041–R-043 remain open. R-040 was corrected and its regression test passed on 2026-12-11. All phases remain unaccepted until their required validation evidence exists.
 
 ### Phase 7 implementation preparation
 
@@ -743,3 +743,13 @@ The approved Phase 7 specification and ADR-P037–ADR-P041 remain the design aut
 - **Required tests:** A boss with one attack shared across all phases must fail; two attacks must fail; three unique attacks with phase coverage must pass.
 - **Status:** Open — source correction deferred pending TDD and Rust execution.
 - **Validation:** Static inspection only; tests NOT RUN.
+
+
+### Verification follow-up — 2026-12-11
+
+- The PC Rust toolchain is now available; this supersedes earlier static-only validation notes where the toolchain was reported unavailable.
+- Corrected and executed focused regressions. `cargo fmt --all -- --check` passed; `cargo test -p arpg_domain -p arpg_content -p arpg_content_check` passed with 108 tests and no failures.
+- Additional compile-time defects discovered and corrected: campaign parameter delimiter, Rust 2024 `gen` identifiers, missing `ron` dependency, inventory reference handling, crafting arm result mismatch, replay borrow and reward-ledger validation, and content fixture initialization.
+- R-040 is resolved. R-038 remains uncorrected pending a test-first implementation. R-039, R-041, R-042, and R-043 remain open.
+- `cargo run -p arpg_content_check -- assets/data` passed against all authored production content. `cargo clippy -p arpg_domain -p arpg_content -p arpg_content_check --all-targets` exited 0 with warnings (primarily missing public API docs and two too-many-arguments findings).
+- Full app build is blocked by missing `wayland-client` development files; install `libwayland-dev`, `libxkbcommon-dev`, and `libudev-dev` (ALSA is available). Full workspace tests and native/BRP runtime checks remain pending.

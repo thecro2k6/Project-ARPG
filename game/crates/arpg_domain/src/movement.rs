@@ -238,14 +238,14 @@ impl PlanarMovementState {
         config: &MovementConfig,
         is_held: bool,
     ) -> RetargetOutcome {
-        let (resolved_point, resolved_cell) = match grid.resolve_destination(self.position, requested)
-        {
-            DestinationResolution::Exact { point, cell }
-            | DestinationResolution::Clamped { point, cell } => (point, cell),
-            DestinationResolution::OutOfBounds | DestinationResolution::Unreachable => {
-                return RetargetOutcome::IgnoredInvalidOrUnreachable;
-            }
-        };
+        let (resolved_point, resolved_cell) =
+            match grid.resolve_destination(self.position, requested) {
+                DestinationResolution::Exact { point, cell }
+                | DestinationResolution::Clamped { point, cell } => (point, cell),
+                DestinationResolution::OutOfBounds | DestinationResolution::Unreachable => {
+                    return RetargetOutcome::IgnoredInvalidOrUnreachable;
+                }
+            };
 
         let arrival_tol = sanitize_non_negative(config.arrival_tolerance);
         if self.position.distance(resolved_point) <= arrival_tol {
@@ -253,9 +253,7 @@ impl PlanarMovementState {
             return RetargetOutcome::ArrivedImmediate;
         }
 
-        if is_held
-            && self.phase == MovementPhase::Moving
-            && self.target_cell == Some(resolved_cell)
+        if is_held && self.phase == MovementPhase::Moving && self.target_cell == Some(resolved_cell)
         {
             let threshold = sanitize_non_negative(config.held_retarget_distance_threshold);
             if let Some(current_dest) = self.final_destination
@@ -465,7 +463,7 @@ impl PlanarMovementState {
     fn reorient_scalar_speed(&mut self, new_dir: PlanarPoint) {
         if let Some(prev_dir) = self.active_direction {
             let dot = prev_dir.x * new_dir.x + prev_dir.z * new_dir.z;
-            self.current_speed = dot.max(0.0) * self.current_speed;
+            self.current_speed *= dot.max(0.0);
         }
         self.active_direction = Some(new_dir);
     }

@@ -12,7 +12,9 @@ use crate::ids::{
     CampaignId, CheckpointId, EncounterId, EnemyArchetypeId, EnemySpawnId, LocationTriggerId,
     ObjectiveId, RewardId, TransitionId, ZoneId,
 };
-use crate::navigation::{NavError, NavGrid2d, NavGridConfig, ObstacleFootprint, PathResult, PlanarPoint};
+use crate::navigation::{
+    NavError, NavGrid2d, NavGridConfig, ObstacleFootprint, PathResult, PlanarPoint,
+};
 
 /// Maximum player planar distance to activate a nearby zone transition or checkpoint.
 pub const DEFAULT_INTERACT_RADIUS: f32 = 2.6;
@@ -302,7 +304,9 @@ impl fmt::Display for CampaignError {
                 "transition '{transition_id}' requires objective '{required_objective}'"
             ),
             Self::OutOfRange(msg) => write!(f, "{msg}"),
-            Self::InconsistentSaveState(msg) => write!(f, "inconsistent campaign save state: {msg}"),
+            Self::InconsistentSaveState(msg) => {
+                write!(f, "inconsistent campaign save state: {msg}")
+            }
         }
     }
 }
@@ -367,10 +371,12 @@ impl CampaignCatalog {
                 });
             }
 
-            let grid = zone.build_nav_grid().map_err(|err| CampaignError::ZoneNavigation {
-                zone_id: zone.id.clone(),
-                reason: err.to_string(),
-            })?;
+            let grid = zone
+                .build_nav_grid()
+                .map_err(|err| CampaignError::ZoneNavigation {
+                    zone_id: zone.id.clone(),
+                    reason: err.to_string(),
+                })?;
 
             if !grid.is_world_walkable(zone.default_entry) {
                 return Err(CampaignError::UnwalkablePoint {
@@ -1095,8 +1101,9 @@ impl CampaignCatalog {
             ObjectiveDefinition {
                 id: obj_courtyard.clone(),
                 display_name: "Break the Courtyard Vanguard".to_owned(),
-                description: "Defeat the Ashen Stalker and Ashen Mauler guarding the Courtyard gate."
-                    .to_owned(),
+                description:
+                    "Defeat the Ashen Stalker and Ashen Mauler guarding the Courtyard gate."
+                        .to_owned(),
                 prerequisites: Vec::new(),
                 requirement: ObjectiveRequirement::ClearEncounter(enc_courtyard),
                 reward: Some(ObjectiveReward {
@@ -1225,6 +1232,12 @@ impl CampaignCatalog {
     #[must_use]
     pub fn encounter_for_spawn(&self, spawn_id: &EnemySpawnId) -> Option<&EncounterId> {
         self.spawn_encounter.get(spawn_id)
+    }
+
+    /// Returns the zone that owns a validated location trigger.
+    #[must_use]
+    pub fn zone_for_location_trigger(&self, trigger_id: &LocationTriggerId) -> Option<&ZoneId> {
+        self.location_zone.get(trigger_id)
     }
 
     /// Returns whether `reward_id` exists in this campaign.
@@ -1412,7 +1425,8 @@ impl CampaignRuntimeState {
                     if let Some(rew) = &enc.reward_id {
                         state.consumed_rewards.insert(rew.clone());
                     }
-                    let _ = state.apply_event(&CampaignEvent::EncounterCleared(enc.id.clone()), catalog);
+                    let _ = state
+                        .apply_event(&CampaignEvent::EncounterCleared(enc.id.clone()), catalog);
                 }
             }
         }
@@ -1549,7 +1563,7 @@ impl CampaignRuntimeState {
         let start_id = catalog.starting_zone().clone();
         let entry = catalog
             .zone(&start_id)
-            .map_or(PlanarPoint::ZERO, |zone| zone.default_entry);
+            .map_or(PlanarPoint::default(), |zone| zone.default_entry);
         DeathRecoveryTarget {
             zone_id: start_id,
             checkpoint_id: None,
@@ -1589,7 +1603,8 @@ impl CampaignRuntimeState {
             let activated = self.activate_ready_objectives(catalog);
             outcome.newly_activated_objectives.extend(activated);
 
-            let active_snapshot: Vec<ObjectiveId> = self.active_objectives.iter().cloned().collect();
+            let active_snapshot: Vec<ObjectiveId> =
+                self.active_objectives.iter().cloned().collect();
             let mut completed_this_pass = Vec::new();
             for obj_id in active_snapshot {
                 let Some(def) = catalog.objective(&obj_id) else {
@@ -1657,14 +1672,13 @@ impl CampaignRuntimeState {
 
         let mut combined = CampaignEventOutcome::default();
         for encounter_id in completed_encounters {
-            let outcome = self.apply_event(
-                &CampaignEvent::EncounterCleared(encounter_id),
-                catalog,
-            );
+            let outcome = self.apply_event(&CampaignEvent::EncounterCleared(encounter_id), catalog);
             combined
                 .newly_activated_objectives
                 .extend(outcome.newly_activated_objectives);
-            combined.completed_objectives.extend(outcome.completed_objectives);
+            combined
+                .completed_objectives
+                .extend(outcome.completed_objectives);
             combined.claimed_rewards.extend(outcome.claimed_rewards);
             combined.granted_xp = combined.granted_xp.saturating_add(outcome.granted_xp);
         }
@@ -1704,10 +1718,9 @@ impl CampaignRuntimeState {
                 ObjectiveRequirement::DefeatEnemySpawn(expected),
                 CampaignEvent::EnemySpawnDefeated(actual),
             ) => expected == actual,
-            (
-                ObjectiveRequirement::EnterZone(expected),
-                CampaignEvent::ZoneEntered(actual),
-            ) => expected == actual,
+            (ObjectiveRequirement::EnterZone(expected), CampaignEvent::ZoneEntered(actual)) => {
+                expected == actual
+            }
             (
                 ObjectiveRequirement::ReachLocation(expected),
                 CampaignEvent::LocationReached(actual),
@@ -1839,9 +1852,15 @@ mod tests {
         ));
 
         // Clearing courtyard encounter completes obj_courtyard, activates obj_enter_ruins, grants XP once.
-        let outcome = state.apply_event(&CampaignEvent::EncounterCleared(enc_courtyard.clone()), &catalog);
+        let outcome = state.apply_event(
+            &CampaignEvent::EncounterCleared(enc_courtyard.clone()),
+            &catalog,
+        );
         assert_eq!(outcome.completed_objectives, vec![obj_courtyard.clone()]);
-        assert_eq!(outcome.newly_activated_objectives, vec![obj_enter_ruins.clone()]);
+        assert_eq!(
+            outcome.newly_activated_objectives,
+            vec![obj_enter_ruins.clone()]
+        );
         assert_eq!(outcome.granted_xp, 65); // 25 encounter + 40 objective
 
         // Re-applying same encounter clear grants 0 extra XP.
@@ -1877,9 +1896,11 @@ mod tests {
             .collect();
 
         let first = state.reconcile_paid_enemy_xp(&paid, &catalog);
-        assert!(state
-            .cleared_encounters
-            .contains(&parse_enc("enc.courtyard_vanguard")));
+        assert!(
+            state
+                .cleared_encounters
+                .contains(&parse_enc("enc.courtyard_vanguard"))
+        );
         assert_eq!(first.granted_xp, 65);
         assert_eq!(
             state.objective_status(&parse_obj("obj.clear_courtyard")),
@@ -1900,9 +1921,11 @@ mod tests {
 
         let outcome = state.reconcile_paid_enemy_xp(&paid, &catalog);
         assert_eq!(outcome.granted_xp, 0);
-        assert!(!state
-            .cleared_encounters
-            .contains(&parse_enc("enc.courtyard_vanguard")));
+        assert!(
+            !state
+                .cleared_encounters
+                .contains(&parse_enc("enc.courtyard_vanguard"))
+        );
     }
 
     #[test]

@@ -234,16 +234,14 @@ fn build_projection(config: &CameraConfig) -> Projection {
             far: 200.0,
             ..default()
         }),
-        CameraProjectionMode::Orthographic => {
-            Projection::Orthographic(OrthographicProjection {
-                near: -100.0,
-                far: 200.0,
-                scaling_mode: ScalingMode::FixedVertical {
-                    viewport_height: safe_camera_distance(config.distance) * 0.85,
-                },
-                ..OrthographicProjection::default_3d()
-            })
-        }
+        CameraProjectionMode::Orthographic => Projection::Orthographic(OrthographicProjection {
+            near: -100.0,
+            far: 200.0,
+            scaling_mode: ScalingMode::FixedVertical {
+                viewport_height: safe_camera_distance(config.distance) * 0.85,
+            },
+            ..OrthographicProjection::default_3d()
+        }),
     }
 }
 
@@ -299,12 +297,8 @@ fn follow_player_camera(
         follow_config.edge_margin,
         follow_config.focus_y_offset,
     );
-    target.position = damp_camera_target(
-        target.position,
-        desired,
-        time.delta_secs(),
-        &follow_config,
-    );
+    target.position =
+        damp_camera_target(target.position, desired, time.delta_secs(), &follow_config);
 
     for mut cam_transform in &mut camera_query {
         *cam_transform = compute_camera_transform(target.position, &config);

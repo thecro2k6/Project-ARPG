@@ -75,8 +75,10 @@ impl SkillDefinition {
         self.shape.validate()?;
         self.lifecycle.validate()?;
 
-        let produces_evade_move =
-            matches!(self.lifecycle.active_movement, MovementPolicy::MovementProducing);
+        let produces_evade_move = matches!(
+            self.lifecycle.active_movement,
+            MovementPolicy::MovementProducing
+        );
         match (produces_evade_move, self.evade) {
             (true, Some(evade_spec)) => evade_spec.validate()?,
             (true, None) => {
@@ -334,8 +336,16 @@ mod tests {
         for (_, def) in catalog.iter() {
             def.validate()?;
         }
-        assert!(catalog.get(&static_skill_id("skill.basic_strike")).is_some());
-        assert!(catalog.get(&static_skill_id("skill.heavy_strike")).is_some());
+        assert!(
+            catalog
+                .get(&static_skill_id("skill.basic_strike"))
+                .is_some()
+        );
+        assert!(
+            catalog
+                .get(&static_skill_id("skill.heavy_strike"))
+                .is_some()
+        );
         assert!(catalog.get(&static_skill_id("skill.area_burst")).is_some());
         assert!(catalog.get(&static_skill_id("skill.evade")).is_some());
         Ok(())

@@ -1,6 +1,8 @@
 //! Controllable player entity, explicit skill/Evade action lifecycle, movement coexistence, and spatial strike resolution.
 
-use arpg_domain::action::{ActionInterruptReason, ActionPhase, ActionRuntime, CommittedActionTarget, MovementPolicy};
+use arpg_domain::action::{
+    ActionInterruptReason, ActionPhase, ActionRuntime, CommittedActionTarget, MovementPolicy,
+};
 use arpg_domain::combat::{
     COMBATANT_BODY_RADIUS, EnemyAiState, Health, MAX_COMBAT_STEP_DT_SECS, PLAYER_MAX_HEALTH,
 };
@@ -21,9 +23,9 @@ use bevy::prelude::*;
 use crate::plugins::GameplaySet;
 use crate::plugins::combat::{
     ActionAnticipationState, AttackCueMessage, AttackCueState, CombatDamageMessage,
-    CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth,
-    CombatantVisualSpec, DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog,
-    HitFlashState, SkillEffectMessage, TargetableProxy, heavy_strike_id, spawn_combatant_visuals,
+    CombatDeathMessage, CombatTargetSelection, CombatantDead, CombatantHealth, CombatantVisualSpec,
+    DeathPresentationState, Enemy, EnemySelectRequest, GameCombatCatalog, HitFlashState,
+    SkillEffectMessage, TargetableProxy, heavy_strike_id, spawn_combatant_visuals,
 };
 use crate::plugins::enemy::EnemyCombatState;
 use crate::plugins::input::{
@@ -83,14 +85,8 @@ impl Plugin for PlayerPlugin {
                 Update,
                 handle_player_navigation.in_set(GameplaySet::Navigation),
             )
-            .add_systems(
-                Update,
-                step_player_movement.in_set(GameplaySet::Movement),
-            )
-            .add_systems(
-                Update,
-                resolve_player_combat.in_set(GameplaySet::Combat),
-            )
+            .add_systems(Update, step_player_movement.in_set(GameplaySet::Movement))
+            .add_systems(Update, resolve_player_combat.in_set(GameplaySet::Combat))
             .add_systems(
                 Update,
                 step_active_player_evade
@@ -418,10 +414,7 @@ fn handle_player_navigation(
         let committed = CommittedActionTarget {
             facing_yaw,
             target_point,
-            optional_entity_bits: params
-                .combat_selection
-                .selected_enemy
-                .map(Entity::to_bits),
+            optional_entity_bits: params.combat_selection.selected_enemy.map(Entity::to_bits),
         };
 
         if let Ok(start_outcome) = action_state.runtime.try_begin_action(
@@ -501,14 +494,8 @@ fn step_player_movement(
         (With<Player>, Without<Enemy>),
     >,
 ) {
-    let Ok((
-        mut movement,
-        movement_cfg,
-        movement_mods,
-        health,
-        mut action_state,
-        mut transform,
-    )) = player_query.single_mut()
+    let Ok((mut movement, movement_cfg, movement_mods, health, mut action_state, mut transform)) =
+        player_query.single_mut()
     else {
         return;
     };
@@ -524,7 +511,10 @@ fn step_player_movement(
         .runtime
         .active_skill()
         .and_then(|id| combat_catalog.skills.get(id))
-        .map(|def| def.lifecycle.movement_for_phase(action_state.runtime.phase()))
+        .map(|def| {
+            def.lifecycle
+                .movement_for_phase(action_state.runtime.phase())
+        })
         .unwrap_or(MovementPolicy::FullyMobile);
 
     match active_policy {
@@ -598,7 +588,12 @@ fn step_active_player_evade(
     time: Res<Time>,
     nav_world: Res<NavWorld>,
     mut player_query: Query<
-        (&mut PlayerMovementState, &mut PlayerActionState, &mut Transform, &CombatantHealth),
+        (
+            &mut PlayerMovementState,
+            &mut PlayerActionState,
+            &mut Transform,
+            &CombatantHealth,
+        ),
         (With<Player>, Without<Enemy>),
     >,
 ) {
@@ -697,8 +692,7 @@ pub fn resolve_player_combat(
     // A zero-windup action enters Active inside Navigation. Its one-shot
     // resolution flag is carried here because ActionRuntime::tick sees the
     // already-active phase and therefore cannot emit the entry transition again.
-    let pending_active_resolution =
-        std::mem::take(&mut action_state.pending_active_resolution);
+    let pending_active_resolution = std::mem::take(&mut action_state.pending_active_resolution);
     let outcome = action_state.runtime.tick(
         time.delta_secs(),
         mods.modifiers.action_speed_multiplier,
@@ -725,8 +719,8 @@ pub fn resolve_player_combat(
         || outcome.phase_after == ActionPhase::Interrupted)
         && let Some(mut evade_rt) = action_state.active_evade.take()
     {
-        let remaining_evade_dt = (evade_rt.active_duration - evade_rt.elapsed)
-            .clamp(0.0, MAX_COMBAT_STEP_DT_SECS);
+        let remaining_evade_dt =
+            (evade_rt.active_duration - evade_rt.elapsed).clamp(0.0, MAX_COMBAT_STEP_DT_SECS);
         if remaining_evade_dt > 0.0 && outcome.phase_after != ActionPhase::Interrupted {
             let final_pos = step_evade_runtime(
                 &mut evade_rt,
@@ -798,13 +792,8 @@ pub fn resolve_player_combat(
             attacker: player_entity,
         });
 
-        for (
-            enemy_entity,
-            enemy_tf,
-            mut enemy_health,
-            mut enemy_combat,
-            mut enemy_ai,
-        ) in &mut enemy_query
+        for (enemy_entity, enemy_tf, mut enemy_health, mut enemy_combat, mut enemy_ai) in
+            &mut enemy_query
         {
             if enemy_health.health.is_dead() {
                 continue;
