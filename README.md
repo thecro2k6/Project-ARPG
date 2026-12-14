@@ -21,7 +21,7 @@ The project is built around responsive skill-led combat, meaningful character bu
 
 The former Rust/Bevy implementation is retained under /game as a historical reference during migration. It is not the target runtime and no new primary game features should be implemented there.
 
-The Godot project is planned under /godot; M0 must inspect the repository before creating it. No Godot gameplay phase is currently accepted. The legacy Phase 0–7 gameplay contracts are being mapped for porting in docs/GODOT_MIGRATION_PLAN.md and docs/MIGRATION_LEDGER.md.
+The initial Godot project scaffold now exists under `godot/` on `migration/godot-gdscript-warm-fantasy`. The editor import, native launch and headless validation are still pending on the development PC. No Godot gameplay phase is currently accepted. The legacy Phase 0–7 gameplay contracts are being mapped for porting in docs/GODOT_MIGRATION_PLAN.md and docs/MIGRATION_LEDGER.md.
 
 The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-term retention, integration or removal is not yet decided.
 
@@ -37,6 +37,7 @@ The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-ter
 8. docs/ROADMAP.md
 9. docs/DEFINITION_OF_DONE.md
 10. docs/AI_WORKFLOW.md
+11. docs/GODOT_PROJECT_STRUCTURE.md
 
 ## Repository map
 
