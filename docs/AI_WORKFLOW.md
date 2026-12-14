@@ -1,35 +1,46 @@
 # AI-Assisted Implementation Workflow
 
-This document is the reusable operating contract for Google AI Studio or another coding assistant working in this repository.
+This is the operating contract for Google AI Studio and other coding assistants contributing to Project ARPG.
 
 ## Required context
 
-Before editing, inspect the repository and read:
-- `README.md`
-- `docs/PROJECT_CHARTER.md`
-- `docs/ARCHITECTURE.md`
-- `docs/DECISIONS.md`
-- `docs/DEFINITION_OF_DONE.md`
-- The active phase specification
+Before editing, inspect the repository and read README.md, docs/PROJECT_CHARTER.md, docs/GAME_DESIGN.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/GODOT_MIGRATION_PLAN.md, docs/ART_DIRECTION.md, docs/DEFINITION_OF_DONE.md, and the active migration/gameplay specification.
 
-The repository root is the existing React/TypeScript/Vite/Three.js workbench. The Rust/Bevy game belongs under `/game`. Never move the workbench or put Cargo workspace files at repository root.
+## Target and boundaries
 
-The workbench uses Bun `1.4.5` and the committed root `bun.lock`; use `bun install --frozen-lockfile`, `bun run lint`, and `bun run build`. The game uses Rust `1.100.1` pinned in `game/rust-toolchain.toml` (workspace MSRV `1.97.1`), Bevy `=0.20.1`, and the Cargo-generated `game/Cargo.lock`. Never hand-author a lockfile.
+- Target engine: Godot 4.7 (latest compatible stable 4.7 patch).
+- Language: GDScript 2.0, statically typed by default.
+- Do not use Godot .NET/C#.
+- New runtime work belongs in the Godot project directory established by M0 (planned /godot; inspect before assuming it exists).
+- /game is the legacy Rust/Bevy reference implementation. Do not add new primary game features there.
+- The root React/TypeScript/Vite/Three.js workbench is separate and its future disposition remains undecided. Do not merge it into the Godot runtime or delete it.
+- AssetGen is a separate engine-neutral utility. Do not duplicate its generation/transfer/provenance implementation or make the game depend on it at runtime.
+
+## Implementation rules
+
+- Read the relevant existing phase specification and port its gameplay contracts; translate engine-specific instructions instead of copying Bevy/Rust APIs.
+- Use static typing, explicit return types and typed collections. Avoid dynamic Variant flows unless justified and validated.
+- Keep deterministic domain logic independent of scene-tree ordering, physics callback order, wall-clock time and transient Node instance IDs.
+- Prefer Resources for authored content and stable IDs for persistent references.
+- Validate required content and fail closed with actionable diagnostics; no silent fallback to placeholder gameplay.
+- Persist explicit versioned DTOs, never a scene-tree dump. Test migrations and failure atomicity.
+- Keep scenes focused and scripts cohesive. Use signals for decoupled notifications, not hidden state mutation.
+- Avoid speculative frameworks, dependencies, global managers and premature abstractions.
+- Preserve the warm-fantasy, stylized hand-painted 3D art direction and GTX 970 performance constraint.
+- Do not copy proprietary assets, names, lore, UI, or implementation details from other games.
+- Do not invent licenses or assume generated model outputs are unrestricted. Maintain per-asset provenance and license records.
 
 ## Copy/paste implementation prompt
 
-```text
-You are implementing Project ARPG. Treat the checked-in project documentation as the source of truth.
+You are implementing Project ARPG. The checked-in documentation is the source of truth.
 
-First inspect the repository and read README.md, docs/PROJECT_CHARTER.md,
-docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/DEFINITION_OF_DONE.md,
-and the active phase specification.
+First inspect the repository. Read README.md, docs/PROJECT_CHARTER.md, docs/GAME_DESIGN.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/GODOT_MIGRATION_PLAN.md, docs/ART_DIRECTION.md, docs/DEFINITION_OF_DONE.md, and the active specification.
 
 TARGET:
-[Specify the exact application and directory, e.g. the Rust game under /game.]
+Godot 4.7 GDScript project. Do not use .NET/C#.
 
-ACTIVE PHASE:
-[Specify phase number and title.]
+ACTIVE MILESTONE:
+[Specify M0-M10 and exact scope.]
 
 TASK:
 [Describe the bounded task.]
@@ -41,134 +52,34 @@ EXPLICIT EXCLUSIONS:
 [List systems that must not be implemented.]
 
 ACCEPTANCE CRITERIA:
-[Copy the relevant observable criteria from the phase specification.]
+[Copy observable criteria from the active specification and migration ledger.]
 
 VALIDATION:
-[Run the exact commands required by the phase specification and Definition of Done.]
+Run the exact Godot headless/editor/test commands documented by the repository. Run native visual checks when available. Record commands and actual output.
 
 RULES:
 - Inspect before editing; preserve unrelated existing files and behavior.
-- Do not invent or silently change approved product or architecture decisions.
+- Treat the Rust implementation as reference behavior, not the target runtime.
+- Translate gameplay contracts idiomatically; do not mechanically port ECS patterns.
+- Do not invent or silently change product, gameplay, engine or art decisions.
 - If documentation conflicts, stop and report the conflict rather than guessing.
-- Do not implement future-phase features or speculative abstractions.
-- Do not hold implementation of the active phase or a sufficiently specified next phase solely because validation requires a local PC. Record PC-only checks as pending, continue source work, and never report them as passed.
-- Do not claim tests/builds/manual checks passed unless you actually ran them.
-- Keep the root workbench separate from the /game Rust workspace.
-- Update affected documentation and the decision log when an approved decision changes.
+- Do not hold source implementation solely because a local PC check is unavailable.
+- Never report tests/builds/manual checks as passed unless actually executed.
+- Keep the workbench separate and do not duplicate AssetGen.
+- Update affected documentation and migration ledger in the same change.
 - Do not leave placeholders or mocks presented as finished behavior.
 
 FINAL REPORT:
-Summarize behavior delivered, files changed, exact commands and results,
-manual checks performed, known limitations, and documentation updated.
-Clearly mark anything not run or not verified.
-```
+Summarize behavior delivered, files changed, exact commands and results, manual checks performed, known limitations and documentation updated. Clearly mark anything not run or not verified.
 
-## Phase-specific rule
+## Validation discipline
 
-For Phase 0, implement only the Rust/Bevy foundation described in
-[Phase 0 Specification](phase-0/PHASE_0_SPEC.md). In particular, do not add
-player movement, combat, enemies, skills, inventory, loot, or progression.
+Godot-specific commands and test framework are to be pinned during M0 after checking the installed engine version. Do not guess command-line flags or introduce a testing framework without recording the choice. Headless tests supplement, but do not replace, native visual/manual checks for camera, lighting, animation, collision and complete gameplay.
 
-## Workbench snapshot rule
+## Collaboration
 
-The root React/Three.js workbench is a legacy prototype and is not the game runtime.
-Its embedded repository explorer data under `src/data/` is a frozen Phase 0
-bootstrap snapshot, not a mirror of the current `/game` workspace. The ZIP export
-has been disabled because that snapshot omitted later phases and previously
-contained obsolete licence metadata.
-
-Use the live repository under `/game` as the only implementation source of truth.
-Do not copy code from the legacy explorer snapshot into the game or represent it as
-current. If a future task reactivates export, first regenerate the complete file
-set from canonical `/game`, include the repository-wide root `LICENSE`, verify
-all manifests/assets/fixtures and current licence metadata, and run workbench
-lint/build before enabling the export again.
-
-## Live Bevy inspection through MCP
-
-The game supports the Bevy Remote Protocol (BRP) through an optional local-development
-feature. The supported toolchain is pinned to the compatible release pair:
-- Bevy Engine: `0.20.1`
-- `bevy_brp_extras`: `0.24.0`
-- `bevy_brp_mcp`: `0.24.0`
-
-The optional `dev-brp` feature on `arpg_app` adds
-`bevy_brp_extras::BrpExtrasPlugin`. It is not enabled in ordinary builds by default.
-The workspace `metadata.dev.features` declaration lets the BRP MCP launch workflow
-enable it for local development builds. The plugin provides BRP transport and
-development methods, including ECS inspection/mutation, screenshots, input simulation,
-diagnostics, and application lifecycle methods.
-
-### Native Linux build prerequisites
-
-On Ubuntu/Debian, install the development headers required by Bevy's default
-Wayland, gamepad, and audio backends before compiling the full application:
-
-```sh
-sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev libudev-dev
-```
-
-A missing `wayland-client.pc`, `xkbcommon.pc`, `libudev.pc`, or `alsa.pc` is a
-system dependency issue, not a Rust source error. Re-run the workspace build after
-installing the corresponding development package.
-
-### Local MCP server
-
-Install the MCP executable with the Rust toolchain:
-
-```sh
-cargo install bevy_brp_mcp --version 0.24.0 --locked
-```
-
-The MCP process uses stdio; it connects to the running game over Bevy Remote Protocol
-on port `15702`. Keep that endpoint local to the development machine. Do not bind it
-to `0.0.0.0` or expose it to an untrusted network: BRP can inspect and mutate live ECS
-state.
-
-### Claude Code CLI
-
-Register the local stdio server:
-
-```sh
-claude mcp add --scope user brp -- bevy_brp_mcp
-claude mcp list
-```
-
-### Hermes
-
-Add this entry under the top-level `mcp_servers:` key in
-`~/.hermes/config.yaml` (merge it with existing configuration; do not replace the
-file):
-
-```yaml
-mcp_servers:
-  brp:
-    command: "/home/crow/.cargo/bin/bevy_brp_mcp"
-    args: []
-    timeout: 120
-    connect_timeout: 60
-```
-
-Restart Hermes after changing the configuration. The server is a local stdio child
-process; both agents may use the same installed executable, but should not share one
-running MCP process.
-
-### Launch and verification
-
-Run the game from the `game` workspace using the MCP server's `brp_launch` tool, or
-build/run with the `dev-brp` feature explicitly enabled. Confirm the game responds
-on the local BRP port, then use `rpc_discover`, `world_query`, and
-`brp_extras_screenshot` to verify connectivity. The screenshot/input extras require
-the `png` feature, which is enabled for the app.
-
-Do not treat a successful MCP handshake as proof that game behavior is correct. Use
-the MCP for live inspection and interaction alongside Rust tests and the phase
-acceptance checks. Mark unavailable or unexecuted checks honestly.
-
-
-### Verified local integration state (2026-12-11)
-
-- `bevy_brp_mcp` 0.24.0 is installed at `~/.cargo/bin/bevy_brp_mcp`.
-- Claude CLI reports both `brp` and `blender` MCP servers connected.
-- Hermes reports `brp` enabled; `hermes mcp test brp` connected and discovered 52 tools.
-- This verifies MCP server startup and tool discovery only. A running Project-ARPG app, BRP endpoint handshake, live ECS query, and screenshot have not yet been verified.
+- One integration owner controls the canonical branch and resolves conflicts.
+- Parallel agents must work on isolated branches/worktrees or clearly separated file ownership.
+- Never have multiple agents edit the same working tree or shared files concurrently.
+- Give each agent bounded tasks with explicit inputs, outputs and acceptance criteria.
+- Keep accepted project work on main unless the user explicitly changes branch policy.
