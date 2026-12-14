@@ -1,12 +1,13 @@
 # Godot Migration Ledger
 
-**Status:** Initial mapping; no Godot gameplay systems implemented  
+**Status:** M0 scaffold staged on migration branch; editor/runtime validation pending  
 **Last updated:** 2026-12-14
 
 This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7/GDScript. Legacy source is a reference only. Status changes require evidence.
 
 | Legacy area | Required behavior | Godot target | Automated evidence | Manual evidence | Status |
 |---|---|---|---|---|---|
+| M0 bootstrap | Godot project, scene conventions, typed GDScript standards, headless validation and migration controls | `godot/project.godot`, startup scene, scripts/resources/assets/tests layout | Godot 4.7 headless editor/import check; exact version recorded | Open project and run main scene on development PC | In progress — scaffold committed; checks not run |
 | Project foundation / Phase 0 | 3D scene, ground picking, camera and basic interaction | Bootstrap/world scene | Headless project validation + smoke test | Project opens and ground click works | Not started |
 | Navigation / Phase 1 | Click-to-move, deterministic grid A*, obstacles, retargeting, camera follow | Player, navigation domain and world scenes | Pathfinding/movement tests | Click movement, obstacles, zone bounds | Not started |
 | Combat / Phase 2 | Health, damage, target selection, enemy lifecycle and feedback | Combat domain + player/enemy scenes | Domain and integration tests | Combat loop and hit/death feedback | Not started |
@@ -15,7 +16,7 @@ This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7
 | Progression / Phase 5 | XP, levels, attributes, passive graph and stat aggregation | Progression domain/resources/UI | Invariant and migration tests | Level, allocate/refund/respec | Not started |
 | Campaign / Phase 6 | Zones, objectives, encounters, checkpoints, death recovery | Campaign resources + zone scenes | Catalog, lifecycle and save tests | Zone traversal/revisit/recovery | Not started |
 | Boss/crafting/replay / Phase 7 | Boss phases, station crafting, replay economy and idempotent rewards | Boss, crafting and replay systems/scenes | State-machine/transaction/reward tests | Boss, crafting and replay loop | Not started |
-| Visual benchmark | Warm-fantasy hand-painted 3D look and GTX 970 performance | Benchmark scene/materials/camera | Import and performance capture tooling | Visual review on target hardware | Not started |
+| M1 visual benchmark | Warm-fantasy hand-painted 3D look and GTX 970 performance | Benchmark scene/materials/camera | Import and performance capture tooling | Visual review on target hardware | Not started |
 
 ## Status definitions
 
