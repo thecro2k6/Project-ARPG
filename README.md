@@ -2,7 +2,7 @@
 
 Project ARPG is a single-player, fully 3D action role-playing game with a **warm-fantasy, stylized hand-painted 3D** identity and fixed-angle isometric presentation.
 
-**Target runtime:** Godot 4.7  
+**Target runtime:** Godot 4.7.2 Standard  
 **Primary language:** statically typed GDScript 2.0  
 **Target hardware reference:** GTX 970 4 GB VRAM / 16 GB RAM; provisional 1080p/60 FPS target.
 
@@ -10,7 +10,7 @@ The project is built around responsive skill-led combat, meaningful character bu
 
 ## Project direction
 
-- Engine/language: Godot 4.7 + GDScript 2.0. Godot .NET/C# is not the target.
+- Engine/language: Godot 4.7.2 Standard + GDScript 2.0. Godot .NET/C# is not the target.
 - Visual identity: warm fantasy, stylized hand-painted 3D. See docs/ART_DIRECTION.md.
 - Camera: fixed-angle isometric-style 3D; final projection and settings are benchmarked.
 - Gameplay: single-player, click-to-move baseline, explicit player-issued combat actions.
@@ -45,7 +45,7 @@ The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-ter
 - docs/ — product, design, architecture and migration source of truth
 - game/ — legacy Rust/Bevy reference; retained during migration
 - src/ — existing React/TypeScript/Three.js workbench; disposition open
-- godot/ — planned Godot 4.7 GDScript project; created during M0
+- godot/ — planned Godot 4.7.2 Standard GDScript project; created during M0
 
 ## Licence
 
