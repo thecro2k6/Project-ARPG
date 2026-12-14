@@ -1,0 +1,27 @@
+# Godot Migration Ledger
+
+**Status:** Initial mapping; no Godot gameplay systems implemented  
+**Last updated:** 2026-12-14
+
+This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7/GDScript. Legacy source is a reference only. Status changes require evidence.
+
+| Legacy area | Required behavior | Godot target | Automated evidence | Manual evidence | Status |
+|---|---|---|---|---|---|
+| Project foundation / Phase 0 | 3D scene, ground picking, camera and basic interaction | Bootstrap/world scene | Headless project validation + smoke test | Project opens and ground click works | Not started |
+| Navigation / Phase 1 | Click-to-move, deterministic grid A*, obstacles, retargeting, camera follow | Player, navigation domain and world scenes | Pathfinding/movement tests | Click movement, obstacles, zone bounds | Not started |
+| Combat / Phase 2 | Health, damage, target selection, enemy lifecycle and feedback | Combat domain + player/enemy scenes | Domain and integration tests | Combat loop and hit/death feedback | Not started |
+| Skills / Phase 3 | Explicit actions, spatial targeting, evade, telegraphs, cancellation rules | Skill resources + combat runtime | Skill/action/telegraph tests | Readable combat at target zoom | Not started |
+| Items / Phase 4 | Stable instances, inventory/equipment transactions, deterministic loot, saves | Item resources + inventory UI/runtime | Transaction, loot and save tests | Pickup/equip/compare/save/load | Not started |
+| Progression / Phase 5 | XP, levels, attributes, passive graph and stat aggregation | Progression domain/resources/UI | Invariant and migration tests | Level, allocate/refund/respec | Not started |
+| Campaign / Phase 6 | Zones, objectives, encounters, checkpoints, death recovery | Campaign resources + zone scenes | Catalog, lifecycle and save tests | Zone traversal/revisit/recovery | Not started |
+| Boss/crafting/replay / Phase 7 | Boss phases, station crafting, replay economy and idempotent rewards | Boss, crafting and replay systems/scenes | State-machine/transaction/reward tests | Boss, crafting and replay loop | Not started |
+| Visual benchmark | Warm-fantasy hand-painted 3D look and GTX 970 performance | Benchmark scene/materials/camera | Import and performance capture tooling | Visual review on target hardware | Not started |
+
+## Status definitions
+
+- **Not started:** no Godot implementation.
+- **In progress:** implementation underway; acceptance incomplete.
+- **Verified:** automated checks and required manual checks pass, but broader phase acceptance may remain.
+- **Accepted:** all phase exit criteria and evidence are recorded.
+
+Do not mark legacy Rust tests as Godot migration evidence. Link Godot test output, screenshots/performance records and commits when updating statuses.
