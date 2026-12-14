@@ -1,96 +1,61 @@
 # Development Roadmap
 
-**Status:** Directional roadmap; phase details are refined before implementation  
-**Last updated:** 2026-12-11
+**Status:** Rebased for Godot migration  
+**Last updated:** 2026-12-14
 
-**Current execution state:** Phase 7 is In Progress. Phase 6 has an open fail-closed startup defect (R-038: player creation is not gated by campaign catalog validity). The Phase 7 Wayfarer's Anvil crafting interaction is implemented in source; Obsidian Warden and Echo replay runtime integration remain incomplete. Phases 0–7 are not accepted pending their required executed validation evidence. See [Project Status](PROJECT_STATUS.md) and [Audit Findings](AUDIT_FINDINGS.md).
+## Current execution state
 
-The roadmap is ordered to reduce risk: establish a buildable foundation, prove movement and combat, then expand content and progression. A phase is complete only when its acceptance criteria pass and its documentation is updated.
+**Current milestone: Godot migration bootstrap and visual benchmark — Not started.**
 
-## Phase 0 — Project foundation
+The previous Rust/Bevy Phase 0–7 implementation is retained as a reference snapshot. It is not the active target runtime and its phase status does not transfer to Godot. No Godot phase is accepted until its own source, tests and required runtime evidence exist.
 
-**Goal:** Establish a reproducible Rust/Bevy workspace and prove the minimum 3D interaction loop.
+See [Godot Migration Plan](GODOT_MIGRATION_PLAN.md), [Project Status](PROJECT_STATUS.md) and [Decision Log](DECISIONS.md).
 
-Expected outcomes:
-- Rust workspace under `/game` with the agreed crate boundaries.
-- Bevy application builds and opens a 3D window.
-- Fixed-angle isometric-style camera, ground plane, and basic lighting.
-- Mouse raycast onto the ground plane.
-- World-space hit position is visible/debuggable.
-- Click marker displays the selected ground position.
-- Formatting, workspace check, tests, and Clippy pass.
+## Migration workstream
 
-Explicit exclusions: player movement/controller, combat, enemies, AI, skills, inventory, loot, progression, campaign, and production UI.
+### M0 — Repository and Godot bootstrap
+- Inspect current repository and available disk/tooling before creating project files.
+- Establish a clean Godot 4.7 GDScript project (not .NET/C#).
+- Pin/document the exact compatible Godot 4.7 patch.
+- Establish project settings, input map, scene conventions, typed GDScript standards and headless validation.
+- Keep /game Rust and root workbench untouched.
+- Add a migration status ledger mapping every existing gameplay requirement to Godot implementation and evidence.
 
-Specification: [Phase 0](phase-0/PHASE_0_SPEC.md).
+### M1 — Visual benchmark and art foundation
+- Build a small isometric forest clearing with terrain, trees, rocks, flowers and ancient stonework.
+- Add one playable character placeholder, one enemy placeholder, one basic attack and one magical ability.
+- Establish camera projection/angle/zoom, lighting, shadows, material response, texture import settings and colour grading.
+- Use original or legally usable temporary assets; do not block the scene on final production assets.
+- Measure performance on the GTX 970 target where possible.
+- Obtain visual approval before expanding environment and character production.
 
-## Phase 1 — Player, camera, and movement
+### M2 — Domain, content and persistence foundation
+Port stable IDs, typed domain models, validation and deterministic primitives. Establish Godot Resource schemas/catalog loading and fail-closed validation. Establish versioned save DTOs, atomic writes and explicit migrations; test before connecting UI/runtime.
 
-**Goal:** Establish a controllable player character and reliable click-to-move navigation.
+### M3 — Player, camera and navigation
+Port click-to-move, deterministic grid A*, obstacle handling, path smoothing/waypoint following and camera follow/clamping. Preserve retargeting, walkability, no-corner-cutting and deterministic tie-break contracts. Validate scene collision and ground picking.
 
-Expected outcomes include placeholder player representation, deterministic 2D grid A* navigation with static obstacle handling, immediate click-to-move retargeting, smooth fixed-angle camera follow with zone-edge clamping, and automated tests for movement/domain contracts. Implementation may start once the Phase 1 specification is sufficiently defined. Phase 0's source work is the prerequisite; PC-only compilation, test, Clippy, and native smoke checks remain required for verified acceptance but do not block Phase 1 implementation.
+### M4 — Combat and enemy foundation
+Port explicit action requests, health/damage, enemy lifecycle and readable feedback. Target selection must not auto-attack. Preserve movement/action coexistence and active evade semantics.
 
-Specification: [Phase 1](phase-1/PHASE_1_SPEC.md).
+### M5 — Skills and combat identity
+Port skill definitions, spatial targeting, action phases, interruption/cancellation policies, cooldowns/resources as specified, and enemy telegraphs. Validate readable combat at the isometric camera scale.
 
-## Phase 2 — Combat and enemy foundation
+### M6 — Equipment, inventory and loot
+Port item identity, inventory/equipment transactions, affix rules, deterministic weighted loot and pickup interactions. Verify atomic failure behavior and no item duplication/loss.
 
-**Goal:** Prove the core combat loop against a small set of enemies.
+### M7 — Character progression
+Port XP/leveling, attributes, passive graph, stat aggregation, respec constraints and persistence.
 
-Expected outcomes include target selection, player attack/action, enemy health and damage, basic enemy behavior, readable hit/death feedback, and tests for combat rules. Keep the initial enemy roster deliberately small.
+### M8 — Campaign and world progression
+Port zone topology/transitions, encounters, objectives, checkpoints, death recovery and idempotent rewards.
 
-Specification: [Phase 2](phase-2/PHASE_2_SPEC.md).
+### M9 — Boss, crafting and replay
+Port boss phase/attack state machine, committed telegraphs, first-clear reward, station-gated crafting and Echo replay economy. Implement durable replay state/reconstruction or retain explicit save restrictions until safe reconstruction is proven.
 
-## Phase 3 — Skills and combat identity
-
-**Goal:** Establish the first playable slice of deliberate, skill-led action combat and introduce the initial skill system.
-
-Expected outcomes include explicit player-issued attack/skill actions (selection alone never auto-attacks), spatial/directional/area targeting, per-action wind-up/active/recovery and interruption rules, movement/action coexistence, a responsive evade/dodge action with explicit collision/damage semantics, readable enemy attack telegraphs, and a small set of abilities with meaningfully different behaviours. Keep click-to-move as the approved movement baseline; do not silently add WASD. Support-gem or skill-modifier depth should be incremental, not a complete replica. Phase 2's auto-repeat selected-target melee is a temporary test harness and must not become the default Phase 3 execution model.
-
-Specification: [Phase 3](phase-3/PHASE_3_SPEC.md).
-
-## Phase 4 — Equipment, inventory, and loot
-
-**Goal:** Establish the item lifecycle from drop to evaluation, pickup, inventory, and equipment.
-
-Expected outcomes include stable item identity, item definitions, inventory/equipment rules, loot generation constraints, UI interaction, and save/load coverage.
-
-Specification: [Phase 4](phase-4/PHASE_4_SPEC.md).
-
-## Phase 5 — Character progression
-
-**Goal:** Deliver meaningful longer-term character development.
-
-Expected outcomes include approved attributes and progression rules, passive progression interface/data, respec policy if applicable, and deterministic tests.
-
-Specification: [Phase 5](phase-5/PHASE_5_SPEC.md).
-
-## Phase 6 — Zones and campaign loop
-
-**Goal:** Connect handcrafted zones into a playable progression path.
-
-Expected outcomes include zone transitions, encounter placement, persistence/loading policy, checkpoints, campaign objectives, and a representative end-to-end loop. Current source contains the three-zone campaign and transient-drop forfeiture policy, but R-038 remains open: invalid campaign content can still allow the independently registered player spawn system to create a Player entity. Do not accept Phase 6 until the test-first spawn guard and full campaign validation are verified.
-
-Specification: [Phase 6](phase-6/PHASE_6_SPEC.md).
-
-## Phase 7 — Bosses, crafting, and replay systems
-
-**Goal:** Add a high-value boss encounter, deterministic equipment crafting, and a replayable boss challenge without compromising campaign or reward integrity.
-
-Expected outcomes:
-- Three-phase Obsidian Warden boss with distinct spatial attacks, committed telegraphs, phase transitions, and idempotent first-clear rewards (domain/content foundation present; Bevy runtime and first-clear campaign integration not implemented).
-- Authored Wayfarer's Anvil station interaction and atomic Normal→Magic→Rare affix tempering using existing Ashen Shard materials and catalog affixes (source integration present; native verification pending).
-- Unlockable Echo replay challenge with persisted run identity, deterministic rewards, entry cost, and no repeatable XP/campaign progression (domain/save foundations present; Bevy runtime not implemented).
-- SaveFileV5 and explicit V1–V4 migrations.
-- Pure-domain boss, crafting, and replay tests; strict RON validation; headless and native vertical-slice verification.
-
-Specification: [Phase 7](phase-7/PHASE_7_SPEC.md).
-
-## Phase 8 — Polish, optimization, and release
-
-**Goal:** Stabilize and package a complete single-player release.
-
-Expected outcomes include performance profiling and remediation, accessibility and usability pass, save integrity, crash/error handling, asset/license audit, packaging, documentation, and release validation.
+### M10 — Polish, optimization and release
+Complete visual/audio/UI polish, accessibility, performance profiling, asset/license audit, save integrity, packaging and release validation.
 
 ## Phase exit rule
 
-Do not mark a phase accepted merely because its source code exists. A later phase may begin when its prerequisite source/design work is sufficiently complete and known risks are recorded; PC-only checks may remain pending and must be carried forward explicitly. Do not claim the earlier phase is accepted until its acceptance evidence exists. Roadmap dates and duration estimates are intentionally omitted until velocity is measured.
+A migration milestone is complete only when its Godot implementation exists, automated tests and content validation pass, required native/manual acceptance checks are executed, and documentation records evidence and limitations. Do not mark former Rust phases as Godot-complete. PC-only checks may remain pending while source work continues, but must be labelled not run/not verified.
