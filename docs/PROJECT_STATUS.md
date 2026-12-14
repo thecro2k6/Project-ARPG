@@ -1,5 +1,32 @@
 # Project Status
 
+**As of:** 2026-12-14  
+**Current milestone:** Godot migration bootstrap and visual benchmark — **Not started**.
+
+> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7 + statically typed GDScript 2.0. No Godot migration milestone or feature phase is currently accepted.
+
+## Current project direction
+
+- Engine/language: Godot 4.7 + GDScript 2.0; Godot .NET/C# is not the target.
+- Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
+- First milestone: M0 repository inspection and Godot bootstrap, followed by M1 visual benchmark.
+- Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
+- Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
+- Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
+- Hardware constraint: GTX 970 4 GB VRAM / 16 GB system RAM; 1080p/60 FPS is a provisional target requiring measurement.
+- Existing gameplay phase specifications remain migration requirements, but engine-specific Rust/Bevy instructions must be translated before use.
+
+## Immediate next steps
+
+1. Inspect the current repository and local PC state before creating the Godot project.
+2. Create the Godot 4.7 GDScript project without modifying or deleting the Rust reference or root workbench.
+3. Pin the compatible Godot patch and establish typed GDScript, scene, resource, test and headless-validation conventions.
+4. Build the M1 warm-fantasy visual benchmark scene and evaluate it on the GTX 970.
+5. Create a feature-by-feature migration ledger; port gameplay contracts in the order defined by docs/GODOT_MIGRATION_PLAN.md.
+6. Resolve the root workbench disposition separately before any removal or consolidation.
+
+# Project Status
+
 **As of:** 2026-12-11 (commit `eee19ecd0b703bcc35d9da85f3d544f37e0bb6b8`)
 **Current milestone:** Phase 7 — Bosses, Crafting, and Replay (**In progress**; domain/content/save foundations and station-gated crafting are present, but boss and Echo replay runtime integration remain incomplete. Phases 0–7 remain unaccepted pending their required source corrections and executed validation evidence).
 
