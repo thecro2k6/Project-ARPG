@@ -1,6 +1,6 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; implementation not started  
+**Status:** Approved direction; M0 scaffold staged on migration branch, validation pending  
 **Last updated:** 2026-12-14
 
 ## 1. Objective
@@ -20,8 +20,8 @@ If the Rust implementation conflicts with an approved decision or phase contract
 
 ## 3. Repository safety and coexistence
 
-- Planned Godot project location: /godot, subject to inspection during M0.
-- Keep /game unchanged as the legacy reference during initial bootstrap.
+- Godot project root: `godot/` (initial scaffold is present on `migration/godot-gdscript-warm-fantasy`).
+- Keep `game/` unchanged as the legacy reference during initial bootstrap.
 - Do not delete Cargo manifests, Rust source, fixtures, lockfiles or historical docs as part of bootstrap.
 - Do not create a Godot project inside the Rust workspace.
 - Keep the root React/TypeScript/Three.js workbench isolated. Its retention, integration or removal is not decided by this migration.
@@ -41,9 +41,13 @@ If the Rust implementation conflicts with an approved decision or phase contract
 ## 5. Milestones
 
 ### M0 — Bootstrap and migration controls
-Deliver repository inventory and current branch/working-tree status; Godot 4.7 project with exact compatible patch recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench beyond documentation.
+**State:** Scaffold staged; local validation pending.
 
-Exit evidence: Godot opens the project, headless import/check succeeds, minimal test harness runs, and repository boundaries are documented.
+Deliver repository inventory and current branch/working-tree status; Godot 4.7 project with exact compatible patch recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench.
+
+Initial scaffold now includes `godot/project.godot`, main and forest benchmark scenes, a typed GDScript bootstrap/camera pair, and documented scripts/resources/assets/tests directories. The forest scene uses only primitive meshes and flat materials. It is not a playable benchmark result.
+
+Exit evidence: Godot opens the project, headless import/check succeeds, minimal test harness runs, and repository boundaries are documented. Version, commands and outputs must be recorded.
 
 ### M1 — Visual benchmark
 Build a compact isometric forest clearing with terrain, grass, flowers, trees, rocks, stream and ancient stonework; one player placeholder; one enemy placeholder with readable telegraph; one basic attack and one magical ability; camera, lighting, shadows, materials and colour treatment aligned with ART_DIRECTION.md. Use original or legally usable temporary assets. Capture performance on GTX 970 where possible.
@@ -79,7 +83,7 @@ Complete animation, UI, audio, accessibility, performance profiling, asset/licen
 
 ## 6. Migration ledger
 
-Maintain docs/MIGRATION_LEDGER.md with legacy feature/system and source reference, required behavior/invariants, Godot target scene/script/resource, automated tests, manual/native acceptance scenario, status, known gaps and evidence links/commit.
+Maintain `docs/MIGRATION_LEDGER.md` with legacy feature/system and source reference, required behavior/invariants, Godot target scene/script/resource, automated tests, manual/native acceptance scenario, status, known gaps and evidence links/commit.
 
 Do not mark a system Accepted until both automated and required manual evidence are recorded. Preserve known legacy defects as explicit migration tests or documented exclusions; do not silently port defects.
 
