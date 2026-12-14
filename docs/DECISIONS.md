@@ -98,3 +98,46 @@ For a material decision, add:
 - **Affected documents, code, and migration steps**
 
 Do not promote a provisional choice to accepted solely because a code generator selected it.
+
+
+## ADR-P042 — Godot 4.7 and GDScript runtime migration
+
+**Status:** Accepted  
+**Date:** 2026-12-14
+
+**Context:** The Rust/Bevy implementation imposes toolchain, compilation, storage and iteration costs that are disproportionate to the project's current solo-development constraints. The project is moving to a more integrated, scene-oriented engine and a language that is easier to iterate on with the available AI coding workflow.
+
+**Decision:**
+- Godot 4.7 is the target game engine (use the latest compatible stable 4.7 patch).
+- GDScript 2.0 is the primary and only approved game implementation language for the new runtime.
+- Use static typing by default. Do not target Godot .NET/C# and do not create a parallel C# runtime.
+- Port gameplay behavior and domain contracts from the Rust implementation; do not mechanically reproduce Bevy ECS architecture.
+- Retain the Rust/Bevy tree as a reference during migration. Do not delete or continue expanding it as the primary runtime until migration parity and archival decisions are reviewed.
+- The root React/TypeScript/Three.js workbench remains separate; its retention/removal is an open decision.
+
+**Alternatives considered:** Continue Rust/Bevy; migrate to Godot .NET/C#; migrate to Godot/GDScript. Godot/GDScript is selected for lower iteration/toolchain overhead and direct alignment with the chosen engine workflow.
+
+**Consequences and trade-offs:** Existing Rust code, tests, RON content and save behavior require deliberate translation. Engine-specific phase specifications must be adapted. Godot's scene tree and physics must not become hidden sources of nondeterminism in gameplay rules. Migration is not complete until feature parity and save/content behavior are verified.
+
+**Affected documents:** README, Project Charter, Game Design, Architecture, Roadmap, AI Workflow, Project Status, Godot Migration Plan and all engine-specific phase specifications as they are ported.
+
+## ADR-P043 — Warm-fantasy hand-painted 3D visual identity
+
+**Status:** Accepted  
+**Date:** 2026-12-14
+
+**Context:** Project ARPG needs a distinct visual identity that contrasts with the separate dark gothic medieval identity used by Ashes of the Damned. The former generic dark-fantasy baseline no longer represents the intended experience.
+
+**Decision:**
+- Project ARPG uses warm fantasy as its world and mood identity.
+- The target presentation is stylized hand-painted 3D, fully 3D, viewed through a fixed-angle isometric-style camera.
+- The world should feel beautiful, ancient, colourful, magical and alive, without becoming childish or cartoonish.
+- Threatening, corrupted, subterranean and dark areas are allowed as deliberate contrast, not as the default identity.
+- The first visual proof is a small Godot benchmark scene with a forest clearing, terrain, foliage, rocks, ancient stonework, one player, one enemy, one basic attack and one magical ability.
+- Final renderer, camera projection/angle, lighting and performance budgets are selected from benchmark evidence on the GTX 970 target.
+
+**Initial palette reference:** golden sun #DDAF65; forest green #789B59; sky blue #77AFC0; terracotta #C9784D; warm ivory #E5D7B7; arcane violet #7963A8; ancient gold #B9A35D; earth brown #665443. These are starting references, not rigid per-pixel constraints.
+
+**Consequences:** Art production, material authoring, lighting, UI and VFX must be evaluated against the same art direction. Asset references and acceptance criteria belong to Project ARPG; shared tools do not imply shared assets or visual identity.
+
+**Affected documents:** Project Charter, Game Design, Architecture, Roadmap, AI Workflow and new Art Direction specification.
