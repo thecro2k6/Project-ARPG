@@ -1,84 +1,83 @@
 # Game Design Baseline
 
-**Status:** Baseline; details intentionally incomplete  
-**Last updated:** 2026-12-11
+**Status:** Approved high-level baseline; details intentionally incomplete  
+**Last updated:** 2026-12-14
 
-This document records approved high-level design constraints. It is not a complete game design document. Unspecified mechanics remain open questions and must not be invented as if already approved.
+This document records approved product and gameplay constraints. It is not a complete game design document. Unspecified mechanics remain open questions and must not be invented as if already approved.
 
 ## 1. Player experience
 
-The player controls one character in a single-player dark-fantasy world. The core experience is expected to combine:
-- Navigating authored environments.
-- Fighting groups of enemies and significant bosses.
-- Acquiring equipment and other rewards.
-- Improving a character through skills, items, and longer-term progression.
-- Unlocking and traversing connected zones.
+The player controls one character in a single-player warm-fantasy world. The core experience combines navigating handcrafted environments, fighting groups of enemies and significant bosses, acquiring equipment and rewards, improving a character through skills/items/progression, unlocking connected zones, and discovering ancient magical places in a world that is generally vibrant and alive.
 
 ## 2. Camera and controls
 
-- The game is fully 3D.
-- The camera uses a fixed-angle isometric-style perspective.
-- Movement is click-to-move.
-- The camera should maintain a consistent gameplay framing and prioritize combat readability.
-- Camera rotation, zoom range, occlusion handling, and exact projection type remain to be specified during the movement/camera phase.
+- Fully 3D gameplay with a fixed-angle isometric-style camera.
+- Orthographic or near-orthographic projection is the target; exact projection, tilt, zoom and occlusion treatment are to be proven in the Godot visual benchmark.
+- Movement remains click-to-move as the approved baseline.
+- Camera framing prioritizes navigation and combat readability.
+- Combat actions use separate, unambiguous player input intents. Selecting or hovering an enemy does not itself authorize an attack.
+- Do not silently introduce WASD movement or controller bindings. Alternate schemes and remapping remain open decisions.
 
 ## 3. World and level structure
 
-- The world is composed of handcrafted zones connected through authored transitions.
-- It is not a seamless open world.
-- Zones should be designed around clear traversal routes, combat spaces, landmarks, and intentional encounter placement.
-- Streaming, loading transitions, checkpoint rules, and zone persistence remain future design decisions.
+- The world is composed of handcrafted zones connected through authored transitions; it is not a seamless open world.
+- Environments use clear traversal routes, combat spaces, landmarks, and intentional encounter placement.
+- The baseline mood is warm fantasy: lush forests, golden grasslands, clear rivers, mountain settlements, ancient ruins, sunlit interiors and magical landscapes.
+- Threatening, corrupted, subterranean or dark areas are allowed as deliberate contrast, not as the default visual identity.
+- Streaming, loading transitions, checkpoint rules, and zone persistence remain governed by gameplay specifications and migration acceptance criteria.
 
 ## 4. Combat and progression direction
 
-The combat direction is **explicit, skill-led action combat** built around Project ARPG's own mechanics. The intended combat feel is active, positional, readable, and responsive. Combat must reward movement, timing, threat recognition, and deliberate ability use rather than reducing encounters to selecting an enemy and waiting for an automatic attack loop.
+The combat direction is **explicit, skill-led action combat**. It must be active, positional, readable and responsive. Encounters reward movement, timing, threat recognition and deliberate ability use rather than selecting an enemy and waiting for an automatic attack loop.
 
-Approved high-level principles:
-- **Player-issued actions:** selecting or hovering an enemy is not itself permission to attack. Attacks and skills require an explicit player action/skill command.
-- **Position and aim matter:** attacks resolve against authored spatial areas, directions, projectiles, or explicitly selected targets according to each skill. Target-lock may exist as an optional convenience for suitable abilities, but must not be the universal combat model.
-- **Movement and combat coexist:** the player must be able to reposition during combat. Whether a specific skill permits movement, roots the player, moves the player, or commits them to an animation is defined by that skill.
-- **Committed actions with clear feedback:** wind-up, active, recovery, interruption, and cancellation rules must be explicit per action. Do not make every attack instantly cancellable, nor impose one global lock on all skills.
-- **Active defence:** a responsive dodge/evade action is a core combat expectation. Its movement, collision, recovery, and any damage-avoidance rules must be explicitly modeled and tested; do not assume invulnerability frames.
-- **Readable threats:** enemy attacks should communicate intent through timing, facing, telegraphs, and impact feedback. Avoid unavoidable damage caused by unclear or off-screen attack presentation.
-- **Skill-led combat identity:** the skill system must support differentiated attack patterns and behaviours, not merely different damage values on the same auto-attack loop.
-- **Combat stats remain composable:** action speed, movement speed, cooldowns, resource costs, damage, and defensive effects must remain distinct concepts with explicit interactions.
+Approved principles:
+- **Player-issued actions:** selection/hover is not permission to attack; attacks and skills require an explicit command.
+- **Position and aim matter:** attacks resolve through authored spatial areas, directions, projectiles or explicit target contracts. Target-lock may be an optional convenience for suitable abilities, not the universal model.
+- **Movement and combat coexist:** repositioning remains possible during combat. Per-skill movement, rooting, displacement, commitment and cancellation rules must be explicit.
+- **Committed actions with feedback:** wind-up, active, recovery, interruption and cancellation rules are explicit per action.
+- **Active defence:** responsive evade/dodge is a core expectation. Collision, movement, recovery and damage avoidance are explicitly modeled; do not assume invulnerability frames.
+- **Readable threats:** enemy attacks communicate intent through timing, facing, telegraphs and impact feedback. Avoid unavoidable damage from unclear or off-screen presentation.
+- **Skill-led identity:** skills provide differentiated patterns and behaviours, not only different damage values on a common auto-attack.
+- **Composable stats:** action speed, movement speed, cooldowns, resource costs, damage and defensive effects remain distinct concepts.
 
-The current control baseline remains click-to-move. Combat actions must use separate, unambiguous input intents; this decision does not silently introduce WASD movement or controller bindings. Input remapping and alternate movement schemes remain future design decisions.
+Existing Phase 0–7 specifications describe gameplay contracts and acceptance intent. They were authored against the former Rust/Bevy implementation and must be translated to Godot/GDScript where they contain engine-specific instructions. Their gameplay requirements remain reference requirements unless superseded by a recorded decision. A phase is not considered ported or accepted merely because its former Rust implementation exists.
 
-The initial Phase 3 action-combat slice (explicit input intents, four differentiated skills including active Evade without i-frames, per-phase movement/cancellation policies, and readable non-homing enemy telegraphs) is specified in [Phase 3 Specification](phase-3/PHASE_3_SPEC.md). Broader weapon combos, full resource/flask loops, damage/defence matrices, status ailments, and support/modifier interactions remain to be specified in their relevant future phases. Reference mechanics must be expressed in Project ARPG terms and independently balanced. Do not copy proprietary values, assets, names, or implementation details.
+## 5. Visual direction
 
-## 5. Visual and audio direction
+**Approved:** warm fantasy, stylized hand-painted 3D, presented through a 3D isometric camera.
 
-- Visual target: realistic dark fantasy.
-- Environment and character art should support silhouette readability and combat clarity.
-- Effects should communicate impact and state without overwhelming the screen.
-- The project must use original, licensed, or otherwise legally usable assets and audio.
-- Exact art bible, palette, animation standards, sound direction, and accessibility settings are future deliverables.
+- Painterly, authored-looking surfaces with intentional colour variation and material definition.
+- Readable silhouettes and carefully controlled geometry; detailed without visual noise.
+- Warm natural lighting, soft but legible shadows, atmospheric depth and restrained bloom.
+- Vibrant environments, distinctive characters and monsters, and luminous magical effects.
+- Equipment and loot communicate material, category and rarity clearly.
+- Not photorealistic, not generic dark gothic fantasy, and not childish/cartoonish.
 
-## 6. Content authoring
+See [Visual Art Direction](ART_DIRECTION.md) for the palette, asset rules, benchmark scene and rendering constraints.
 
-Prefer data-driven definitions for items, enemies, skills, zones, and other tunable content. Data formats, schemas, stable IDs, validation rules, and runtime loading behavior are defined in [Architecture](ARCHITECTURE.md). Invalid content should fail validation with actionable diagnostics rather than silently producing undefined gameplay.
+## 6. Content authoring and persistence
 
-## 7. Explicitly undecided
+- Prefer data-driven definitions for items, enemies, skills, zones, encounters and progression.
+- Use stable authored IDs; do not use scene instance IDs, NodePaths or array positions as persistent identity.
+- Validate required content before it becomes playable. Invalid required data must fail with actionable diagnostics, not silently fall back.
+- Save explicit, versioned data structures rather than serializing the live Godot scene tree.
+- Preserve deterministic gameplay rules where the existing specifications require them.
 
-The Phase 4 equipment, inventory, and loot vertical slice establishes `Weapon`, `Armor`, and `Trinket` slots, `Normal`/`Magic`/`Rare` rarities, a bounded `5` stat modifiers (`FlatStrikeDamage`, `PercentStrikeDamage`, `MaxHealthBonus`, `MovementSpeedPercent`, `ActionSpeedPercent`), a fixed `20`-slot inventory, deterministic weighted loot tables, and explicit comparison/equip/save flows in [Phase 4 Specification](phase-4/PHASE_4_SPEC.md).
+## 7. Existing feature baseline
 
-The Phase 5 character progression vertical slice establishes bounded leveling (`Level 1..=10`), combat XP rewards, three core attributes (`Might`, `Vitality`, `Agility`), a `7`-node connected data-driven passive skill DAG (`assets/data/passives/*.ron`), point-preserving refund/respec rules, interactive `[P]` progression UI, and `SaveFileV2` (with `SaveFileV1 -> SaveFileV2` migration) in [Phase 5 Specification](phase-5/PHASE_5_SPEC.md).
+The previous Rust/Bevy project defined the following gameplay scope, which remains the migration reference pending Godot parity:
+- Phase 0: project foundation and 3D interaction.
+- Phase 1: player, camera and click-to-move navigation.
+- Phase 2: combat and enemy foundation.
+- Phase 3: explicit skill-led combat, spatial targeting, evade and enemy telegraphs.
+- Phase 4: equipment, inventory, deterministic loot and save/load.
+- Phase 5: attributes, XP/leveling, passive progression and persistence.
+- Phase 6: connected zones, campaign objectives, encounters and checkpoints.
+- Phase 7: boss encounter, crafting and replay systems.
+- Phase 8: polish, optimization and release.
 
-The following remain open design decisions for future phases, not omissions to be filled by implementation agents:
-- Setting, narrative premise, factions, and world lore.
-- Character classes or classless starting model.
-- Broader defense matrices (armour, evasion, resistances, status ailments), endgame/paragon scaling beyond Level 10, and multi-branch/class passive trees.
-- Skill acquisition, skill customization, and support gems.
-- Expanded item slots (helm, boots, gloves, belt, amulet), vendor economy, stash tabs, advanced crafting/rerolling, and loot filters.
-- Additional enemy families and bosses beyond the Phase 7 Obsidian Warden, plus broader multi-zone campaign pacing.
-- Controller/WASD movement alternatives, localization, audio identity, and final art direction details.
+These phase labels describe the existing feature sequence, not current Godot implementation status. See [Godot Migration Plan](GODOT_MIGRATION_PLAN.md).
 
-Phase 7 establishes one three-phase Obsidian Warden boss, a deterministic Temper Equipment recipe (Normal→Magic for 2 Ashen Shards; Magic→Rare for 3), and a replayable Echo challenge costing 1 Ashen Shard per run. Echo rewards dedicated loot but no XP or campaign progression. Its full contract is in [Phase 7 Specification](phase-7/PHASE_7_SPEC.md); values remain provisional pending native balance testing.
+## 8. Explicitly undecided
 
-Open decisions should be resolved just in time for the phase that needs them. Avoid prematurely designing systems that are many milestones away.
-
-
-### Crafting station
-
-The Wayfarer's Anvil is located in the Ashen Courtyard at the authored `loc.crafting_anvil` trigger. After clearing the courtyard vanguard, move within its interaction radius and press [C]. The inventory/equipment panel exposes **Temper Selected** for the currently selected equipment item. Crafting requests are revalidated against station proximity, campaign progression, and player life state by the authoritative runtime.
+Setting, narrative premise, factions, world lore, character classes/ascendancies, broader defense systems, skill acquisition/customization, expanded item slots/economy, additional campaign acts/bosses, controller/WASD alternatives, localization, audio identity, accessibility settings, and final camera/performance values remain open. Resolve them just in time for the phase that needs them.
