@@ -1,6 +1,13 @@
 # Project ARPG — Godot Runtime
 
-New runtime scaffold for the approved migration to **Godot 4.7 + statically typed GDScript 2.0**.
+New runtime scaffold for the approved migration to **Godot 4.7.2 Standard + statically typed GDScript 2.0**.
+
+## Engine baseline
+
+- Required development/runtime baseline: Godot **4.7.2 Standard**.
+- Scripting: statically typed GDScript 2.0.
+- Godot .NET/C# is explicitly excluded; the .NET SDK is not a project dependency.
+- Godot 4.8 Standard may be evaluated near completion through a separate compatibility/regression gate. It is not a development target during the migration.
 
 ## Current state
 
@@ -9,10 +16,11 @@ New runtime scaffold for the approved migration to **Godot 4.7 + statically type
 - No production art, gameplay systems, save system, navigation, combat, inventory or progression have been ported.
 - Renderer selection is deferred pending the GTX 970 4 GB benchmark.
 - No external GDScript test framework or plugin has been added.
+- Local editor import, native launch and headless validation remain pending.
 
 Open this directory as a Godot project. The entry point is `project.godot`; the configured main scene is `scenes/main/main.tscn`.
 
-The exact Godot 4.7 patch installed on the development PC must be recorded during M0. Do not claim the project has been editor-imported or run until it has actually been checked.
+Do not claim the project has been editor-imported or run until it has actually been checked on the development PC. Record the exact executable version and validation output.
 
 ## Structure
 
