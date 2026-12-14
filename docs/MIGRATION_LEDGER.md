@@ -3,11 +3,18 @@
 **Status:** M0 scaffold staged on migration branch; editor/runtime validation pending  
 **Last updated:** 2026-12-14
 
-This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7/GDScript. Legacy source is a reference only. Status changes require evidence.
+This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7.2 Standard/GDScript. Legacy source is a reference only. Status changes require evidence.
+
+## Engine baseline
+
+- Implementation and validation baseline: Godot 4.7.2 Standard.
+- Language: statically typed GDScript 2.0.
+- Godot .NET/C# and .NET runtime dependencies: excluded.
+- Godot 4.8 Standard: possible near-completion upgrade evaluation only, behind a separate-branch compatibility and full-regression gate.
 
 | Legacy area | Required behavior | Godot target | Automated evidence | Manual evidence | Status |
 |---|---|---|---|---|---|
-| M0 bootstrap | Godot project, scene conventions, typed GDScript standards, headless validation and migration controls | `godot/project.godot`, startup scene, scripts/resources/assets/tests layout | Godot 4.7 headless editor/import check; exact version recorded | Open project and run main scene on development PC | In progress — scaffold committed; checks not run |
+| M0 bootstrap | Godot project, scene conventions, typed GDScript standards, headless validation and migration controls | `godot/project.godot`, startup scene, scripts/resources/assets/tests layout | Godot 4.7.2 Standard headless editor/import check; exact version recorded | Open project and run main scene on development PC | In progress — scaffold committed; checks not run |
 | Project foundation / Phase 0 | 3D scene, ground picking, camera and basic interaction | Bootstrap/world scene | Headless project validation + smoke test | Project opens and ground click works | Not started |
 | Navigation / Phase 1 | Click-to-move, deterministic grid A*, obstacles, retargeting, camera follow | Player, navigation domain and world scenes | Pathfinding/movement tests | Click movement, obstacles, zone bounds | Not started |
 | Combat / Phase 2 | Health, damage, target selection, enemy lifecycle and feedback | Combat domain + player/enemy scenes | Domain and integration tests | Combat loop and hit/death feedback | Not started |
