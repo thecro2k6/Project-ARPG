@@ -5,13 +5,14 @@
 
 ## Approved runtime
 
-- Godot 4.7, latest compatible stable 4.7 patch.
-- GDScript 2.0, statically typed by default.
-- No .NET/C# runtime.
+- Engine: **Godot 4.7.2 Standard**.
+- Language: **GDScript 2.0**, statically typed by default.
+- Godot .NET/C# and .NET runtime dependencies are excluded.
 - New runtime root: `godot/`.
 - Legacy Rust/Bevy remains under `game/` as reference only.
 - Root React/TypeScript/Three.js workbench remains separate and undecided.
 - Renderer choice remains open pending a visual/performance benchmark on GTX 970 4 GB.
+- Godot 4.8 Standard may be evaluated near completion on a separate branch after the 4.7.2 baseline and regression suite are established.
 
 ## Structure
 
@@ -94,12 +95,10 @@ The forest clearing uses primitive meshes and flat materials only. It has no pla
 
 ## M0 validation still required
 
-1. Record the installed Godot version and executable path.
+1. Confirm the installed executable reports Godot 4.7.2 Standard (not the .NET build).
 2. Open `godot/project.godot` in the editor and confirm the project imports.
 3. Run the configured main scene natively.
 4. Run the verified headless project/editor check and record exact command/output.
 5. Inspect scene errors, resource warnings and renderer startup on the GTX 970.
 6. Capture the initial scene and record actual camera framing/performance.
 7. Update the migration ledger only with observed evidence.
-
-The local Game Development Studio CLI and native GPU workflow were not run while the development PC was offline. No asset generation, normalization, packaging or GPU benchmark is claimed.
