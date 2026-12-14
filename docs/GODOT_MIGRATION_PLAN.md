@@ -5,7 +5,7 @@
 
 ## 1. Objective
 
-Replace the Rust/Bevy game runtime with a Godot 4.7 project implemented in statically typed GDScript 2.0, while preserving approved gameplay contracts, deterministic rules, data integrity and save semantics. Establish the warm-fantasy hand-painted 3D visual benchmark before large-scale asset production or broad runtime porting.
+Replace the Rust/Bevy game runtime with a Godot 4.7.2 Standard project implemented in statically typed GDScript 2.0, while preserving approved gameplay contracts, deterministic rules, data integrity and save semantics. Establish the warm-fantasy hand-painted 3D visual benchmark before large-scale asset production or broad runtime porting.
 
 This is a staged migration, not a claim that the existing Rust phases are complete in Godot.
 
@@ -27,7 +27,16 @@ If the Rust implementation conflicts with an approved decision or phase contract
 - Keep the root React/TypeScript/Three.js workbench isolated. Its retention, integration or removal is not decided by this migration.
 - Preserve Git history. A future Rust archival/removal change requires a separate parity review and explicit approval.
 
-## 4. Porting principles
+## 4. Approved engine and implementation baseline
+
+- Use **Godot 4.7.2 Standard** for all migration implementation and validation until a separately approved engine upgrade.
+- Use statically typed **GDScript 2.0**. Godot .NET/C#, C# scripts, assemblies and .NET runtime dependencies are out of scope.
+- Do not rely on APIs or behavior introduced after Godot 4.7.2.
+- Godot **4.8 Standard** may be evaluated near project completion. Evaluate it on a separate branch, record the exact version, verify project import and all scenes/scripts, run the complete regression suite, and compare rendering/performance before approving the upgrade.
+- Do not upgrade the project baseline mid-migration merely because a newer patch or minor release is available.
+- Renderer selection remains deferred until the GTX 970 visual/performance benchmark.
+
+## 5. Porting principles
 
 - Port behavior, invariants and acceptance tests—not syntax or framework structure.
 - Translate Bevy ECS responsibilities into cohesive Godot scenes, Nodes, Resources and typed GDScript classes.
@@ -38,12 +47,12 @@ If the Rust implementation conflicts with an approved decision or phase contract
 - Use Godot Resources for authored definitions where suitable; preserve human-editable data and schema validation.
 - Keep asset generation and provenance external to the game runtime.
 
-## 5. Milestones
+## 6. Milestones
 
 ### M0 — Bootstrap and migration controls
 **State:** Scaffold staged; local validation pending.
 
-Deliver repository inventory and current branch/working-tree status; Godot 4.7 project with exact compatible patch recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench.
+Deliver repository inventory and current branch/working-tree status; Godot 4.7.2 Standard project with exact version recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench.
 
 Initial scaffold now includes `godot/project.godot`, main and forest benchmark scenes, a typed GDScript bootstrap/camera pair, and documented scripts/resources/assets/tests directories. The forest scene uses only primitive meshes and flat materials. It is not a playable benchmark result.
 
@@ -81,13 +90,13 @@ Port boss state machine and committed telegraphs, first-clear rewards, station-g
 ### M10 — Polish, optimization and release
 Complete animation, UI, audio, accessibility, performance profiling, asset/license audit, save integrity, packaging and release verification.
 
-## 6. Migration ledger
+## 7. Migration ledger
 
 Maintain `docs/MIGRATION_LEDGER.md` with legacy feature/system and source reference, required behavior/invariants, Godot target scene/script/resource, automated tests, manual/native acceptance scenario, status, known gaps and evidence links/commit.
 
 Do not mark a system Accepted until both automated and required manual evidence are recorded. Preserve known legacy defects as explicit migration tests or documented exclusions; do not silently port defects.
 
-## 7. Data and save migration
+## 8. Data and save migration
 
 - Inspect actual Rust RON schemas and fixtures before designing Godot Resources or save DTOs.
 - Preserve stable IDs and gameplay semantics; do not assume Godot Resource UIDs are durable game identity.
@@ -96,15 +105,16 @@ Do not mark a system Accepted until both automated and required manual evidence 
 - Test malformed, missing, duplicate, future-version and partially written save cases.
 - Do not mutate live gameplay state until the complete candidate save has passed validation.
 
-## 8. Asset pipeline boundaries
+## 9. Asset pipeline boundaries
 
 Project ARPG uses Blender and GLB/glTF for engine-ready 3D assets. ComfyUI may generate concept references and assist texture creation under a documented model/node license inventory. AssetGen remains an independent, engine-neutral generator/transfer/provenance tool; the game consumes approved output files and does not call AssetGen at runtime. Do not duplicate the generation/synchronization workflow already being developed in AssetGen or Ashes of the Damned. Each game retains separate art direction, asset specifications, approval and license records. Zero-budget operation is a constraint: do not introduce paid APIs, subscriptions, hosted inference or commercial assets without explicit approval.
 
-## 9. Open decisions and gates
+## 10. Open decisions and gates
 
 - Root workbench retention/removal/integration.
-- Exact Godot 4.7 patch and renderer after environment inspection/benchmark.
+- Renderer after environment inspection/benchmark.
 - Test harness/framework after M0 feasibility review.
 - Godot Resource versus external text format for each content category.
 - Final save DTO encoding and whether legacy RON save import is required.
 - Exact camera projection/angle and performance budgets after M1.
+- Godot 4.8 upgrade evaluation near completion; no upgrade is authorized or assumed before the compatibility gate.
