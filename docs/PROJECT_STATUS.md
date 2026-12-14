@@ -1,7 +1,7 @@
 # Project Status
 
 **As of:** 2026-12-14  
-**Current milestone:** Godot migration bootstrap and visual benchmark — **Not started**.
+**Current milestone:** M0 Godot bootstrap — **In progress** (scaffold committed on `migration/godot-gdscript-warm-fantasy`; editor/runtime validation pending).
 
 > **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7 + statically typed GDScript 2.0. No Godot migration milestone or feature phase is currently accepted.
 
@@ -9,7 +9,7 @@
 
 - Engine/language: Godot 4.7 + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- First milestone: M0 repository inspection and Godot bootstrap, followed by M1 visual benchmark.
+- First milestone: M0 repository inspection and Godot bootstrap; initial project structure and primitive forest scene are staged on the migration branch. M1 visual benchmark follows after editor validation.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
