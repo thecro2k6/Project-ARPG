@@ -1,0 +1,17 @@
+; Project ARPG — Godot 4.7 / GDScript 2.0
+; Renderer selection is intentionally deferred until the GTX 970 visual benchmark.
+
+config_version=5
+
+[application]
+config/name="Project ARPG"
+run/main_scene="res://scenes/main/main.tscn"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+
+[rendering]
+environment/defaults/default_clear_color=Color(0.34, 0.47, 0.52, 1)
