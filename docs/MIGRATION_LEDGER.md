@@ -1,6 +1,6 @@
 # Godot Migration Ledger
 
-**Status:** M0 bootstrap accepted — native Godot 4.7.2 editor/runtime, GTX 970 Vulkan viewport capture, headless import and 50 domain assertions verified 2026-12-15. M2 domain foundation in progress.
+**Status:** M0 accepted; M1 procedural benchmark implemented and under visual/performance review; M2 domain foundation in progress.
 
 **Last updated:** 2026-12-15
 
@@ -25,7 +25,7 @@ This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7
 | Progression / Phase 5 | XP, levels, attributes, passive graph and stat aggregation | Progression domain/resources/UI | Invariant and migration tests | Level, allocate/refund/respec | Not started |
 | Campaign / Phase 6 | Zones, objectives, encounters, checkpoints, death recovery | Campaign resources + zone scenes | Catalog, lifecycle and save tests | Zone traversal/revisit/recovery | Not started |
 | Boss/crafting/replay / Phase 7 | Boss phases, station crafting, replay economy and idempotent rewards | Boss, crafting and replay systems/scenes | State-machine/transaction/reward tests | Boss, crafting and replay loop | Not started |
-| M1 visual benchmark | Warm-fantasy hand-painted 3D look and GTX 970 performance | Benchmark scene/materials/camera | Import and performance capture tooling | Visual review on target hardware | Not started |
+| M1 visual benchmark | Warm-fantasy isometric clearing, readable player/enemy silhouettes and telegraph, basic strike, magical ability, target-hardware performance | `godot/scenes/world/benchmark_forest.tscn`, `godot/scripts/world/benchmark_forest.gd` | `godot/tests/benchmark_smoke.gd` (scene, movement, melee and spell smoke); 50 M2 domain assertions remain passing | Native GTX 970 capture at `docs/evidence/m1-procedural-benchmark-gtx970.png`; initial metrics at `docs/evidence/M1_BENCHMARK_NOTES.md`; user visual approval pending | In progress — first procedural slice; not art-approved or performance-certified |
 
 ## Status definitions
 

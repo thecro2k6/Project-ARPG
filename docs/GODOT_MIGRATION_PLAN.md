@@ -67,12 +67,24 @@ Initial scaffold includes `godot/project.godot`, main and forest benchmark scene
 - Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
 - Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
 
-M0 is accepted. M1 remains not started and must independently pass its visual/performance acceptance gate; M0 acceptance does not approve the primitive forest as final art or select a renderer for production.
+M0 is accepted. M1 is in progress and must independently pass its visual/performance acceptance gate; M0 acceptance does not approve production art or select a renderer.
 
 ### M1 — Visual benchmark
-Build a compact isometric forest clearing with terrain, grass, flowers, trees, rocks, stream and ancient stonework; one player placeholder; one enemy placeholder with readable telegraph; one basic attack and one magical ability; camera, lighting, shadows, materials and colour treatment aligned with ART_DIRECTION.md. Use original or legally usable temporary assets. Capture performance on GTX 970 where possible.
+**State:** In progress — first deterministic procedural playable slice implemented and captured on the GTX 970; visual approval and sustained performance review remain outstanding.
 
-Exit evidence: visual review confirms intended style/readability; measured performance and renderer trade-offs are recorded. Do not expand production art before this gate.
+The current scene builds a rolling meadow base, MultiMesh grass tufts, wildflowers, eight clustered-canopy trees, a curved stream, an ancient stone waygate, paving and scattered rocks. It includes a CharacterBody3D player with WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
+
+**Initial evidence (2026-12-15):**
+- Native Godot 4.7.2 Standard, Vulkan 1.4 / Forward+, NVIDIA GTX 970.
+- 1280×720 engine-level viewport capture: `docs/evidence/m1-procedural-benchmark-gtx970.png`.
+- Short warm-up capture: 100 FPS observed, 96,284,928 bytes video memory reported by Godot, 431 render objects, 225 draw calls and 30,370 primitives. This is a single short observation, not sustained performance certification or a 1% low measurement.
+- Runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50; test passed.
+- Existing M2 domain runner remains at 50 assertions, 0 failures.
+- Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
+
+Known visual debt: current assets are low-poly placeholders rather than hand-painted production art; directional shadows are disabled after the first pass produced distracting dithered shadow artefacts; foliage/terrain/water/ruin materials and silhouettes still need artistic review. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
+
+Exit evidence: visual review confirms intended style/readability; sustained performance and renderer trade-offs are recorded. Do not expand production art before this gate.
 
 ### M2 — Domain, content and persistence foundation
 **State:** In progress — stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup and bit-compatible SplitMix64/encounter seed derivation are implemented; gameplay primitives and persistence remain outstanding.

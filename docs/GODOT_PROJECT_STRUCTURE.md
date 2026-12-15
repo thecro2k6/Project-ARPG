@@ -31,6 +31,7 @@ godot/
 │   ├── application/
 │   ├── domain/
 │   ├── gameplay/
+│   ├── world/
 │   └── presentation/
 │       └── camera/
 ├── resources/
@@ -77,7 +78,7 @@ This is a starting organization, not a requirement to create a script or abstrac
 - Directory names, script filenames, scene filenames and Resource filenames use lowercase `snake_case`.
 - GDScript class names and scene node names use `PascalCase`.
 - Variables, functions, signals and input-action identifiers use lowercase `snake_case`; constants use `UPPER_SNAKE_CASE`.
-- Input actions are named for player intent rather than physical keys (for example, `move_to` or `primary_attack`) and are registered in the project Input Map. Add actions alongside the feature that owns them; no gameplay input actions are registered in the current bootstrap.
+- Input actions are named for player intent rather than physical keys (for example, `move_to` or `primary_attack`). The M1 benchmark currently registers its WASD/Space/Q actions at runtime; move them into the project Input Map when the input layer is formalized.
 - Keep scene names descriptive and role-based (for example, `main.tscn`, `benchmark_forest.tscn`); avoid generic numbered scene names.
 
 ## Scene and asset conventions
@@ -96,13 +97,13 @@ This is a starting organization, not a requirement to create a script or abstrac
 - Dark/corrupted spaces are contrast, not the default world identity.
 - No photorealistic or childish/cartoonish drift.
 - GTX 970 4 GB VRAM and 16 GB RAM are important constraints. 1080p/60 FPS remains provisional.
-- The first scene is only a primitive visual shell. It is not a final art benchmark or approved renderer decision.
+- M1 is a deterministic procedural low-poly benchmark, not final hand-painted art or an approved renderer decision. Directional shadows remain disabled pending quality tuning.
 
 ## Current implementation status
 
 The initial M2 domain slice includes `ContentId` parsing with the legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` that matches the legacy Rust sequence and encounter seed derivation. A dependency-free `SceneTree` test runner currently passes 50 assertions across these contracts. This does not yet port domain combat, navigation, inventory, progression, campaign or persistence.
 
-The forest clearing still uses primitive meshes and flat materials only. It has no player controller, navigation, collision, input routing, enemy AI, combat, UI, save system, imported art or production lighting. It is a startup shell, not a playable or approved visual benchmark.
+The M1 forest clearing is now a procedural playable benchmark slice: meadow base, grass/flowers, clustered trees, stream, waygate, rocks, player movement, timed enemy telegraph, melee/spell demonstration, isometric camera and HUD. It remains temporary low-poly art; navigation, authoritative combat/domain integration, animation, save system, imported production art and final lighting/shadows are not implemented. See docs/evidence/M1_BENCHMARK_NOTES.md.
 
 ## M0 validation evidence (accepted 2026-12-15)
 

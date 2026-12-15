@@ -1,0 +1,503 @@
+extends Node3D
+## Deterministic procedural M1 visual/gameplay benchmark. Temporary geometry only.
+
+const TREE_POSITIONS: Array[Vector3] = [
+	Vector3(-10, 0, -7), Vector3(-7, 0, -11), Vector3(-2, 0, -12),
+	Vector3(5, 0, -11), Vector3(10, 0, -7), Vector3(11, 0, 1),
+	Vector3(-11, 0, 4), Vector3(-9, 0, 10)
+]
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _m: Dictionary = {}
+var _player: CharacterBody3D
+var _enemy: Node3D
+var _camera: Camera3D
+var _telegraph: MeshInstance3D
+var _hud: Label
+var _status: Label
+var _player_hp: float = 100.0
+var _enemy_hp: float = 100.0
+var _attack_cd: float = 0.0
+var _spell_cd: float = 0.0
+var _enemy_cd: float = 2.0
+var _telegraph_time: float = 0.0
+var _telegraph_active: bool = false
+var _samples: Array[float] = []
+
+func _ready() -> void:
+	_rng.seed = 731942
+	_setup_input()
+	_setup_materials()
+	_setup_lighting()
+	_setup_terrain()
+	_setup_stream()
+	_setup_grass_and_flowers()
+	_setup_trees()
+	_setup_ruins_and_stones()
+	_setup_player()
+	_setup_enemy()
+	_setup_camera()
+	_setup_hud()
+	print("M1 procedural warm-fantasy benchmark ready")
+
+func _setup_input() -> void:
+	_bind_key("move_left", KEY_A)
+	_bind_key("move_right", KEY_D)
+	_bind_key("move_forward", KEY_W)
+	_bind_key("move_back", KEY_S)
+	_bind_key("primary_attack", KEY_SPACE)
+	_bind_key("arcane_bolt", KEY_Q)
+
+func _bind_key(action: String, keycode: Key) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var event: InputEventKey = InputEventKey.new()
+	event.physical_keycode = keycode
+	InputMap.action_add_event(action, event)
+
+func _setup_materials() -> void:
+	_m["earth"] = _material("#6d874f")
+	_m["grass"] = _material("#a7bd76")
+	_m["leaf"] = _material("#547b4c")
+	_m["leaf2"] = _material("#7fa45b")
+	_m["leaf3"] = _material("#b0b96c")
+	_m["bark"] = _material("#76513a")
+	_m["bark2"] = _material("#9a714b")
+	_m["stone"] = _material("#b9ae8e")
+	_m["stone2"] = _material("#d2c59e")
+	_m["stone_dark"] = _material("#817d69")
+	_m["water"] = _material("#4e9eaa", 0.35, true)
+	_m["foam"] = _material("#b5e2d6", 0.2, true)
+	_m["gold"] = _material("#edc45c")
+	_m["blue"] = _material("#91ace0")
+	_m["pink"] = _material("#d994a0")
+	_m["player"] = _material("#39778b")
+	_m["cloth"] = _material("#d7b77b")
+	_m["metal"] = _material("#c5cbbd", 0.3, false, true)
+	_m["enemy"] = _material("#965c4a")
+	_m["enemy_light"] = _material("#c47b5b")
+	_m["danger"] = _material("#e96e4e", 0.25, true, false, true)
+	_m["magic"] = _material("#a48be9", 0.2, true, false, true)
+	_m["glow"] = _material("#f8dc91", 0.2, true, false, true)
+
+func _material(hex: String, rough: float = 0.9, transparent: bool = false, metallic: bool = false, glow: bool = false) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(hex)
+	mat.roughness = rough
+	mat.metallic = 0.25 if metallic else 0.0
+	if transparent:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = Color(hex)
+		mat.emission_energy_multiplier = 0.7
+	return mat
+
+func _setup_lighting() -> void:
+	var world: WorldEnvironment = WorldEnvironment.new()
+	var env: Environment = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#b9c9b0")
+	var sky: Sky = Sky.new()
+	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#6b98ac")
+	sky_mat.sky_horizon_color = Color("#d9cba8")
+	sky_mat.ground_bottom_color = Color("#657454")
+	sky_mat.ground_horizon_color = Color("#c4b88f")
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#c6d1b3")
+	env.ambient_light_energy = 0.52
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	world.environment = env
+	add_child(world)
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48, -32, 0)
+	sun.light_color = Color("#ffe0aa")
+	sun.light_energy = 1.05
+	sun.shadow_enabled = false
+	sun.directional_shadow_max_distance = 42.0
+	add_child(sun)
+
+func _setup_terrain() -> void:
+	var base_mesh: PlaneMesh = PlaneMesh.new()
+	base_mesh.size = Vector2(100.0, 100.0)
+	var base_ground: MeshInstance3D = _instance(base_mesh, _m["earth"])
+	base_ground.name = "MeadowBase"
+	base_ground.position.y = -0.08
+	add_child(base_ground)
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var divisions: int = 64
+	var extent: float = 50.0
+	for z: int in range(divisions):
+		for x: int in range(divisions):
+			var x0: float = -extent + 2.0 * extent * float(x) / divisions
+			var x1: float = -extent + 2.0 * extent * float(x + 1) / divisions
+			var z0: float = -extent + 2.0 * extent * float(z) / divisions
+			var z1: float = -extent + 2.0 * extent * float(z + 1) / divisions
+			var a: Vector3 = _ground_point(x0, z0)
+			var b: Vector3 = _ground_point(x1, z0)
+			var c: Vector3 = _ground_point(x1, z1)
+			var d: Vector3 = _ground_point(x0, z1)
+			st.add_vertex(a); st.add_vertex(c); st.add_vertex(b)
+			st.add_vertex(a); st.add_vertex(d); st.add_vertex(c)
+	st.generate_normals()
+	var ground: MeshInstance3D = MeshInstance3D.new()
+	ground.name = "RollingMeadow"
+	ground.mesh = st.commit()
+	ground.material_override = _m["earth"]
+	add_child(ground)
+
+func _ground_point(x: float, z: float) -> Vector3:
+	return Vector3(x, 0.12 * sin(x * 0.38) * cos(z * 0.31) + 0.07 * sin(z * 0.72 + x * 0.2), z)
+
+func _setup_stream() -> void:
+	var points: Array[Vector3] = [
+		Vector3(-18, 0.01, 4.5), Vector3(-12, 0.01, 3.8), Vector3(-6, 0.01, 4.8),
+		Vector3(0, 0.01, 4.0), Vector3(6, 0.01, 5.1), Vector3(12, 0.01, 4.1), Vector3(18, 0.01, 5.0)
+	]
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i: int in range(points.size() - 1):
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[i + 1]
+		var side: Vector3 = Vector3(-(b - a).z, 0, (b - a).x).normalized() * 0.58
+		st.add_vertex(a - side); st.add_vertex(b - side); st.add_vertex(b + side)
+		st.add_vertex(a - side); st.add_vertex(b + side); st.add_vertex(a + side)
+	st.generate_normals()
+	var stream: MeshInstance3D = MeshInstance3D.new()
+	stream.name = "MeanderingStream"
+	stream.mesh = st.commit()
+	stream.material_override = _m["water"]
+	add_child(stream)
+	for i: int in range(18):
+		var ripple: MeshInstance3D = _instance(_sphere(0.22, 8, 4), _m["foam"])
+		var t: float = float(i) / 17.0
+		ripple.position = Vector3(lerpf(-16, 16, t), 0.045, 4.5 + sin(t * TAU * 1.2) * 0.5)
+		ripple.scale = Vector3(1.0, 0.035, 0.3)
+		add_child(ripple)
+
+func _setup_grass_and_flowers() -> void:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shades: Array[Color] = [Color("#a7bd76"), Color("#c0c77d"), Color("#829e60")]
+	for i: int in range(3):
+		var x: float = float(i - 1) * 0.09
+		st.set_color(shades[i])
+		st.add_vertex(Vector3(x, 0, 0))
+		st.add_vertex(Vector3(x + float(i - 1) * 0.08, 0.34, 0.02))
+		st.add_vertex(Vector3(x + 0.1, 0, 0))
+	st.generate_normals()
+	var blade: ArrayMesh = st.commit()
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = blade
+	mm.instance_count = 1500
+	for i: int in range(1500):
+		var p: Vector3 = _random_position()
+		var basis: Basis = Basis(Vector3.UP, _rng.randf_range(0, TAU)).scaled(Vector3.ONE * _rng.randf_range(0.7, 1.35))
+		mm.set_instance_transform(i, Transform3D(basis, p))
+	var grass: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	grass.name = "GrassTufts"
+	grass.multimesh = mm
+	grass.material_override = _m["grass"]
+	add_child(grass)
+	var flower_mats: Array[Material] = [_m["gold"], _m["blue"], _m["pink"]]
+	for i: int in range(95):
+		var p: Vector3 = _random_position()
+		var stem: MeshInstance3D = _instance(_cylinder(0.018, 0.34, 5), _m["leaf"])
+		stem.position = p + Vector3(0, 0.17, 0)
+		add_child(stem)
+		var bloom: MeshInstance3D = _instance(_sphere(0.095, 7, 4), flower_mats[i % 3])
+		bloom.position = p + Vector3(0, 0.37, 0)
+		bloom.scale.y = 0.58
+		add_child(bloom)
+
+func _setup_trees() -> void:
+	for i: int in range(TREE_POSITIONS.size()):
+		var tree: Node3D = Node3D.new()
+		tree.name = "Oak_%02d" % i
+		tree.position = TREE_POSITIONS[i]
+		add_child(tree)
+		var h: float = _rng.randf_range(2.4, 3.5)
+		var trunk: MeshInstance3D = _instance(_cylinder(0.2, h, 7), _m["bark"])
+		trunk.position.y = h * 0.5
+		tree.add_child(trunk)
+		for branch_i: int in range(3):
+			var branch: MeshInstance3D = _instance(_cylinder(0.07, 0.95, 6), _m["bark2"])
+			branch.position = Vector3(_rng.randf_range(-0.4, 0.4), h * 0.65, 0)
+			branch.rotation_degrees.z = _rng.randf_range(-48, 48)
+			tree.add_child(branch)
+		for crown_i: int in range(5):
+			var foliage: MeshInstance3D = _instance(_sphere(1.0, 10, 6), [_m["leaf"], _m["leaf2"], _m["leaf3"]][crown_i % 3])
+			foliage.position = Vector3(_rng.randf_range(-0.75, 0.75), h + _rng.randf_range(-0.2, 0.9), _rng.randf_range(-0.65, 0.65))
+			foliage.scale = Vector3(_rng.randf_range(0.72, 1.08), _rng.randf_range(0.62, 0.92), _rng.randf_range(0.72, 1.0))
+			tree.add_child(foliage)
+
+func _setup_ruins_and_stones() -> void:
+	var ruin: Node3D = Node3D.new()
+	ruin.name = "AncientWaygate"
+	ruin.position = Vector3(1, 0, -7)
+	add_child(ruin)
+	for side: float in [-1.35, 1.35]:
+		var pillar: MeshInstance3D = _instance(_box(Vector3(0.55, 3.1, 0.62)), _m["stone"])
+		pillar.position = Vector3(side, 1.55, 0)
+		ruin.add_child(pillar)
+		var capital: MeshInstance3D = _instance(_box(Vector3(0.85, 0.28, 0.88)), _m["stone2"])
+		capital.position = Vector3(side, 3.18, 0)
+		ruin.add_child(capital)
+	var lintel: MeshInstance3D = _instance(_box(Vector3(3.45, 0.5, 0.75)), _m["stone2"])
+	lintel.position.y = 3.5
+	ruin.add_child(lintel)
+	var rune: MeshInstance3D = _instance(_sphere(0.48, 8, 5), _m["glow"])
+	rune.position = Vector3(0, 3.48, -0.42)
+	rune.scale = Vector3(0.48, 0.62, 0.25)
+	ruin.add_child(rune)
+	for i: int in range(5):
+		var paving: MeshInstance3D = _instance(_box(Vector3(0.85, 0.12, 0.72)), _m["stone"] if i % 2 == 0 else _m["stone_dark"])
+		paving.position = Vector3(-1.8 + i * 0.9, 0.08, 1.1)
+		ruin.add_child(paving)
+	for i: int in range(38):
+		var p: Vector3 = _random_position()
+		if absf(p.z - 4.5) < 1.8 or p.distance_to(Vector3(1, 0, -7)) < 3.0:
+			continue
+		var rock: MeshInstance3D = _instance(_sphere(0.5, 7, 4), _m["stone"] if i % 3 != 0 else _m["stone_dark"])
+		rock.position = p + Vector3(0, 0.16, 0)
+		rock.scale = Vector3(_rng.randf_range(0.25, 0.75), _rng.randf_range(0.18, 0.42), _rng.randf_range(0.28, 0.65))
+		rock.rotation_degrees.y = _rng.randf_range(0, 180)
+		add_child(rock)
+
+func _setup_player() -> void:
+	_player = CharacterBody3D.new()
+	_player.name = "Player"
+	_player.position = Vector3(-2, 0, 0)
+	add_child(_player)
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	var capsule_shape: CapsuleShape3D = CapsuleShape3D.new()
+	capsule_shape.radius = 0.38
+	capsule_shape.height = 1.55
+	collision.shape = capsule_shape
+	collision.position.y = 0.78
+	_player.add_child(collision)
+	var body: MeshInstance3D = _instance(_capsule(0.38, 1.1), _m["player"])
+	body.position.y = 0.92
+	_player.add_child(body)
+	var tunic: MeshInstance3D = _instance(_sphere(0.4, 9, 5), _m["cloth"])
+	tunic.position.y = 0.92
+	tunic.scale = Vector3(1, 0.72, 0.8)
+	_player.add_child(tunic)
+	var head: MeshInstance3D = _instance(_sphere(0.27, 9, 5), _m["stone2"])
+	head.position.y = 1.68
+	_player.add_child(head)
+	var cloak: MeshInstance3D = _instance(_box(Vector3(0.52, 0.72, 0.12)), _m["enemy_light"])
+	cloak.position = Vector3(0, 0.98, 0.28)
+	_player.add_child(cloak)
+	var sword: MeshInstance3D = _instance(_box(Vector3(0.1, 0.78, 0.12)), _m["metal"])
+	sword.position = Vector3(0.48, 0.92, -0.18)
+	sword.rotation_degrees.z = -18
+	_player.add_child(sword)
+
+func _setup_enemy() -> void:
+	_enemy = Node3D.new()
+	_enemy.name = "MossGuardian"
+	_enemy.position = Vector3(3.5, 0, 0)
+	add_child(_enemy)
+	var body: MeshInstance3D = _instance(_capsule(0.55, 1.45), _m["enemy"])
+	body.position.y = 1.05
+	_enemy.add_child(body)
+	var shoulders: MeshInstance3D = _instance(_sphere(0.66, 9, 5), _m["enemy_light"])
+	shoulders.position.y = 1.55
+	shoulders.scale = Vector3(1, 0.55, 0.78)
+	_enemy.add_child(shoulders)
+	var head: MeshInstance3D = _instance(_sphere(0.34, 8, 5), _m["stone_dark"])
+	head.position.y = 2
+	_enemy.add_child(head)
+	for side: float in [-0.22, 0.22]:
+		var eye: MeshInstance3D = _instance(_sphere(0.07, 7, 4), _m["danger"])
+		eye.position = Vector3(side, 2.04, -0.29)
+		_enemy.add_child(eye)
+	_telegraph = _instance(_torus(1.55, 1.49), _m["danger"])
+	_telegraph.position.y = 0.06
+	_telegraph.rotation_degrees.x = 0
+	_telegraph.visible = false
+	_enemy.add_child(_telegraph)
+
+func _setup_camera() -> void:
+	_camera = Camera3D.new()
+	_camera.name = "IsometricCamera"
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.size = 17.5
+	_camera.position = Vector3(10, 26, 10)
+	_camera.current = true
+	add_child(_camera)
+	_update_camera(0.0)
+
+func _update_camera(delta: float) -> void:
+	if _camera == null or _player == null:
+		return
+	var focus: Vector3 = _player.global_position + Vector3(0, 0.5, 0)
+	var desired: Vector3 = focus + Vector3(10, 26, 10)
+	_camera.global_position = _camera.global_position.lerp(desired, minf(1.0, delta * 4.0))
+	_camera.look_at(focus, Vector3.UP)
+
+func _setup_hud() -> void:
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.name = "BenchmarkHUD"
+	add_child(layer)
+	_hud = Label.new()
+	_hud.position = Vector2(22, 18)
+	_hud.add_theme_font_size_override("font_size", 17)
+	_hud.add_theme_color_override("font_color", Color("#fff1ce"))
+	_hud.add_theme_color_override("font_shadow_color", Color("#293c32"))
+	_hud.add_theme_constant_override("shadow_offset_x", 2)
+	_hud.add_theme_constant_override("shadow_offset_y", 2)
+	layer.add_child(_hud)
+	_status = Label.new()
+	_status.position = Vector2(22, 92)
+	_status.add_theme_font_size_override("font_size", 15)
+	_status.add_theme_color_override("font_color", Color("#f6d98c"))
+	layer.add_child(_status)
+
+func _process(delta: float) -> void:
+	_attack_cd = maxf(0, _attack_cd - delta)
+	_spell_cd = maxf(0, _spell_cd - delta)
+	_enemy_cd = maxf(0, _enemy_cd - delta)
+	_update_enemy(delta)
+	_update_camera(delta)
+	_samples.append(delta)
+	if _samples.size() > 120:
+		_samples.pop_front()
+	var average: float = 0
+	for sample: float in _samples:
+		average += sample
+	average /= maxf(1.0, float(_samples.size()))
+	_hud.text = "PROJECT ARPG  |  M1 VISUAL BENCHMARK\nWASD Move    SPACE Strike    Q Arcane Bolt"
+	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS" % [roundi(_player_hp), roundi(_enemy_hp), 1.0 / maxf(average, 0.0001)]
+	if _enemy_hp <= 0:
+		_status.text += "\nGuardian defeated — encounter complete."
+
+func _physics_process(_delta: float) -> void:
+	if _player == null:
+		return
+	var axes: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction: Vector3 = Vector3(axes.x, 0, axes.y)
+	_player.velocity = direction.normalized() * 5.5 if direction.length_squared() > 1.0 else direction * 5.5
+	_player.move_and_slide()
+	_player.global_position.x = clampf(_player.global_position.x, -16, 16)
+	_player.global_position.z = clampf(_player.global_position.z, -16, 16)
+	if direction.length_squared() > 0.01:
+		_player.rotation.y = atan2(direction.x, direction.z)
+	if Input.is_action_just_pressed("primary_attack"):
+		_basic_attack()
+	if Input.is_action_just_pressed("arcane_bolt"):
+		_cast_spell()
+
+func _basic_attack() -> void:
+	if _attack_cd > 0 or _enemy_hp <= 0:
+		return
+	_attack_cd = 0.55
+	if _player.global_position.distance_to(_enemy.global_position) <= 2.7:
+		_enemy_hp = maxf(0, _enemy_hp - 18)
+		_hit_flash()
+	else:
+		_status.text = "Strike missed — move closer."
+
+func _cast_spell() -> void:
+	if _spell_cd > 0 or _enemy_hp <= 0:
+		return
+	_spell_cd = 1.6
+	var orb: MeshInstance3D = _instance(_sphere(0.24, 9, 5), _m["magic"])
+	orb.position = _player.global_position + Vector3(0, 1.15, 0)
+	add_child(orb)
+	var tween: Tween = create_tween()
+	tween.tween_property(orb, "global_position", _enemy.global_position + Vector3(0, 1.25, 0), 0.28)
+	tween.tween_callback(_spell_hit)
+	tween.tween_callback(orb.queue_free)
+
+func _spell_hit() -> void:
+	if _enemy_hp > 0:
+		_enemy_hp = maxf(0, _enemy_hp - 32)
+		_hit_flash()
+
+func _hit_flash() -> void:
+	if _enemy_hp <= 0:
+		_enemy.visible = false
+		return
+	var flash: MeshInstance3D = _instance(_sphere(0.82, 8, 5), _m["glow"])
+	flash.position = _enemy.position + Vector3(0, 1.1, 0)
+	add_child(flash)
+	var tween: Tween = create_tween()
+	tween.tween_property(flash, "scale", Vector3(1.5, 1.5, 1.5), 0.18)
+	tween.tween_callback(flash.queue_free)
+
+func _update_enemy(delta: float) -> void:
+	if _enemy == null or _enemy_hp <= 0:
+		return
+	if _telegraph_active:
+		_telegraph_time += delta
+		if _telegraph_time >= 0.9:
+			_telegraph_active = false
+			_telegraph.visible = false
+			_telegraph_time = 0
+			if _player.global_position.distance_to(_enemy.global_position) < 2.7:
+				_player_hp = maxf(0, _player_hp - 12)
+	elif _enemy_cd <= 0:
+		_telegraph_active = true
+		_telegraph_time = 0
+		_enemy_cd = 3.2
+		_telegraph.visible = true
+	_enemy.rotation.y = atan2(_player.global_position.x - _enemy.global_position.x, _player.global_position.z - _enemy.global_position.z)
+
+func _random_position() -> Vector3:
+	var p: Vector3 = Vector3(_rng.randf_range(-16.5, 16.5), 0, _rng.randf_range(-15.5, 15.5))
+	if absf(p.z - 4.5) < 1.5:
+		p.z += 2.5 if p.z >= 4.5 else -2.5
+	if p.distance_to(Vector3(-2, 0, 0)) < 2.4 or p.distance_to(Vector3(3.5, 0, 0)) < 2.5:
+		p.x += 5
+	return p
+
+func _instance(mesh: Mesh, material: Material) -> MeshInstance3D:
+	var instance: MeshInstance3D = MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	return instance
+
+func _sphere(radius: float, radial: int, rings: int) -> SphereMesh:
+	var mesh: SphereMesh = SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2
+	mesh.radial_segments = radial
+	mesh.rings = rings
+	return mesh
+
+func _cylinder(radius: float, height: float, segments: int) -> CylinderMesh:
+	var mesh: CylinderMesh = CylinderMesh.new()
+	mesh.top_radius = radius * 0.72
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	return mesh
+
+func _box(size: Vector3) -> BoxMesh:
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = size
+	return mesh
+
+func _capsule(radius: float, height: float) -> CapsuleMesh:
+	var mesh: CapsuleMesh = CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 9
+	mesh.rings = 5
+	return mesh
+
+func _torus(radius: float, inner_radius: float) -> TorusMesh:
+	var mesh: TorusMesh = TorusMesh.new()
+	mesh.inner_radius = inner_radius
+	mesh.outer_radius = radius
+	mesh.rings = 32
+	mesh.ring_segments = 6
+	return mesh
