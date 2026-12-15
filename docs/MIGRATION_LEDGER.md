@@ -1,6 +1,6 @@
 # Godot Migration Ledger
 
-**Status:** M0 headless editor/import and test runner verified; native visual validation pending. M2 domain foundation in progress.
+**Status:** M0 bootstrap accepted — native Godot 4.7.2 editor/runtime, GTX 970 Vulkan viewport capture, headless import and 50 domain assertions verified 2026-12-15. M2 domain foundation in progress.
 
 **Last updated:** 2026-12-15
 
@@ -15,7 +15,7 @@ This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7
 
 | Legacy area | Required behavior | Godot target | Automated evidence | Manual evidence | Status |
 |---|---|---|---|---|---|
-| M0 bootstrap | Godot project, scene conventions, typed GDScript standards, headless validation and migration controls | `godot/project.godot`, startup scene, scripts/resources/assets/tests layout | Godot 4.7.2 editor scan completed with `--quit-after 10`; 50 domain assertions pass; headless main scene exits 0 with dummy-renderer material diagnostic | Native editor/game launch, GPU rendering and human visual check pending | In progress — headless checks verified; native checks pending |
+| M0 bootstrap | Godot project, scene/input conventions, typed GDScript standards, headless validation and migration controls | `godot/project.godot`, startup scene, scripts/resources/assets/tests layout | Godot 4.7.2 editor scan; 50 assertions; native Vulkan 1.4 / Forward+ runtime exit 0 on GTX 970; clean 1280×720 engine viewport capture at `docs/evidence/m0-godot-4.7.2-gtx970.png` | Native editor opened the project and loaded `main.tscn`; GPU viewport capture reviewed. Headless dummy renderer still emits a material diagnostic, not reproduced natively. | Accepted — 2026-12-15 |
 | M2 domain/content foundation (initial slice) | Strict stable IDs, versioned authored-content headers, fail-closed catalogs, duplicate detection, deterministic diagnostics and Rust-compatible SplitMix64/encounter seed derivation | `scripts/domain/content_id.gd`, `content_definition.gd`, `content_catalog_validator.gd`, `content_catalog.gd`, `deterministic_rng.gd` | 50 GDScript assertions pass for ID/header/catalog contracts plus five known SplitMix64 outputs, bounded rolls (including u32 maximum), encounter seed derivation and zero-seed fallback | Inspector-authored Resource review pending | In progress — common foundation and RNG only; gameplay domain and persistence not ported |
 | Project foundation / Phase 0 | 3D scene, ground picking, camera and basic interaction | Bootstrap/world scene | Headless project validation + smoke test | Project opens and ground click works | Not started |
 | Navigation / Phase 1 | Click-to-move, deterministic grid A*, obstacles, retargeting, camera follow | Player, navigation domain and world scenes | Pathfinding/movement tests | Click movement, obstacles, zone bounds | Not started |

@@ -1,6 +1,6 @@
 # Godot Project Structure and Conventions
 
-**Status:** Godot 4.7.2 headless editor scan and initial domain tests verified; native visual validation pending
+**Status:** M0 accepted — Godot 4.7.2 native editor/runtime, GTX 970 GPU viewport capture, headless import and domain tests verified 2026-12-15
 
 **Last updated:** 2026-12-15
 
@@ -72,6 +72,14 @@ This is a starting organization, not a requirement to create a script or abstrac
 - Do not make deterministic rules depend on scene-tree order or physics callback order.
 - Use Resources for authored data when inspector editing and serialization benefits are appropriate; retain explicit stable IDs and catalog validation.
 
+## Naming and input conventions
+
+- Directory names, script filenames, scene filenames and Resource filenames use lowercase `snake_case`.
+- GDScript class names and scene node names use `PascalCase`.
+- Variables, functions, signals and input-action identifiers use lowercase `snake_case`; constants use `UPPER_SNAKE_CASE`.
+- Input actions are named for player intent rather than physical keys (for example, `move_to` or `primary_attack`) and are registered in the project Input Map. Add actions alongside the feature that owns them; no gameplay input actions are registered in the current bootstrap.
+- Keep scene names descriptive and role-based (for example, `main.tscn`, `benchmark_forest.tscn`); avoid generic numbered scene names.
+
 ## Scene and asset conventions
 
 - Use small scenes with clear ownership. Compose larger scenes from reusable sub-scenes.
@@ -96,12 +104,13 @@ The initial M2 domain slice includes `ContentId` parsing with the legacy `namesp
 
 The forest clearing still uses primitive meshes and flat materials only. It has no player controller, navigation, collision, input routing, enemy AI, combat, UI, save system, imported art or production lighting. It is a startup shell, not a playable or approved visual benchmark.
 
-## M0 validation still required
+## M0 validation evidence (accepted 2026-12-15)
 
-1. Confirm the installed executable reports Godot 4.7.2 Standard (not the .NET build).
-2. Open `godot/project.godot` in the editor and confirm the project imports.
-3. Run the configured main scene natively.
-4. Keep the verified headless editor scan (`godot --headless --path godot --editor --quit-after 10`) and domain test runner (`godot --headless --path godot --script res://tests/run_tests.gd`) in the local validation workflow.
-5. Inspect scene errors, resource warnings and renderer startup on the GTX 970; the headless dummy renderer currently logs a material diagnostic and is not visual evidence.
-6. Capture the initial scene and record actual camera framing/performance.
-7. Update the migration ledger only with observed evidence.
+- Godot Standard version: `4.7.2.stable.official.ed1daf0bf`.
+- Native editor opened the project and loaded the main scene and scene tree.
+- Native runtime selected Vulkan 1.4 / Forward+ on the GTX 970 and exited 0.
+- A clean 1280×720 engine-level viewport capture is stored at `docs/evidence/m0-godot-4.7.2-gtx970.png` (SHA-256: `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`).
+- Headless editor import completed; the dependency-free domain test runner passed 50 assertions.
+- The headless dummy renderer reproducibly logs `Parameter "material" is null` while exiting 0. Native Vulkan execution and engine-level viewport capture do not reproduce it. Treat it as a headless dummy-renderer diagnostic unless a native reproduction is found.
+- X11 desktop captures of the accelerated window showed vertical banding; the engine-level viewport capture was clean, isolating this to the desktop capture/compositing path.
+- M0 is accepted. The primitive forest remains a startup shell; M1 must establish visual quality and measured performance separately.

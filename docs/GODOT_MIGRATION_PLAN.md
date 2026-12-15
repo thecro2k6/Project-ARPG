@@ -1,7 +1,7 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; M0 scaffold staged on migration branch, validation pending  
-**Last updated:** 2026-12-14
+**Status:** Approved direction; M0 bootstrap accepted on the migration branch (native Godot 4.7.2 editor/runtime and headless checks verified 2026-12-15)
+**Last updated:** 2026-12-15
 
 ## 1. Objective
 
@@ -50,13 +50,24 @@ If the Rust implementation conflicts with an approved decision or phase contract
 ## 6. Milestones
 
 ### M0 — Bootstrap and migration controls
-**State:** In progress — Godot 4.7.2 headless editor scan and domain test runner verified; native editor/game visual checks remain pending.
+**State:** Accepted — editor, native runtime, GPU viewport capture, headless import and domain test runner verified 2026-12-15.
 
-Deliver repository inventory and current branch/working-tree status; Godot 4.7.2 Standard project with exact version recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench.
+Delivered the repository inventory and branch/working-tree baseline; Godot 4.7.2 Standard project; statically typed GDScript conventions; folder, scene, node and input naming conventions; headless import/project validation; a dependency-free test harness; and a migration ledger covering the legacy feature areas. The Rust reference and root workbench were not modified.
 
 Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene remains primitive-only and is not a playable or approved visual benchmark.
 
-Exit evidence: Godot opens the project, headless import/check succeeds, minimal test harness runs, and repository boundaries are documented. Version, commands and outputs must be recorded. Current evidence: Godot `4.7.2.stable.official.ed1daf0bf`; `godot --headless --path godot --editor --quit-after 10` completed the editor scan; `godot --headless --path godot --script res://tests/run_tests.gd` passed 50 assertions. A headless main-scene run exited 0 but emitted a dummy-renderer material diagnostic. Native editor/game launch and GPU/visual checks remain pending.
+**Acceptance evidence (2026-12-15):**
+- Godot executable: `4.7.2.stable.official.ed1daf0bf` (Standard build).
+- Native editor: opened `godot/project.godot`; editor window title showed `main.tscn - Project ARPG`; scene tree and resources loaded.
+- Native runtime: `godot --path godot --verbose --quit-after 10` exited 0 using Vulkan 1.4 / Forward+ on NVIDIA GeForce GTX 970. Main scene, forest scene and both scripts loaded; no native material/parser/resource error was emitted.
+- GPU viewport capture: 1280×720 PNG at `docs/evidence/m0-godot-4.7.2-gtx970.png`; SHA-256 `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`. The engine-level viewport capture is clean. Vertical banding appeared only in X11 desktop/window captures and was absent from the viewport image, identifying that artefact as an X11 capture/compositing-path issue rather than scene output.
+- Headless import: `godot --headless --path godot --editor --quit-after 10` completed successfully.
+- Domain tests: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures.
+- Headless runtime: exits 0 but reproducibly logs `Parameter "material" is null` from `servers/rendering/dummy/storage/material_storage.cpp`. This diagnostic was not reproduced in the native Vulkan runtime or GPU viewport capture; it is recorded as a dummy-renderer-only diagnostic, not a native rendering blocker.
+- Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
+- Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
+
+M0 is accepted. M1 remains not started and must independently pass its visual/performance acceptance gate; M0 acceptance does not approve the primitive forest as final art or select a renderer for production.
 
 ### M1 — Visual benchmark
 Build a compact isometric forest clearing with terrain, grass, flowers, trees, rocks, stream and ancient stonework; one player placeholder; one enemy placeholder with readable telegraph; one basic attack and one magical ability; camera, lighting, shadows, materials and colour treatment aligned with ART_DIRECTION.md. Use original or legally usable temporary assets. Capture performance on GTX 970 where possible.
