@@ -54,7 +54,7 @@ If the Rust implementation conflicts with an approved decision or phase contract
 
 Delivered the repository inventory and branch/working-tree baseline; Godot 4.7.2 Standard project; statically typed GDScript conventions; folder, scene, node and input naming conventions; headless import/project validation; a dependency-free test harness; and a migration ledger covering the legacy feature areas. The Rust reference and root workbench were not modified.
 
-Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene remains primitive-only and is not a playable or approved visual benchmark.
+Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene has since become the M1 procedural playable benchmark; it remains temporary low-poly art and is not visually approved.
 
 **Acceptance evidence (2026-12-15):**
 - Godot executable: `4.7.2.stable.official.ed1daf0bf` (Standard build).
@@ -72,17 +72,19 @@ M0 is accepted. M1 is in progress and must independently pass its visual/perform
 ### M1 — Visual benchmark
 **State:** In progress — first deterministic procedural playable slice implemented and captured on the GTX 970; visual approval and sustained performance review remain outstanding.
 
-The current scene builds a rolling meadow base, MultiMesh grass tufts, wildflowers, eight clustered-canopy trees, a curved stream, an ancient stone waygate, paving and scattered rocks. It includes a CharacterBody3D player with WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
+The current scene builds a rolling meadow base with 90 coloured MultiMesh detail patches, vertex-coloured grass tufts, wildflowers, eight irregular clustered-canopy trees with root flares/highlights, a curved stream, a trimmed/moss-accented ancient stone waygate, paving and faceted scattered rocks. It includes a CharacterBody3D player with WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
 
-**Initial evidence (2026-12-15):**
+**Initial and refinement evidence (2026-12-15):**
 - Native Godot 4.7.2 Standard, Vulkan 1.4 / Forward+, NVIDIA GTX 970.
 - 1280×720 engine-level viewport capture: `docs/evidence/m1-procedural-benchmark-gtx970.png`.
 - Short warm-up capture: 100 FPS observed, 96,284,928 bytes video memory reported by Godot, 431 render objects, 225 draw calls and 30,370 primitives. This is a single short observation, not sustained performance certification or a 1% low measurement.
-- Runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50; test passed.
+- Initial runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50.
+- Refinement capture: `docs/evidence/m1-procedural-refinement-gtx970.png`; 100 FPS observed, 96,310,048 bytes video memory reported by Godot, 481 render objects, 275 draw calls and 36,236 primitives. Single short capture only.
+- Refinement smoke test: visual-structure assertions for 90-patch MultiMesh and grass vertex-colour material, plus movement/melee/spell checks — 0 failures.
 - Existing M2 domain runner remains at 50 assertions, 0 failures.
 - Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
-Known visual debt: current assets are low-poly placeholders rather than hand-painted production art; directional shadows are disabled after the first pass produced distracting dithered shadow artefacts; foliage/terrain/water/ruin materials and silhouettes still need artistic review. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
+Known visual debt: the refinement adds colour breakup, more irregular foliage/rocks and waygate detail, but the result remains low-poly placeholders rather than hand-painted production art; directional shadows are disabled after the first pass produced distracting dithered shadow artefacts; terrain/water/material treatment and character silhouettes still need artistic review. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
 
 Exit evidence: visual review confirms intended style/readability; sustained performance and renderer trade-offs are recorded. Do not expand production art before this gate.
 

@@ -49,3 +49,33 @@ This is a short, single-run observation, not a sustained benchmark. The 100 FPS 
 - The short FPS reading is not a final performance sign-off.
 
 **Milestone state:** M1 in progress. Visual approval and sustained performance review remain outstanding.
+
+
+## Procedural refinement pass (2026-12-15)
+
+**Image:** `m1-procedural-refinement-gtx970.png`
+**SHA-256:** `e4a11d656a32c47cfc2654d851672ef7913e177eac26e825be612f9810884b43`
+
+The first visual refinement remains intentionally geometry-only and deterministic:
+
+- Added 90 low-profile meadow colour/detail patches through one MultiMesh batch, with per-instance colour variation.
+- Enabled vertex colours on the grass material so the existing blade mesh displays its three authored green tones.
+- Added root flares and a wider, more irregular seven-cluster canopy to each tree, plus small foliage highlight clusters.
+- Added waygate footing blocks, inset stone trim and restrained moss patches.
+- Reduced rock mesh radial/ring resolution to create more varied faceted silhouettes without adding texture assets.
+
+### Refined capture metrics
+
+| Metric | Initial capture | Refined capture |
+|---|---:|---:|
+| FPS at capture | 100 | 100 |
+| Video memory reported by Godot | 96,284,928 bytes | 96,310,048 bytes |
+| Render objects | 431 | 481 |
+| Draw calls | 225 | 275 |
+| Primitives | 30,370 | 36,236 |
+
+The refined capture was produced on the native GTX 970 Vulkan Forward+ renderer at 1280×720 after a 2.4-second warm-up. The additional 50 draw calls are expected from extra tree/ruin detail; the meadow patch batch itself is a single MultiMesh draw. These remain short single-run observations, not sustained performance certification.
+
+The M1 smoke test now also checks for the meadow detail MultiMesh, its bounded instance count, and vertex-colour use by grass. It passed with zero failures. Movement and combat smoke checks remain intact.
+
+The pass improves shape variation and colour breakup but does not solve the user's visual-art acceptance concern: the result remains low-poly procedural placeholder art. Hand-painted materials, production meshes, foliage texture detail, character art, and final lighting remain deferred until after the migration as requested.

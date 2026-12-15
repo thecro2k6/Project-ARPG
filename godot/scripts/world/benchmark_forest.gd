@@ -57,6 +57,11 @@ func _bind_key(action: String, keycode: Key) -> void:
 func _setup_materials() -> void:
 	_m["earth"] = _material("#6d874f")
 	_m["grass"] = _material("#a7bd76")
+	(_m["grass"] as StandardMaterial3D).vertex_color_use_as_albedo = true
+	_m["ground_detail"] = _material("#8fa66a")
+	(_m["ground_detail"] as StandardMaterial3D).vertex_color_use_as_albedo = true
+	_m["moss"] = _material("#66865a")
+	_m["stone_trim"] = _material("#e0d0a8")
 	_m["leaf"] = _material("#547b4c")
 	_m["leaf2"] = _material("#7fa45b")
 	_m["leaf3"] = _material("#b0b96c")
@@ -151,6 +156,26 @@ func _setup_terrain() -> void:
 	ground.material_override = _m["earth"]
 	add_child(ground)
 
+	var patch_mesh: SphereMesh = _sphere(1.0, 7, 3)
+	var patches: MultiMesh = MultiMesh.new()
+	patches.transform_format = MultiMesh.TRANSFORM_3D
+	patches.use_colors = true
+	patches.mesh = patch_mesh
+	patches.instance_count = 90
+	var patch_colors: Array[Color] = [Color("#91a968"), Color("#78965c"), Color("#b0b879"), Color("#9ba96b")]
+	for i: int in range(patches.instance_count):
+		var p: Vector3 = _random_position()
+		var scale_x: float = _rng.randf_range(0.55, 1.65)
+		var scale_z: float = _rng.randf_range(0.45, 1.25)
+		var patch_basis: Basis = Basis(Vector3.UP, _rng.randf_range(0, TAU)).scaled(Vector3(scale_x, 0.012, scale_z))
+		patches.set_instance_transform(i, Transform3D(patch_basis, _ground_point(p.x, p.z) + Vector3(0, 0.025, 0)))
+		patches.set_instance_color(i, patch_colors[_rng.randi_range(0, patch_colors.size() - 1)])
+	var patch_instance: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	patch_instance.name = "MeadowDetailPatches"
+	patch_instance.multimesh = patches
+	patch_instance.material_override = _m["ground_detail"]
+	add_child(patch_instance)
+
 func _ground_point(x: float, z: float) -> Vector3:
 	return Vector3(x, 0.12 * sin(x * 0.38) * cos(z * 0.31) + 0.07 * sin(z * 0.72 + x * 0.2), z)
 
@@ -223,6 +248,9 @@ func _setup_trees() -> void:
 		tree.position = TREE_POSITIONS[i]
 		add_child(tree)
 		var h: float = _rng.randf_range(2.4, 3.5)
+		var root_flare: MeshInstance3D = _instance(_cylinder(0.34, 0.48, 7), _m["bark2"])
+		root_flare.position.y = 0.24
+		tree.add_child(root_flare)
 		var trunk: MeshInstance3D = _instance(_cylinder(0.2, h, 7), _m["bark"])
 		trunk.position.y = h * 0.5
 		tree.add_child(trunk)
@@ -231,11 +259,16 @@ func _setup_trees() -> void:
 			branch.position = Vector3(_rng.randf_range(-0.4, 0.4), h * 0.65, 0)
 			branch.rotation_degrees.z = _rng.randf_range(-48, 48)
 			tree.add_child(branch)
-		for crown_i: int in range(5):
-			var foliage: MeshInstance3D = _instance(_sphere(1.0, 10, 6), [_m["leaf"], _m["leaf2"], _m["leaf3"]][crown_i % 3])
-			foliage.position = Vector3(_rng.randf_range(-0.75, 0.75), h + _rng.randf_range(-0.2, 0.9), _rng.randf_range(-0.65, 0.65))
-			foliage.scale = Vector3(_rng.randf_range(0.72, 1.08), _rng.randf_range(0.62, 0.92), _rng.randf_range(0.72, 1.0))
+		for crown_i: int in range(7):
+			var foliage: MeshInstance3D = _instance(_sphere(1.0, 8, 4), [_m["leaf"], _m["leaf2"], _m["leaf3"]][crown_i % 3])
+			foliage.position = Vector3(_rng.randf_range(-0.88, 0.88), h + _rng.randf_range(-0.35, 0.95), _rng.randf_range(-0.78, 0.78))
+			foliage.scale = Vector3(_rng.randf_range(0.68, 1.12), _rng.randf_range(0.58, 0.9), _rng.randf_range(0.68, 1.08))
 			tree.add_child(foliage)
+		for highlight_i: int in range(3):
+			var leaf_highlight: MeshInstance3D = _instance(_sphere(0.34, 7, 3), _m["leaf3"])
+			leaf_highlight.position = Vector3(_rng.randf_range(-0.85, 0.85), h + _rng.randf_range(0.25, 1.05), _rng.randf_range(-0.75, 0.75))
+			leaf_highlight.scale = Vector3(1.0, 0.72, 0.9)
+			tree.add_child(leaf_highlight)
 
 func _setup_ruins_and_stones() -> void:
 	var ruin: Node3D = Node3D.new()
@@ -243,9 +276,19 @@ func _setup_ruins_and_stones() -> void:
 	ruin.position = Vector3(1, 0, -7)
 	add_child(ruin)
 	for side: float in [-1.35, 1.35]:
+		var footing: MeshInstance3D = _instance(_box(Vector3(0.82, 0.28, 0.9)), _m["stone_dark"])
+		footing.position = Vector3(side, 0.14, 0)
+		ruin.add_child(footing)
 		var pillar: MeshInstance3D = _instance(_box(Vector3(0.55, 3.1, 0.62)), _m["stone"])
 		pillar.position = Vector3(side, 1.55, 0)
 		ruin.add_child(pillar)
+		var inset: MeshInstance3D = _instance(_box(Vector3(0.59, 1.95, 0.08)), _m["stone_trim"])
+		inset.position = Vector3(side, 1.55, -0.33)
+		ruin.add_child(inset)
+		var moss_patch: MeshInstance3D = _instance(_sphere(0.28, 7, 3), _m["moss"])
+		moss_patch.position = Vector3(side * 0.88, 0.42, -0.34)
+		moss_patch.scale = Vector3(1.3, 0.35, 0.5)
+		ruin.add_child(moss_patch)
 		var capital: MeshInstance3D = _instance(_box(Vector3(0.85, 0.28, 0.88)), _m["stone2"])
 		capital.position = Vector3(side, 3.18, 0)
 		ruin.add_child(capital)
@@ -264,7 +307,7 @@ func _setup_ruins_and_stones() -> void:
 		var p: Vector3 = _random_position()
 		if absf(p.z - 4.5) < 1.8 or p.distance_to(Vector3(1, 0, -7)) < 3.0:
 			continue
-		var rock: MeshInstance3D = _instance(_sphere(0.5, 7, 4), _m["stone"] if i % 3 != 0 else _m["stone_dark"])
+		var rock: MeshInstance3D = _instance(_sphere(0.5, 6, 3), _m["stone"] if i % 3 != 0 else _m["stone_dark"])
 		rock.position = p + Vector3(0, 0.16, 0)
 		rock.scale = Vector3(_rng.randf_range(0.25, 0.75), _rng.randf_range(0.18, 0.42), _rng.randf_range(0.28, 0.65))
 		rock.rotation_degrees.y = _rng.randf_range(0, 180)

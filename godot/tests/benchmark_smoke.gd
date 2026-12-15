@@ -32,6 +32,11 @@ func _run() -> void:
 	_check(enemy != null, "enemy actor should be present")
 	_check(world.get_node_or_null("IsometricCamera") is Camera3D, "isometric camera should be present")
 	_check(world.get_node_or_null("BenchmarkHUD") is CanvasLayer, "benchmark HUD should be present")
+	var detail_patches: MultiMeshInstance3D = world.get_node_or_null("MeadowDetailPatches") as MultiMeshInstance3D
+	_check(detail_patches != null, "meadow should include deterministic detail patches")
+	_check(detail_patches != null and detail_patches.multimesh != null and detail_patches.multimesh.instance_count >= 50, "meadow detail patches should use a bounded MultiMesh batch")
+	var grass: MultiMeshInstance3D = world.get_node_or_null("GrassTufts") as MultiMeshInstance3D
+	_check(grass != null and grass.material_override is StandardMaterial3D and (grass.material_override as StandardMaterial3D).vertex_color_use_as_albedo, "grass should display per-blade vertex colour variation")
 
 	if player != null and enemy != null:
 		var start: Vector3 = player.global_position
