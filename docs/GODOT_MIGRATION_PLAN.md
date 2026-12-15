@@ -50,13 +50,13 @@ If the Rust implementation conflicts with an approved decision or phase contract
 ## 6. Milestones
 
 ### M0 — Bootstrap and migration controls
-**State:** Scaffold staged; local validation pending.
+**State:** In progress — Godot 4.7.2 headless editor scan and domain test runner verified; native editor/game visual checks remain pending.
 
 Deliver repository inventory and current branch/working-tree status; Godot 4.7.2 Standard project with exact version recorded; GDScript typing, folder/scene naming and input conventions; headless import/project validation and a minimal test harness; migration ledger mapping every existing feature/system to Not started, In progress, Verified or Accepted. Do not modify the Rust reference or root workbench.
 
-Initial scaffold now includes `godot/project.godot`, main and forest benchmark scenes, a typed GDScript bootstrap/camera pair, and documented scripts/resources/assets/tests directories. The forest scene uses only primitive meshes and flat materials. It is not a playable benchmark result.
+Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene remains primitive-only and is not a playable or approved visual benchmark.
 
-Exit evidence: Godot opens the project, headless import/check succeeds, minimal test harness runs, and repository boundaries are documented. Version, commands and outputs must be recorded.
+Exit evidence: Godot opens the project, headless import/check succeeds, minimal test harness runs, and repository boundaries are documented. Version, commands and outputs must be recorded. Current evidence: Godot `4.7.2.stable.official.ed1daf0bf`; `godot --headless --path godot --editor --quit-after 10` completed the editor scan; `godot --headless --path godot --script res://tests/run_tests.gd` passed 50 assertions. A headless main-scene run exited 0 but emitted a dummy-renderer material diagnostic. Native editor/game launch and GPU/visual checks remain pending.
 
 ### M1 — Visual benchmark
 Build a compact isometric forest clearing with terrain, grass, flowers, trees, rocks, stream and ancient stonework; one player placeholder; one enemy placeholder with readable telegraph; one basic attack and one magical ability; camera, lighting, shadows, materials and colour treatment aligned with ART_DIRECTION.md. Use original or legally usable temporary assets. Capture performance on GTX 970 where possible.
@@ -64,6 +64,8 @@ Build a compact isometric forest clearing with terrain, grass, flowers, trees, r
 Exit evidence: visual review confirms intended style/readability; measured performance and renderer trade-offs are recorded. Do not expand production art before this gate.
 
 ### M2 — Domain, content and persistence foundation
+**State:** In progress — stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup and bit-compatible SplitMix64/encounter seed derivation are implemented; gameplay primitives and persistence remain outstanding.
+
 Port stable IDs, deterministic primitives, resource catalogs, validation, explicit save DTOs, schema versioning, atomic writes and migrations. Build tests before connecting all systems to scene UI/runtime.
 
 ### M3 — Player, camera and navigation

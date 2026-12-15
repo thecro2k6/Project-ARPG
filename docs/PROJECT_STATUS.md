@@ -1,7 +1,8 @@
 # Project Status
 
-**As of:** 2026-12-14  
-**Current milestone:** M0 Godot bootstrap — **In progress** (scaffold committed on `migration/godot-gdscript-warm-fantasy`; editor/runtime validation pending).
+**As of:** 2026-12-15
+
+**Current milestone:** M0 Godot bootstrap — **In progress** (Godot 4.7.2 headless editor scan and 50 domain assertions pass; native visual validation remains pending).
 
 > **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. No Godot migration milestone or feature phase is currently accepted.
 
@@ -9,7 +10,7 @@
 
 - Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- First milestone: M0 repository inspection and Godot bootstrap; initial project structure and primitive forest scene are staged on the migration branch. M1 visual benchmark follows after editor validation.
+- Migration state: M0 headless editor/import and dependency-free test runner have passed; M2 has stable-ID/content-header/catalog validation and a Rust-compatible deterministic RNG slice. M1 visual benchmark and all gameplay/persistence ports remain incomplete.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
@@ -18,12 +19,11 @@
 
 ## Immediate next steps
 
-1. Inspect the current repository and local PC state before creating the Godot project.
-2. Create the Godot 4.7 GDScript project without modifying or deleting the Rust reference or root workbench.
-3. Use the installed Godot 4.7.2 Standard baseline and establish typed GDScript, scene, resource, test and headless-validation conventions. Evaluate Godot 4.8 only near completion behind a separate-branch regression gate.
-4. Build the M1 warm-fantasy visual benchmark scene and evaluate it on the GTX 970.
-5. Create a feature-by-feature migration ledger; port gameplay contracts in the order defined by docs/GODOT_MIGRATION_PLAN.md.
-6. Resolve the root workbench disposition separately before any removal or consolidation.
+1. Complete M0 native editor/project review and investigate the headless dummy-renderer material diagnostic; do not mistake headless success for GPU validation.
+2. Expand M2: port deterministic domain primitives, typed content definitions/catalog validation, and save DTO/schema foundations before runtime integration.
+3. Build the M1 warm-fantasy visual benchmark on the GTX 970 before committing to production art or renderer settings.
+4. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
+5. Keep the root workbench separate until its disposition is explicitly decided.
 
 # Project Status
 

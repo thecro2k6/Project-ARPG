@@ -1,7 +1,8 @@
 # Godot Project Structure and Conventions
 
-**Status:** Initial scaffold committed on `migration/godot-gdscript-warm-fantasy`; editor validation pending  
-**Last updated:** 2026-12-14
+**Status:** Godot 4.7.2 headless editor scan and initial domain tests verified; native visual validation pending
+
+**Last updated:** 2026-12-15
 
 ## Approved runtime
 
@@ -89,16 +90,18 @@ This is a starting organization, not a requirement to create a script or abstrac
 - GTX 970 4 GB VRAM and 16 GB RAM are important constraints. 1080p/60 FPS remains provisional.
 - The first scene is only a primitive visual shell. It is not a final art benchmark or approved renderer decision.
 
-## Current scaffold limitations
+## Current implementation status
 
-The forest clearing uses primitive meshes and flat materials only. It has no player controller, navigation, collision, input routing, enemy AI, combat, UI, save system, imported art or production lighting. It exists to establish project loading and an initial framing target, not to represent a playable milestone.
+The initial M2 domain slice includes `ContentId` parsing with the legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` that matches the legacy Rust sequence and encounter seed derivation. A dependency-free `SceneTree` test runner currently passes 50 assertions across these contracts. This does not yet port domain combat, navigation, inventory, progression, campaign or persistence.
+
+The forest clearing still uses primitive meshes and flat materials only. It has no player controller, navigation, collision, input routing, enemy AI, combat, UI, save system, imported art or production lighting. It is a startup shell, not a playable or approved visual benchmark.
 
 ## M0 validation still required
 
 1. Confirm the installed executable reports Godot 4.7.2 Standard (not the .NET build).
 2. Open `godot/project.godot` in the editor and confirm the project imports.
 3. Run the configured main scene natively.
-4. Run the verified headless project/editor check and record exact command/output.
-5. Inspect scene errors, resource warnings and renderer startup on the GTX 970.
+4. Keep the verified headless editor scan (`godot --headless --path godot --editor --quit-after 10`) and domain test runner (`godot --headless --path godot --script res://tests/run_tests.gd`) in the local validation workflow.
+5. Inspect scene errors, resource warnings and renderer startup on the GTX 970; the headless dummy renderer currently logs a material diagnostic and is not visual evidence.
 6. Capture the initial scene and record actual camera framing/performance.
 7. Update the migration ledger only with observed evidence.

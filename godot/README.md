@@ -1,36 +1,44 @@
 # Project ARPG — Godot Runtime
 
-New runtime scaffold for the approved migration to **Godot 4.7.2 Standard + statically typed GDScript 2.0**.
+Approved migration target: **Godot 4.7.2 Standard + statically typed GDScript 2.0**.
 
 ## Engine baseline
 
 - Required development/runtime baseline: Godot **4.7.2 Standard**.
-- Scripting: statically typed GDScript 2.0.
 - Godot .NET/C# is explicitly excluded; the .NET SDK is not a project dependency.
-- Godot 4.8 Standard may be evaluated near completion through a separate compatibility/regression gate. It is not a development target during the migration.
+- Godot 4.8 Standard may be evaluated near completion through a separate compatibility/regression gate.
+- Renderer selection remains deferred until the GTX 970 4 GB visual/performance benchmark.
 
 ## Current state
 
-- Project configuration and a minimal scene hierarchy are staged.
-- Startup scene: primitive-only warm-fantasy forest benchmark shell.
-- No production art, gameplay systems, save system, navigation, combat, inventory or progression have been ported.
-- Renderer selection is deferred pending the GTX 970 4 GB benchmark.
-- No external GDScript test framework or plugin has been added.
-- Local editor import, native launch and headless validation remain pending.
+- The project imports through the Godot 4.7.2 headless editor scan.
+- The primitive warm-fantasy forest scene starts in a headless runtime smoke test; the dummy headless renderer emits a material diagnostic, so this is not visual/GPU validation.
+- Initial M2 domain port: stable `ContentId`, common `ContentDefinition` Resource header, deterministic `ContentCatalogValidator` and fail-closed `ContentCatalog` lookup.
+- Dependency-free test runner currently passes 50 assertions covering ID parsing, namespace validation, content headers, duplicate rejection, deterministic diagnostics, catalog lookup, SplitMix64 output parity, bounded rolls and encounter seed derivation.
+- Gameplay, navigation, combat, inventory, progression, campaign, persistence and production art are not yet ported.
+- `game/` remains the untouched Rust/Bevy behavioral reference. The root workbench remains separate.
 
-Open this directory as a Godot project. The entry point is `project.godot`; the configured main scene is `scenes/main/main.tscn`.
+## Validation on the development PC
 
-Do not claim the project has been editor-imported or run until it has actually been checked on the development PC. Record the exact executable version and validation output.
+Executable: `godot --version` → `4.7.2.stable.official.ed1daf0bf`.
+
+```sh
+godot --headless --path godot --editor --quit-after 10
+godot --headless --path godot --script res://tests/run_tests.gd
+godot --headless --path godot --quit-after 5
+```
+
+The editor scan completed successfully. The domain test runner passed **50 assertions, 0 failures**. The headless main-scene smoke test exited 0 but logged a dummy-renderer material diagnostic; native editor launch, actual GPU rendering, GTX 970 performance and human visual review remain pending.
 
 ## Structure
 
 - `scenes/` — runtime scene composition.
 - `scripts/application/` — startup and orchestration.
-- `scripts/domain/` — deterministic gameplay rules and value models.
+- `scripts/domain/` — deterministic gameplay rules, IDs and validation.
 - `scripts/gameplay/` — Godot-facing actor/system integration.
 - `scripts/presentation/` — camera, UI and visual feedback.
 - `resources/` — typed authored definitions and zone data.
 - `assets/` — source/imported visual and audio content.
-- `tests/` — automated tests and fixtures.
+- `tests/` — dependency-free domain test runner and future integration tests.
 
-See `../docs/GODOT_PROJECT_STRUCTURE.md` and root `docs/` before extending this scaffold.
+See `../docs/GODOT_MIGRATION_PLAN.md`, `../docs/GODOT_PROJECT_STRUCTURE.md` and `../docs/MIGRATION_LEDGER.md` before extending the runtime.
