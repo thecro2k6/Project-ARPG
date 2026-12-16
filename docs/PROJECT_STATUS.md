@@ -2,7 +2,7 @@
 
 **As of:** 2026-12-16
 
-**Current milestone:** M2 — Domain, content and persistence foundation (**In progress**). M0 bootstrap and M1 playable migration benchmark are **Accepted**.
+**Current milestone:** M2 — Domain, content and persistence foundation (**Verified; awaiting user acceptance**). M0 bootstrap and M1 playable migration benchmark are **Accepted**.
 
 > **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0 and M1 are accepted within their documented scopes; broader gameplay and persistence migration remains incomplete.
 
@@ -19,7 +19,7 @@
 
 ## Immediate next steps
 
-1. Continue M2 with scene/runtime projection integration for transactional restoration, remaining gameplay domain primitives and export/platform persistence verification. Godot persistence is a new save lineage; do not implement Rust RON V1–V5 import.
+1. Obtain user acceptance of the verified M2 foundation, then proceed to M3 navigation. Integrate scene/runtime save projection in the relevant gameplay milestones and retain export/platform persistence verification as a release gate. Godot persistence is a new save lineage; do not implement Rust RON V1–V5 import.
 2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
 3. Keep the root workbench separate until its disposition is explicitly decided.
 4. Defer sustained GTX 970 frametime profiling, renderer selection and production-art refinement to the appropriate later production/optimization gates; these do not reopen accepted M1.

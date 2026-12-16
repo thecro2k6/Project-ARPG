@@ -1,6 +1,6 @@
 # Godot Project Structure and Conventions
 
-**Status:** M0 and M1 accepted — M1 is approved as the playable migration test runtime; M2 is in progress.
+**Status:** M0 and M1 accepted — M1 is approved as the playable migration test runtime; M2 foundation verified and awaiting user acceptance.
 
 **Last updated:** 2026-12-16
 
