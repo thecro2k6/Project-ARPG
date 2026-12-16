@@ -1,0 +1,27 @@
+class_name ZoneDefinitionResource
+extends ContentDefinition
+
+@export var recommended_level: int = 1
+@export var connected_zone_ids: Array[String] = []
+@export var enemy_ids: Array[String] = []
+@export var encounter_ids: Array[String] = []
+@export var objective_ids: Array[String] = []
+@export var checkpoint_ids: Array[String] = []
+
+func validate() -> PackedStringArray:
+	var issues: PackedStringArray = super.validate()
+	if recommended_level < 1 or recommended_level > 100: issues.append("zone_recommended_level_out_of_range:%s" % content_id)
+	_validate_refs(connected_zone_ids, "zone", "connected_zone", issues)
+	_validate_refs(enemy_ids, "enemy", "enemy", issues)
+	_validate_refs(encounter_ids, "enc", "encounter", issues)
+	_validate_refs(objective_ids, "obj", "objective", issues)
+	_validate_refs(checkpoint_ids, "chk", "checkpoint", issues)
+	if connected_zone_ids.has(content_id): issues.append("zone_cannot_connect_to_itself:%s" % content_id)
+	return issues
+
+func _validate_refs(values: Array[String], namespace_key: String, label: String, issues: PackedStringArray) -> void:
+	var seen: Dictionary = {}
+	for value: String in values:
+		if not bool(ContentId.parse_for_namespace(value, namespace_key).get("ok", false)): issues.append("invalid_%s_reference:%s:%s" % [label, content_id, value])
+		if seen.has(value): issues.append("duplicate_%s_reference:%s:%s" % [label, content_id, value])
+		seen[value] = true

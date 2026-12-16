@@ -168,6 +168,8 @@ func validate() -> PackedStringArray:
 	_validate_id_array(campaign.get("visited_zone_ids", []), "zone", "visited_zone_ids", issues)
 	_validate_id_array(campaign.get("active_objective_ids", []), "obj", "active_objective_ids", issues)
 	_validate_id_array(campaign.get("completed_objective_ids", []), "obj", "completed_objective_ids", issues)
+	for objective_id: Variant in campaign.get("active_objective_ids", []):
+		if campaign.get("completed_objective_ids", []).has(objective_id): issues.append("objective_cannot_be_active_and_completed:%s" % str(objective_id))
 	_validate_id_array(campaign.get("cleared_encounter_ids", []), "enc", "cleared_encounter_ids", issues)
 	_validate_id_array(campaign.get("consumed_reward_ids", []), "rew", "consumed_reward_ids", issues)
 	var current_zone: String = str(campaign.get("current_zone_id", ""))

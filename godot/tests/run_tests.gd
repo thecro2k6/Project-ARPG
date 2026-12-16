@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_save_store_atomic_round_trip_and_rejection()
 	_test_typed_gameplay_save_dto()
 	_test_item_catalog_cross_references()
+	_test_content_graph_and_restore_candidate()
 	print("Godot domain tests: %d assertions, %d failures" % [_assertions, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -250,6 +251,102 @@ func _test_item_catalog_cross_references() -> void:
 	_check(ItemCatalogValidator.validate([weapon], [modifier]).has("item_modifier_category_incompatible:item.iron_cleaver:mod.sharpness"), "incompatible modifier category should fail closed")
 	weapon.category = ItemDefinitionResource.Category.SUPPLY
 	_check(not ItemCatalogValidator.validate([weapon], [modifier]).is_empty(), "supply item with rolled modifier references should be rejected")
+
+
+func _build_test_content_registry() -> ContentRegistry:
+	var item: ItemDefinitionResource = ItemDefinitionResource.new()
+	item.content_id = "item.iron_cleaver"; item.display_name = "Iron Cleaver"
+	item.category = ItemDefinitionResource.Category.WEAPON; item.allowed_modifier_ids = ["mod.sharpness"]
+	var modifier: ModifierDefinition = ModifierDefinition.new()
+	modifier.content_id = "mod.sharpness"; modifier.display_name = "Sharpness"
+	modifier.minimum_value = 1.0; modifier.maximum_value = 5.0; modifier.allowed_categories = ["weapon"]
+	var skill: SkillDefinitionResource = SkillDefinitionResource.new()
+	skill.content_id = "skill.basic_strike"; skill.display_name = "Basic Strike"
+	var passive: PassiveDefinitionResource = PassiveDefinitionResource.new()
+	passive.content_id = "passive.might"; passive.display_name = "Might"; passive.description = "Increases might."
+	passive.modifiers = [{"stat": "might", "value": 1.0}]
+	var enemy: EnemyDefinitionResource = EnemyDefinitionResource.new()
+	enemy.content_id = "enemy.wolf"; enemy.display_name = "Wolf"; enemy.loot_table_id = "loot.wolf"
+	var zone: ZoneDefinitionResource = ZoneDefinitionResource.new()
+	zone.content_id = "zone.starting_zone"; zone.display_name = "Starting Zone"
+	zone.enemy_ids = ["enemy.wolf"]; zone.encounter_ids = ["enc.wolf" ]; zone.objective_ids = ["obj.clear_wolf"]; zone.checkpoint_ids = ["chk.start"]
+	var reward: RewardDefinitionResource = RewardDefinitionResource.new()
+	reward.content_id = "rew.wolf"; reward.display_name = "Wolf Reward"; reward.item_ids = ["item.iron_cleaver"]; reward.item_quantities = [1]
+	var encounter: EncounterDefinitionResource = EncounterDefinitionResource.new()
+	encounter.content_id = "enc.wolf"; encounter.display_name = "Wolf Den"; encounter.zone_id = zone.content_id; encounter.enemy_id = enemy.content_id; encounter.reward_id = reward.content_id
+	var objective: ObjectiveDefinitionResource = ObjectiveDefinitionResource.new()
+	objective.content_id = "obj.clear_wolf"; objective.display_name = "Clear the Den"; objective.description = "Defeat the wolf."; objective.target_id = encounter.content_id; objective.reward_id = reward.content_id
+	var campaign: CampaignDefinitionResource = CampaignDefinitionResource.new()
+	campaign.content_id = "campaign.main"; campaign.display_name = "Eldermere"; campaign.starting_zone_id = zone.content_id; campaign.starting_checkpoint_id = "chk.start"; campaign.zone_ids = [zone.content_id]; campaign.objective_ids = [objective.content_id]
+	var loot: LootTableDefinitionResource = LootTableDefinitionResource.new()
+	loot.content_id = "loot.wolf"; loot.display_name = "Wolf Drops"; loot.item_ids = [item.content_id]; loot.weights = [100]
+	var recipe: CraftingRecipeDefinitionResource = CraftingRecipeDefinitionResource.new()
+	recipe.content_id = "recipe.forge"; recipe.display_name = "Forge"; recipe.material_item_id = item.content_id
+	var registry: ContentRegistry = ContentRegistry.new()
+	var result: Dictionary = registry.build([item], [modifier], [skill], [passive], [enemy], [zone], [encounter], [objective], [reward], [campaign], [loot], [recipe])
+	_check(bool(result["ok"]), "complete valid authored content graph should build")
+	return registry
+
+func _test_content_graph_and_restore_candidate() -> void:
+	var registry: ContentRegistry = _build_test_content_registry()
+	_check(registry.has_definition("enemy.wolf"), "registry should resolve stable IDs across content families")
+	_check(registry.get_ids("zone") == PackedStringArray(["zone.starting_zone"]), "registry IDs should be deterministic")
+	var state: SaveGameState = SaveGameState.new()
+	var saved_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	saved_item.instance_id_u64 = "0000000000000002"; saved_item.definition_id = "item.iron_cleaver"; saved_item.rarity = "Magic"
+	var rolled: SaveGameState.SavedModifier = SaveGameState.SavedModifier.new()
+	rolled.modifier_id = "mod.sharpness"; rolled.value = 2.5; saved_item.modifiers.append(rolled)
+	state.inventory_slots = [{"slot": 0, "item": saved_item.to_dictionary()}]
+	state.next_item_instance_id_u64 = "0000000000000003"
+	state.progression.allocated_passive_ids = PackedStringArray(["passive.might"])
+	state.campaign["active_checkpoint_id"] = "chk.start"
+	_check(SaveGameStateValidator.validate(state, registry).is_empty(), "save state with valid item, modifier, passive and campaign references should pass catalog validation")
+	state.campaign["active_objective_ids"] = ["obj.clear_wolf"]
+	state.campaign["completed_objective_ids"] = ["obj.clear_wolf"]
+	_check(not SaveGameStateValidator.validate(state, registry).is_empty(), "objective cannot be both active and completed in a save")
+	state.campaign["active_objective_ids"] = []
+	state.campaign["completed_objective_ids"] = []
+	var prepared: Dictionary = SaveRestoreBuilder.prepare_payload(state.to_payload(), {"slot": "manual"}, registry)
+	_check(bool(prepared["ok"]), "valid save should produce a detached restore candidate")
+	var candidate: SaveRestoreCandidate = prepared["candidate"] as SaveRestoreCandidate
+	_check(candidate.is_valid() and candidate.metadata["slot"] == "manual", "restore candidate should preserve metadata and content registry identity snapshot")
+	var restore_path: String = "user://m2_save_test/catalog_restore.json"
+	var restore_store: SaveStore = SaveStore.new()
+	_check(bool(restore_store.write_game_state(restore_path, state)["ok"]), "catalog restore fixture should save through typed store")
+	var stored_candidate: Dictionary = SaveRestoreBuilder.prepare_from_store(restore_path, restore_store, registry)
+	_check(bool(stored_candidate["ok"]), "save restore builder should validate store data against content before returning candidate")
+	saved_item.definition_id = "item.missing"
+	state.inventory_slots = [{"slot": 0, "item": saved_item.to_dictionary()}]
+	state.next_item_instance_id_u64 = "0000000000000003"
+	_check(SaveGameStateValidator.validate(state, registry).has("save_references_missing_item:item.missing"), "save referencing missing content must be rejected before restoration")
+	var rejected_restore: Dictionary = SaveRestoreBuilder.prepare_payload(state.to_payload(), {}, registry)
+	_check(not bool(rejected_restore["ok"]) and rejected_restore["candidate"] == null, "invalid content reference must never produce a restore candidate")
+	var broken: ObjectiveDefinitionResource = registry.get_definition("obj.clear_wolf") as ObjectiveDefinitionResource
+	broken.prerequisite_ids = ["obj.missing"]
+	var invalid_registry: ContentRegistry = ContentRegistry.new()
+	var invalid_build: Dictionary = invalid_registry.build([registry.get_definition("item.iron_cleaver")], [registry.get_definition("mod.sharpness")], [registry.get_definition("skill.basic_strike")], [registry.get_definition("passive.might")], [registry.get_definition("enemy.wolf")], [registry.get_definition("zone.starting_zone")], [registry.get_definition("enc.wolf")], [broken], [registry.get_definition("rew.wolf")], [registry.get_definition("campaign.main")], [registry.get_definition("loot.wolf")], [registry.get_definition("recipe.forge")])
+	_check(not bool(invalid_build["ok"]), "content graph with missing objective prerequisite must fail closed")
+	_check(not invalid_registry.has_definition("enemy.wolf"), "failed catalog build must not expose a partially published registry")
+	broken.prerequisite_ids = ["obj.clear_wolf"]
+	var cycle_registry: ContentRegistry = ContentRegistry.new()
+	var cycle_build: Dictionary = cycle_registry.build([registry.get_definition("item.iron_cleaver")], [registry.get_definition("mod.sharpness")], [registry.get_definition("skill.basic_strike")], [registry.get_definition("passive.might")], [registry.get_definition("enemy.wolf")], [registry.get_definition("zone.starting_zone")], [registry.get_definition("enc.wolf")], [broken], [registry.get_definition("rew.wolf")], [registry.get_definition("campaign.main")], [registry.get_definition("loot.wolf")], [registry.get_definition("recipe.forge")])
+	_check(not bool(cycle_build["ok"]), "cyclic objective prerequisite graph must fail closed")
+	broken.prerequisite_ids = []
+	var passive: PassiveDefinitionResource = registry.get_definition("passive.might") as PassiveDefinitionResource
+	passive.prerequisite_ids = ["passive.might"]
+	var passive_cycle_registry: ContentRegistry = ContentRegistry.new()
+	var passive_cycle: Dictionary = passive_cycle_registry.build([registry.get_definition("item.iron_cleaver")], [registry.get_definition("mod.sharpness")], [registry.get_definition("skill.basic_strike")], [passive], [registry.get_definition("enemy.wolf")], [registry.get_definition("zone.starting_zone")], [registry.get_definition("enc.wolf")], [broken], [registry.get_definition("rew.wolf")], [registry.get_definition("campaign.main")], [registry.get_definition("loot.wolf")], [registry.get_definition("recipe.forge")])
+	_check(not bool(passive_cycle["ok"]), "cyclic passive prerequisite graph must fail closed")
+	passive.prerequisite_ids = []
+	var wrong_type_registry: ContentRegistry = ContentRegistry.new()
+	var wrong_type: Dictionary = wrong_type_registry.build([ContentDefinition.new()], [registry.get_definition("mod.sharpness")], [registry.get_definition("skill.basic_strike")], [registry.get_definition("passive.might")], [registry.get_definition("enemy.wolf")], [registry.get_definition("zone.starting_zone")], [registry.get_definition("enc.wolf")], [broken], [registry.get_definition("rew.wolf")], [registry.get_definition("campaign.main")], [registry.get_definition("loot.wolf")], [registry.get_definition("recipe.forge")])
+	_check(not bool(wrong_type["ok"]), "catalog family must reject a valid generic header of the wrong concrete resource type")
+	var wrong_namespace_item: ItemDefinitionResource = registry.get_definition("item.iron_cleaver") as ItemDefinitionResource
+	wrong_namespace_item.content_id = "zone.not_an_item"
+	var namespace_registry: ContentRegistry = ContentRegistry.new()
+	var wrong_namespace: Dictionary = namespace_registry.build([wrong_namespace_item], [registry.get_definition("mod.sharpness")], [registry.get_definition("skill.basic_strike")], [registry.get_definition("passive.might")], [registry.get_definition("enemy.wolf")], [registry.get_definition("zone.starting_zone")], [registry.get_definition("enc.wolf")], [broken], [registry.get_definition("rew.wolf")], [registry.get_definition("campaign.main")], [registry.get_definition("loot.wolf")], [registry.get_definition("recipe.forge")])
+	_check(not bool(wrong_namespace["ok"]), "catalog family must reject IDs from a different namespace")
+	wrong_namespace_item.content_id = "item.iron_cleaver"
 
 func _test_typed_gameplay_save_dto() -> void:
 	var state: SaveGameState = SaveGameState.new()
