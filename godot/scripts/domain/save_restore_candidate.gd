@@ -8,7 +8,7 @@ var metadata: Dictionary = {}
 var registry_ids: Dictionary = {}
 
 func _init(candidate_state: SaveGameState, save_metadata: Dictionary, registry: ContentRegistry) -> void:
-	if candidate_state != null:
+	if candidate_state != null and candidate_state.validate().is_empty():
 		var decoded: Dictionary = SaveGameState.from_payload(candidate_state.to_payload())
 		if bool(decoded.get("ok", false)):
 			state = decoded["state"] as SaveGameState

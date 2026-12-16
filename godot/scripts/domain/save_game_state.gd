@@ -29,6 +29,15 @@ class SavedModifier extends RefCounted:
 		result.modifier_id = str(data.get("modifier_id", ""))
 		result.value = float(data.get("value", NAN))
 		return result
+	static func validate_shape(data: Dictionary, label: String) -> PackedStringArray:
+		var issues: Array[String] = []
+		for key: String in ["modifier_id", "value"]:
+			if not data.has(key): issues.append("%s_missing_field:%s" % [label, key])
+		for key: Variant in data.keys():
+			if not ["modifier_id", "value"].has(str(key)): issues.append("%s_unknown_field:%s" % [label, str(key)])
+		if not data.get("modifier_id", null) is String: issues.append("%s_modifier_id_must_be_string" % label)
+		if typeof(data.get("value", null)) not in [TYPE_INT, TYPE_FLOAT]: issues.append("%s_value_must_be_numeric" % label)
+		return PackedStringArray(issues)
 
 class SavedItem extends RefCounted:
 	var instance_id_u64: String = "0000000000000001"
@@ -74,6 +83,24 @@ class SavedItem extends RefCounted:
 				if entry is Dictionary:
 					result.modifiers.append(SavedModifier.from_dictionary(entry))
 		return result
+	static func validate_shape(data: Dictionary, label: String) -> PackedStringArray:
+		var required: Array[String] = ["instance_id_u64", "definition_id", "rarity", "quantity", "modifiers"]
+		var issues: Array[String] = []
+		for key: String in required:
+			if not data.has(key): issues.append("%s_missing_field:%s" % [label, key])
+		for key: Variant in data.keys():
+			if not required.has(str(key)): issues.append("%s_unknown_field:%s" % [label, str(key)])
+		for key: String in ["instance_id_u64", "definition_id", "rarity"]:
+			if not data.get(key, null) is String: issues.append("%s_%s_must_be_string" % [label, key])
+		if typeof(data.get("quantity", null)) != TYPE_INT: issues.append("%s_quantity_must_be_integer" % label)
+		if not data.get("modifiers", null) is Array: issues.append("%s_modifiers_must_be_array" % label)
+		elif data["modifiers"] is Array:
+			for index: int in range(data["modifiers"].size()):
+				var modifier_value: Variant = data["modifiers"][index]
+				if not modifier_value is Dictionary: issues.append("%s_modifier_%d_must_be_object" % [label, index])
+				else:
+					for issue: String in SavedModifier.validate_shape(modifier_value, "%s_modifier_%d" % [label, index]): issues.append(issue)
+		return PackedStringArray(issues)
 
 class SavedProgression extends RefCounted:
 	var level: int = 1
@@ -102,6 +129,29 @@ class SavedProgression extends RefCounted:
 		for id: String in allocated_passive_ids: ids.append(id)
 		ids.sort()
 		return {"level": level, "xp_u64": xp_u64, "attributes": {"might": might, "vitality": vitality, "agility": agility}, "available_attribute_points": available_attribute_points, "allocated_passive_ids": ids, "available_passive_points": available_passive_points}
+	static func validate_shape(data: Dictionary) -> PackedStringArray:
+		var required: Array[String] = ["level", "xp_u64", "attributes", "available_attribute_points", "allocated_passive_ids", "available_passive_points"]
+		var issues: Array[String] = []
+		for key: String in required:
+			if not data.has(key): issues.append("progression_missing_field:%s" % key)
+		for key: Variant in data.keys():
+			if not required.has(str(key)): issues.append("progression_unknown_field:%s" % str(key))
+		for key: String in ["level", "available_attribute_points", "available_passive_points"]:
+			if typeof(data.get(key, null)) != TYPE_INT: issues.append("progression_%s_must_be_integer" % key)
+		if not data.get("xp_u64", null) is String: issues.append("progression_xp_u64_must_be_string")
+		if not data.get("attributes", null) is Dictionary: issues.append("progression_attributes_must_be_object")
+		else:
+			var attributes: Dictionary = data["attributes"]
+			for key: String in ["might", "vitality", "agility"]:
+				if typeof(attributes.get(key, null)) != TYPE_INT: issues.append("progression_attribute_%s_must_be_integer" % key)
+			for key: Variant in attributes.keys():
+				if not ["might", "vitality", "agility"].has(str(key)): issues.append("progression_unknown_attribute:%s" % str(key))
+		if not data.get("allocated_passive_ids", null) is Array: issues.append("allocated_passive_ids_must_be_array")
+		else:
+			for index: int in range(data["allocated_passive_ids"].size()):
+				if not data["allocated_passive_ids"][index] is String: issues.append("allocated_passive_id_%d_must_be_string" % index)
+		return PackedStringArray(issues)
+
 	static func from_dictionary(data: Dictionary) -> SavedProgression:
 		var result := SavedProgression.new()
 		result.level = int(data.get("level", 0)); result.xp_u64 = str(data.get("xp_u64", ""))
@@ -114,15 +164,15 @@ class SavedProgression extends RefCounted:
 		return result
 
 var next_item_instance_id_u64: String = "0000000000000001"
-var inventory_slots: Array[Dictionary] = []
-var equipment: Dictionary = {"weapon": null, "armor": null, "trinket": null}
+var inventory_slots: Array[SavedInventorySlot] = []
+var equipment: SavedEquipmentState = SavedEquipmentState.new()
 var progression: SavedProgression = SavedProgression.new()
 var paid_enemy_xp_ids: PackedStringArray = []
-var campaign: Dictionary = {"current_zone_id": "zone.starting_zone", "active_checkpoint_id": "", "visited_zone_ids": ["zone.starting_zone"], "active_objective_ids": [], "completed_objective_ids": [], "cleared_encounter_ids": [], "consumed_reward_ids": []}
+var campaign: SavedCampaignState = SavedCampaignState.new()
 var player_current_health: float = 100.0
 var player_position: Vector2 = Vector2.ZERO
 var crafting_sequence_u64: String = "0000000000000001"
-var replay: Dictionary = {"next_run_id_u64": "0000000000000001", "completed_runs_u64": "0000000000000000", "active_run": null, "last_run": null, "rewarded_run_ids_u64": []}
+var replay: SavedReplayState = SavedReplayState.new()
 
 func validate() -> PackedStringArray:
 	var issues: Array[String] = []
@@ -131,69 +181,45 @@ func validate() -> PackedStringArray:
 	if inventory_slots.size() > INVENTORY_CAPACITY: issues.append("inventory_capacity_exceeded")
 	var used_slots: Dictionary = {}
 	var instance_ids: Dictionary = {}
-	for entry: Dictionary in inventory_slots:
-		var slot: int = int(entry.get("slot", -1))
-		if slot < 0 or slot >= INVENTORY_CAPACITY: issues.append("inventory_slot_out_of_range:%d" % slot)
-		if used_slots.has(slot): issues.append("duplicate_inventory_slot:%d" % slot)
-		used_slots[slot] = true
-		var item_data: Variant = entry.get("item", null)
-		if not item_data is Dictionary:
-			issues.append("inventory_slot_item_must_be_object")
+	for entry: SavedInventorySlot in inventory_slots:
+		if entry == null:
+			issues.append("inventory_slot_entry_is_null")
 			continue
-		var item: SavedItem = SavedItem.from_dictionary(item_data)
-		for issue: String in item.validate(): issues.append("inventory:%s" % issue)
-		if instance_ids.has(item.instance_id_u64): issues.append("duplicate_item_instance_id:%s" % item.instance_id_u64)
-		instance_ids[item.instance_id_u64] = true
-	for equipment_key: Variant in equipment.keys():
-		if not ["weapon", "armor", "trinket"].has(str(equipment_key)):
-			issues.append("unknown_equipment_slot:%s" % str(equipment_key))
-	for slot_name: String in ["weapon", "armor", "trinket"]:
-		var equipped: Variant = equipment.get(slot_name, null)
+		for issue: String in entry.validate(): issues.append(issue)
+		if used_slots.has(entry.slot): issues.append("duplicate_inventory_slot:%d" % entry.slot)
+		used_slots[entry.slot] = true
+		if entry.item == null: continue
+		if instance_ids.has(entry.item.instance_id_u64): issues.append("duplicate_item_instance_id:%s" % entry.item.instance_id_u64)
+		instance_ids[entry.item.instance_id_u64] = true
+	if equipment == null:
+		issues.append("equipment_state_is_null")
+	else:
+		for issue: String in equipment.validate(): issues.append(issue)
+	for pair: Array in [["weapon", equipment.weapon if equipment != null else null], ["armor", equipment.armor if equipment != null else null], ["trinket", equipment.trinket if equipment != null else null]]:
+		var equipped: SavedItem = pair[1] as SavedItem
 		if equipped == null: continue
-		if not equipped is Dictionary:
-			issues.append("equipment_%s_must_be_object_or_null" % slot_name)
-			continue
-		var item: SavedItem = SavedItem.from_dictionary(equipped)
-		for issue: String in item.validate(): issues.append("equipment:%s" % issue)
-		if item.quantity != 1: issues.append("equipped_item_stack_must_be_one:%s" % slot_name)
-		if instance_ids.has(item.instance_id_u64): issues.append("duplicate_item_instance_id:%s" % item.instance_id_u64)
-		instance_ids[item.instance_id_u64] = true
+		if instance_ids.has(equipped.instance_id_u64): issues.append("duplicate_item_instance_id:%s" % equipped.instance_id_u64)
+		instance_ids[equipped.instance_id_u64] = true
 	for item_id: String in instance_ids:
 		if _valid_u64(item_id) and _valid_u64(next_item_instance_id_u64) and item_id >= next_item_instance_id_u64:
 			issues.append("next_item_instance_id_not_above_existing:%s" % item_id)
-	for issue: String in progression.validate(): issues.append("progression:%s" % issue)
+	if progression == null: issues.append("progression_state_is_null")
+	else:
+		for issue: String in progression.validate(): issues.append("progression:%s" % issue)
 	if not is_finite(player_current_health) or player_current_health < 0.0: issues.append("invalid_player_health")
 	if not player_position.is_finite(): issues.append("invalid_player_position")
 	_validate_id_array(paid_enemy_xp_ids, "spawn", "paid_enemy_xp_ids", issues)
-	_validate_id_array(campaign.get("visited_zone_ids", []), "zone", "visited_zone_ids", issues)
-	_validate_id_array(campaign.get("active_objective_ids", []), "obj", "active_objective_ids", issues)
-	_validate_id_array(campaign.get("completed_objective_ids", []), "obj", "completed_objective_ids", issues)
-	for objective_id: Variant in campaign.get("active_objective_ids", []):
-		if campaign.get("completed_objective_ids", []).has(objective_id): issues.append("objective_cannot_be_active_and_completed:%s" % str(objective_id))
-	_validate_id_array(campaign.get("cleared_encounter_ids", []), "enc", "cleared_encounter_ids", issues)
-	_validate_id_array(campaign.get("consumed_reward_ids", []), "rew", "consumed_reward_ids", issues)
-	var current_zone: String = str(campaign.get("current_zone_id", ""))
-	if not bool(CONTENT_ID.parse_for_namespace(current_zone, "zone").get("ok", false)): issues.append("invalid_campaign_current_zone")
-	elif not campaign.get("visited_zone_ids", []).has(current_zone): issues.append("current_zone_not_visited")
-	var checkpoint: String = str(campaign.get("active_checkpoint_id", ""))
-	if not checkpoint.is_empty() and not bool(CONTENT_ID.parse_for_namespace(checkpoint, "chk").get("ok", false)): issues.append("invalid_campaign_checkpoint_id")
-	if not _valid_nonzero_u64(str(replay.get("next_run_id_u64", ""))): issues.append("invalid_replay_next_run_id")
-	if not _valid_u64(str(replay.get("completed_runs_u64", ""))): issues.append("invalid_replay_completed_runs")
-	var rewarded_ids: Array = replay.get("rewarded_run_ids_u64", [])
-	_validate_id_array(rewarded_ids, "", "rewarded_run_ids_u64", issues, true)
-	if _valid_u64(str(replay.get("completed_runs_u64", ""))) and str(replay.get("completed_runs_u64", "")) != U64.encode(rewarded_ids.size()):
-		issues.append("replay_completed_reward_count_mismatch")
-	for rewarded_id: Variant in rewarded_ids:
-		var rewarded_text: String = str(rewarded_id)
-		if _valid_u64(rewarded_text) and _valid_u64(str(replay.get("next_run_id_u64", ""))) and rewarded_text >= str(replay.get("next_run_id_u64", "")):
-			issues.append("replay_rewarded_id_not_below_next_id:%s" % rewarded_text)
-	_validate_replay_run(replay.get("active_run", null), "active", str(replay.get("next_run_id_u64", "")), rewarded_ids, issues)
-	_validate_replay_run(replay.get("last_run", null), "last", str(replay.get("next_run_id_u64", "")), rewarded_ids, issues)
+	if campaign == null: issues.append("campaign_state_is_null")
+	else:
+		for issue: String in campaign.validate(): issues.append("campaign:%s" % issue)
+	if replay == null: issues.append("replay_state_is_null")
+	else:
+		for issue: String in replay.validate(): issues.append("replay:%s" % issue)
 	issues.sort()
 	return PackedStringArray(issues)
 
 func to_payload() -> Dictionary:
-	return {"payload_version": PAYLOAD_VERSION, "next_item_instance_id_u64": next_item_instance_id_u64, "inventory_slots": inventory_slots.duplicate(true), "equipment": equipment.duplicate(true), "progression": progression.to_dictionary(), "paid_enemy_xp_ids": _sorted_strings(paid_enemy_xp_ids), "campaign": campaign.duplicate(true), "player_current_health": player_current_health, "player_position": {"x": player_position.x, "z": player_position.y}, "crafting_sequence_u64": crafting_sequence_u64, "replay": replay.duplicate(true)}
+	return {"payload_version": PAYLOAD_VERSION, "next_item_instance_id_u64": next_item_instance_id_u64, "inventory_slots": _inventory_to_dictionaries(), "equipment": equipment.to_dictionary() if equipment != null else {}, "progression": progression.to_dictionary() if progression != null else {}, "paid_enemy_xp_ids": _sorted_strings(paid_enemy_xp_ids), "campaign": campaign.to_dictionary() if campaign != null else {}, "player_current_health": player_current_health, "player_position": {"x": player_position.x, "z": player_position.y}, "crafting_sequence_u64": crafting_sequence_u64, "replay": replay.to_dictionary() if replay != null else {}}
 
 static func _validate_payload_shape(data: Dictionary) -> PackedStringArray:
 	var issues: Array[String] = []
@@ -206,45 +232,40 @@ static func _validate_payload_shape(data: Dictionary) -> PackedStringArray:
 	if not data.get("equipment", null) is Dictionary: issues.append("equipment_must_be_object")
 	if not data.get("progression", null) is Dictionary: issues.append("progression_must_be_object")
 	if not data.get("paid_enemy_xp_ids", null) is Array: issues.append("paid_enemy_xp_ids_must_be_array")
+	else:
+		for index: int in range(data["paid_enemy_xp_ids"].size()):
+			if not data["paid_enemy_xp_ids"][index] is String: issues.append("paid_enemy_xp_id_%d_must_be_string" % index)
 	if not data.get("campaign", null) is Dictionary: issues.append("campaign_must_be_object")
 	if not data.get("player_position", null) is Dictionary: issues.append("player_position_must_be_object")
+	else:
+		var position_data: Dictionary = data["player_position"]
+		for key: String in ["x", "z"]:
+			if typeof(position_data.get(key, null)) not in [TYPE_INT, TYPE_FLOAT]: issues.append("player_position_%s_must_be_numeric" % key)
+		for key: Variant in position_data.keys():
+			if not ["x", "z"].has(str(key)): issues.append("player_position_unknown_field:%s" % str(key))
 	if not data.get("replay", null) is Dictionary: issues.append("replay_must_be_object")
 	if typeof(data.get("player_current_health", null)) not in [TYPE_INT, TYPE_FLOAT]: issues.append("player_current_health_must_be_numeric")
 	if not data.get("next_item_instance_id_u64", null) is String: issues.append("next_item_instance_id_must_be_hex_string")
 	if not data.get("crafting_sequence_u64", null) is String: issues.append("crafting_sequence_must_be_hex_string")
 	if data.get("progression", null) is Dictionary:
-		var progression_data: Dictionary = data["progression"]
-		if not progression_data.get("attributes", null) is Dictionary: issues.append("progression_attributes_must_be_object")
-		if not progression_data.get("allocated_passive_ids", null) is Array: issues.append("allocated_passive_ids_must_be_array")
+		for issue: String in SavedProgression.validate_shape(data["progression"]): issues.append(issue)
 	if data.get("campaign", null) is Dictionary:
-		var campaign_data: Dictionary = data["campaign"]
-		for key: String in ["visited_zone_ids", "active_objective_ids", "completed_objective_ids", "cleared_encounter_ids", "consumed_reward_ids"]:
-			if not campaign_data.get(key, null) is Array: issues.append("campaign_%s_must_be_array" % key)
+		for issue: String in SavedCampaignState.validate_shape(data["campaign"]): issues.append(issue)
 	if data.get("replay", null) is Dictionary:
-		var replay_data: Dictionary = data["replay"]
-		if not replay_data.get("rewarded_run_ids_u64", null) is Array: issues.append("replay_rewarded_run_ids_must_be_array")
-		for key: String in ["active_run", "last_run"]:
-			var run_value: Variant = replay_data.get(key, null)
-			if run_value != null and not run_value is Dictionary: issues.append("replay_%s_must_be_object_or_null" % key)
+		for issue: String in SavedReplayState.validate_shape(data["replay"]): issues.append(issue)
 	if data.get("inventory_slots", null) is Array:
 		for index: int in range(data["inventory_slots"].size()):
 			var slot_value: Variant = data["inventory_slots"][index]
-			if not slot_value is Dictionary:
-				issues.append("inventory_slot_%d_must_be_object" % index)
-			elif not slot_value.get("item", null) is Dictionary:
-				issues.append("inventory_slot_%d_item_must_be_object" % index)
-			elif not slot_value["item"].get("modifiers", null) is Array:
-				issues.append("inventory_slot_%d_modifiers_must_be_array" % index)
+			if not slot_value is Dictionary: issues.append("inventory_slot_%d_must_be_object" % index)
+			else:
+				for issue: String in SavedInventorySlot.validate_shape(slot_value, index): issues.append(issue)
 	if data.get("equipment", null) is Dictionary:
-		for slot_key: Variant in data["equipment"].keys():
-			var equipped: Variant = data["equipment"][slot_key]
-			if equipped != null and (not equipped is Dictionary or not equipped.get("modifiers", null) is Array):
-				issues.append("equipment_%s_item_shape_invalid" % str(slot_key))
+		for issue: String in SavedEquipmentState.validate_shape(data["equipment"]): issues.append(issue)
 	issues.sort()
 	return PackedStringArray(issues)
 
 static func from_payload(data: Dictionary) -> Dictionary:
-	if int(data.get("payload_version", 0)) != PAYLOAD_VERSION:
+	if typeof(data.get("payload_version", null)) != TYPE_INT or int(data.get("payload_version", 0)) != PAYLOAD_VERSION:
 		return {"ok": false, "state": null, "issues": PackedStringArray(["unsupported_gameplay_payload_version"])}
 	var shape_issues: PackedStringArray = _validate_payload_shape(data)
 	if not shape_issues.is_empty():
@@ -253,50 +274,24 @@ static func from_payload(data: Dictionary) -> Dictionary:
 	result.next_item_instance_id_u64 = str(data.get("next_item_instance_id_u64", ""))
 	result.inventory_slots = []
 	for entry: Variant in data.get("inventory_slots", []):
-		if entry is Dictionary: result.inventory_slots.append(entry.duplicate(true))
-	result.equipment = data.get("equipment", {}).duplicate(true)
+		if entry is Dictionary: result.inventory_slots.append(SavedInventorySlot.from_dictionary(entry))
+	result.equipment = SavedEquipmentState.from_dictionary(data.get("equipment", {}))
 	result.progression = SavedProgression.from_dictionary(data.get("progression", {}))
 	result.paid_enemy_xp_ids = PackedStringArray(data.get("paid_enemy_xp_ids", []))
-	result.campaign = data.get("campaign", {}).duplicate(true)
+	result.campaign = SavedCampaignState.from_dictionary(data.get("campaign", {}))
 	result.player_current_health = float(data.get("player_current_health", NAN))
 	var position: Dictionary = data.get("player_position", {})
 	result.player_position = Vector2(float(position.get("x", NAN)), float(position.get("z", NAN)))
 	result.crafting_sequence_u64 = str(data.get("crafting_sequence_u64", ""))
-	result.replay = data.get("replay", {}).duplicate(true)
+	result.replay = SavedReplayState.from_dictionary(data.get("replay", {}))
 	var issues: PackedStringArray = result.validate()
 	return {"ok": issues.is_empty(), "state": result if issues.is_empty() else null, "issues": issues}
 
-func _validate_replay_run(run_value: Variant, kind: String, next_id: String, rewarded_ids: Array, issues: Array[String]) -> void:
-	if run_value == null:
-		return
-	if not run_value is Dictionary:
-		issues.append("replay_%s_run_must_be_object_or_null" % kind)
-		return
-	var run: Dictionary = run_value
-	var run_id: String = str(run.get("id_u64", ""))
-	var seed: String = str(run.get("seed_u64", ""))
-	var status: String = str(run.get("status", ""))
-	if not _valid_nonzero_u64(run_id): issues.append("invalid_replay_%s_run_id" % kind)
-	if not _valid_u64(seed): issues.append("invalid_replay_%s_run_seed" % kind)
-	if not ["Active", "Completed", "Failed", "Abandoned"].has(status): issues.append("invalid_replay_%s_run_status" % kind)
-	if _valid_u64(run_id) and _valid_u64(next_id) and _u64_increment_hex(run_id) != next_id:
-		issues.append("replay_%s_run_counter_mismatch" % kind)
-	if kind == "active" and status != "Active": issues.append("replay_active_run_status_mismatch")
-	if kind == "last" and status == "Active": issues.append("replay_last_run_cannot_be_active")
-	if kind == "active" and rewarded_ids.has(run_id): issues.append("active_replay_run_already_rewarded")
-	if kind == "last" and ((status == "Completed") != rewarded_ids.has(run_id)):
-		issues.append("last_replay_reward_status_mismatch")
-
-func _u64_increment_hex(value: String) -> String:
-	const HEX_DIGITS: String = "0123456789abcdef"
-	var result: String = value
-	for index: int in range(15, -1, -1):
-		var digit: int = HEX_DIGITS.find(result.substr(index, 1))
-		if digit < 0: return ""
-		if digit < 15:
-			return result.substr(0, index) + HEX_DIGITS.substr(digit + 1, 1) + result.substr(index + 1)
-		result = result.substr(0, index) + "0" + result.substr(index + 1)
-	return ""
+func _inventory_to_dictionaries() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry: SavedInventorySlot in inventory_slots:
+		result.append(entry.to_dictionary() if entry != null else {})
+	return result
 
 func _valid_u64(value: String) -> bool:
 	return bool(U64.decode(value).get("ok", false))

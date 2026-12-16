@@ -299,16 +299,26 @@ func _test_content_graph_and_restore_candidate() -> void:
 	saved_item.instance_id_u64 = "0000000000000002"; saved_item.definition_id = "item.iron_cleaver"; saved_item.rarity = "Magic"
 	var rolled: SaveGameState.SavedModifier = SaveGameState.SavedModifier.new()
 	rolled.modifier_id = "mod.sharpness"; rolled.value = 2.5; saved_item.modifiers.append(rolled)
-	state.inventory_slots = [{"slot": 0, "item": saved_item.to_dictionary()}]
+	var inventory_entry: SavedInventorySlot = SavedInventorySlot.new()
+	inventory_entry.slot = 0; inventory_entry.item = saved_item
+	state.inventory_slots = [inventory_entry]
 	state.next_item_instance_id_u64 = "0000000000000003"
 	state.progression.allocated_passive_ids = PackedStringArray(["passive.might"])
-	state.campaign["active_checkpoint_id"] = "chk.start"
+	state.campaign.active_checkpoint_id = "chk.start"
 	_check(SaveGameStateValidator.validate(state, registry).is_empty(), "save state with valid item, modifier, passive and campaign references should pass catalog validation")
-	state.campaign["active_objective_ids"] = ["obj.clear_wolf"]
-	state.campaign["completed_objective_ids"] = ["obj.clear_wolf"]
+	var wrong_slot_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	wrong_slot_item.instance_id_u64 = "0000000000000003"; wrong_slot_item.definition_id = "item.iron_cleaver"
+	wrong_slot_item.rarity = "Normal"
+	state.next_item_instance_id_u64 = "0000000000000004"
+	state.equipment.armor = wrong_slot_item
+	_check(SaveGameStateValidator.validate(state, registry).has("save_equipment_category_mismatch:armor:item.iron_cleaver"), "typed equipment must be checked against its authored slot category")
+	state.equipment.armor = null
+	state.next_item_instance_id_u64 = "0000000000000003"
+	state.campaign.active_objective_ids = PackedStringArray(["obj.clear_wolf"])
+	state.campaign.completed_objective_ids = PackedStringArray(["obj.clear_wolf"])
 	_check(not SaveGameStateValidator.validate(state, registry).is_empty(), "objective cannot be both active and completed in a save")
-	state.campaign["active_objective_ids"] = []
-	state.campaign["completed_objective_ids"] = []
+	state.campaign.active_objective_ids = PackedStringArray()
+	state.campaign.completed_objective_ids = PackedStringArray()
 	var prepared: Dictionary = SaveRestoreBuilder.prepare_payload(state.to_payload(), {"slot": "manual"}, registry)
 	_check(bool(prepared["ok"]), "valid save should produce a detached restore candidate")
 	var candidate: SaveRestoreCandidate = prepared["candidate"] as SaveRestoreCandidate
@@ -319,7 +329,9 @@ func _test_content_graph_and_restore_candidate() -> void:
 	var stored_candidate: Dictionary = SaveRestoreBuilder.prepare_from_store(restore_path, restore_store, registry)
 	_check(bool(stored_candidate["ok"]), "save restore builder should validate store data against content before returning candidate")
 	saved_item.definition_id = "item.missing"
-	state.inventory_slots = [{"slot": 0, "item": saved_item.to_dictionary()}]
+	var missing_content_entry: SavedInventorySlot = SavedInventorySlot.new()
+	missing_content_entry.slot = 0; missing_content_entry.item = saved_item
+	state.inventory_slots = [missing_content_entry]
 	state.next_item_instance_id_u64 = "0000000000000003"
 	_check(SaveGameStateValidator.validate(state, registry).has("save_references_missing_item:item.missing"), "save referencing missing content must be rejected before restoration")
 	var rejected_restore: Dictionary = SaveRestoreBuilder.prepare_payload(state.to_payload(), {}, registry)
@@ -424,7 +436,7 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 	_check(not bool(stale["ok"]) and runtime.revision == 1, "stale restore revision must be rejected")
 	_check(runtime.state.player_current_health == 100.0, "stale restore rejection must preserve live state")
 	var tampered: SaveRestoreCandidate = SaveRestoreCandidate.new(candidate.state, {}, base)
-	tampered.state.campaign["current_zone_id"] = "zone.missing"
+	tampered.state.campaign.current_zone_id = "zone.missing"
 	var rejected: Dictionary = runtime.commit_candidate(tampered, base, 1)
 	_check(not bool(rejected["ok"]) and runtime.revision == 1, "candidate mutated after preparation must be revalidated and rejected")
 	_check(runtime.state.player_current_health == 100.0, "failed validation must leave the complete live state unchanged")
@@ -438,10 +450,30 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 
 func _test_typed_gameplay_save_dto() -> void:
 	var state: SaveGameState = SaveGameState.new()
-	state.campaign["visited_zone_ids"] = ["zone.starting_zone", "zone.forgotten_ruins"]
-	state.campaign["current_zone_id"] = "zone.forgotten_ruins"
+	state.campaign.visited_zone_ids = PackedStringArray(["zone.starting_zone", "zone.forgotten_ruins"])
+	state.campaign.current_zone_id = "zone.forgotten_ruins"
 	state.player_current_health = 75.0
 	state.player_position = Vector2(12.5, -8.25)
+	state.next_item_instance_id_u64 = "0000000000000003"
+	var inventory_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	inventory_item.instance_id_u64 = "0000000000000001"; inventory_item.definition_id = "item.inventory_fixture"
+	var inventory_slot: SavedInventorySlot = SavedInventorySlot.new()
+	inventory_slot.slot = 0; inventory_slot.item = inventory_item
+	state.inventory_slots = [inventory_slot]
+	var equipped_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	equipped_item.instance_id_u64 = "0000000000000002"; equipped_item.definition_id = "item.weapon_fixture"
+	state.equipment.weapon = equipped_item
+	state.campaign.active_objective_ids = PackedStringArray(["obj.active"])
+	state.campaign.completed_objective_ids = PackedStringArray(["obj.completed"])
+	state.replay.next_run_id_u64 = "0000000000000003"
+	state.replay.completed_runs_u64 = "0000000000000001"
+	state.replay.rewarded_run_ids_u64 = PackedStringArray(["0000000000000001"])
+	var active_run: SavedReplayRun = SavedReplayRun.new()
+	active_run.id_u64 = "0000000000000002"; active_run.seed_u64 = "ffffffffffffffff"; active_run.status = "Active"
+	state.replay.active_run = active_run
+	var previous_run: SavedReplayRun = SavedReplayRun.new()
+	previous_run.id_u64 = "0000000000000001"; previous_run.seed_u64 = "0000000000000000"; previous_run.status = "Completed"
+	state.replay.last_run = previous_run
 	var valid: PackedStringArray = state.validate()
 	_check(valid.is_empty(), "baseline typed gameplay save should validate")
 	var payload: Dictionary = state.to_payload()
@@ -449,7 +481,7 @@ func _test_typed_gameplay_save_dto() -> void:
 	var decoded: Dictionary = SaveGameState.from_payload(payload)
 	_check(bool(decoded["ok"]), "typed gameplay payload should decode and validate")
 	var restored: SaveGameState = decoded["state"] as SaveGameState
-	_check(restored.player_position == state.player_position and restored.campaign == state.campaign, "typed gameplay DTO should preserve spatial and campaign state")
+	_check(restored.player_position == state.player_position and restored.campaign.to_dictionary() == state.campaign.to_dictionary() and restored.replay.to_dictionary() == state.replay.to_dictionary() and restored.inventory_slots[0].item.instance_id_u64 == inventory_item.instance_id_u64 and restored.equipment.weapon.instance_id_u64 == equipped_item.instance_id_u64, "typed gameplay DTO should preserve spatial, inventory, equipment, campaign and replay state")
 	var malformed: Dictionary = payload.duplicate(true)
 	malformed["next_item_instance_id_u64"] = "0000000000000000"
 	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "zero item instance sequence must be rejected")
@@ -463,8 +495,50 @@ func _test_typed_gameplay_save_dto() -> void:
 	malformed["inventory_slots"] = "not-an-array"
 	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "malformed inventory payload type must fail without runtime error")
 	malformed = payload.duplicate(true)
+	malformed["inventory_slots"][0]["unexpected"] = true
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown inventory slot fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["equipment"]["unexpected"] = {}
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown equipment slots must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["inventory_slots"][0]["item"]["unexpected"] = true
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown saved item fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["inventory_slots"][0]["item"]["modifiers"] = [{"modifier_id": "mod.test", "value": 1.0, "unexpected": true}]
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown saved modifier fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["progression"]["unexpected"] = true
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown progression fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["progression"]["attributes"]["luck"] = 1
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown progression attributes must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["payload_version"] = "1"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "gameplay payload version must be an integer")
+	malformed = payload.duplicate(true)
+	malformed["paid_enemy_xp_ids"] = [42]
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "paid enemy identities must be strings")
+	malformed = payload.duplicate(true)
+	malformed["player_position"]["y"] = 1.0
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown player position fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["campaign"]["visited_zone_ids"] = [42]
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "campaign identity arrays must contain strings")
+	malformed = payload.duplicate(true)
+	malformed["replay"]["rewarded_run_ids_u64"] = [1]
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "replay reward identities must be strings")
+	malformed = payload.duplicate(true)
 	malformed["campaign"]["current_zone_id"] = "enemy.not_a_zone"
 	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "campaign zone namespace mismatch must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["campaign"]["unexpected"] = true
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown campaign fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["replay"]["active_run"]["unexpected"] = true
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "unknown replay-run fields must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["replay"]["active_run"]["status"] = "Completed"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "active replay DTO must retain Active status")
 	malformed = payload.duplicate(true)
 	malformed["progression"]["attributes"]["might"] = 99
 	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "out-of-range attributes must be rejected")
@@ -487,7 +561,9 @@ func _test_typed_gameplay_save_dto() -> void:
 	var high_u64_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
 	high_u64_item.instance_id_u64 = "8000000000000000"
 	high_u64_item.definition_id = "item.high_id_test"
-	high_u64_state.inventory_slots = [{"slot": 0, "item": high_u64_item.to_dictionary()}]
+	var high_u64_slot: SavedInventorySlot = SavedInventorySlot.new()
+	high_u64_slot.slot = 0; high_u64_slot.item = high_u64_item
+	high_u64_state.inventory_slots = [high_u64_slot]
 	_check(high_u64_state.validate().is_empty(), "u64 sequence ordering must work above signed i64 maximum")
 	high_u64_state.next_item_instance_id_u64 = "0000000000000001"
 	_check(high_u64_state.validate().has("next_item_instance_id_not_above_existing:8000000000000000"), "u64 sequence ordering must reject wraparound below a high-bit instance")
