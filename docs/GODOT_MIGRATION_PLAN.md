@@ -62,7 +62,7 @@ Initial scaffold includes `godot/project.godot`, main and forest benchmark scene
 - Native runtime: `godot --path godot --verbose --quit-after 10` exited 0 using Vulkan 1.4 / Forward+ on NVIDIA GeForce GTX 970. Main scene, forest scene and both scripts loaded; no native material/parser/resource error was emitted.
 - GPU viewport capture: 1280×720 PNG at `docs/evidence/m0-godot-4.7.2-gtx970.png`; SHA-256 `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`. The engine-level viewport capture is clean. Vertical banding appeared only in X11 desktop/window captures and was absent from the viewport image, identifying that artefact as an X11 capture/compositing-path issue rather than scene output.
 - Headless import: `godot --headless --path godot --editor --quit-after 10` completed successfully.
-- Domain tests at M0 acceptance: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures. The current combined runner has expanded to 175 assertions.
+- Domain tests at M0 acceptance: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures. The current combined runner has expanded to 176 assertions.
 - Headless runtime: exits 0 but reproducibly logs `Parameter "material" is null` from `servers/rendering/dummy/storage/material_storage.cpp`. This diagnostic was not reproduced in the native Vulkan runtime or GPU viewport capture; it is recorded as a dummy-renderer-only diagnostic, not a native rendering blocker.
 - Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
 - Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
@@ -81,7 +81,7 @@ The current scene builds a rolling meadow base with 90 coloured MultiMesh detail
 - Initial runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50.
 - Refinement capture: `docs/evidence/m1-procedural-refinement-gtx970.png`; 100 FPS observed, 96,310,048 bytes video memory reported by Godot, 481 render objects, 275 draw calls and 36,236 primitives. Single short capture only.
 - Refinement smoke test: visual-structure assertions for 90-patch MultiMesh and grass vertex-colour material, plus movement/melee/spell checks — 0 failures.
-- The combined M2 domain/persistence runner currently passes 175 assertions, 0 failures.
+- The combined M2 domain/persistence runner currently passes 176 assertions, 0 failures.
 - Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
 Acceptance boundary and deferred work: the user accepted the refined low-poly scene as adequate for the migration test runtime. This is not approval of final hand-painted production art. Directional shadows remain disabled pending quality tuning; terrain/water/material treatment, production character silhouettes, animation, authoritative combat integration and navigation remain future work. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.

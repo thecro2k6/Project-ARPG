@@ -59,8 +59,12 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 	for transition_resource: Resource in transitions:
 		if not transition_resource is ZoneTransitionDefinitionResource: continue
 		var transition: ZoneTransitionDefinitionResource = transition_resource as ZoneTransitionDefinitionResource
-		if not maps["zone"].has(transition.source_zone_id): issues.append("transition_references_missing_source_zone:%s:%s" % [transition.content_id, transition.source_zone_id])
-		elif not (maps["zone"][transition.source_zone_id] as ZoneDefinitionResource).transition_ids.has(transition.content_id): issues.append("transition_not_registered_in_source_zone:%s" % transition.content_id)
+		if not maps["zone"].has(transition.source_zone_id):
+			issues.append("transition_references_missing_source_zone:%s:%s" % [transition.content_id, transition.source_zone_id])
+		else:
+			var source_zone: ZoneDefinitionResource = maps["zone"][transition.source_zone_id] as ZoneDefinitionResource
+			if not source_zone.transition_ids.has(transition.content_id): issues.append("transition_not_registered_in_source_zone:%s" % transition.content_id)
+			if not source_zone.connected_zone_ids.has(transition.destination_zone_id): issues.append("transition_destination_not_connected:%s:%s" % [transition.content_id, transition.destination_zone_id])
 		if not maps["zone"].has(transition.destination_zone_id): issues.append("transition_references_missing_destination_zone:%s:%s" % [transition.content_id, transition.destination_zone_id])
 		if not transition.required_objective_id.is_empty() and not maps["obj"].has(transition.required_objective_id): issues.append("transition_references_missing_objective:%s:%s" % [transition.content_id, transition.required_objective_id])
 

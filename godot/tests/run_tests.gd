@@ -417,6 +417,19 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 		[missing_attack_boss], [attack], [transition], [base.get_definition("chk.start")], [location]
 	)
 	_check(not bool(invalid_build["ok"]), "boss referencing a missing attack must fail graph validation")
+	var disconnected_transition_registry: ContentRegistry = ContentRegistry.new()
+	source_zone.connected_zone_ids.clear()
+	var disconnected_build: Dictionary = disconnected_transition_registry.build(
+		[base.get_definition("item.iron_cleaver")], [base.get_definition("mod.sharpness")],
+		[base.get_definition("skill.basic_strike")], [base.get_definition("passive.might")],
+		[base.get_definition("enemy.wolf")], [source_zone, destination],
+		[base.get_definition("enc.wolf")], [base.get_definition("obj.clear_wolf"), boss_objective, location_objective],
+		[base.get_definition("rew.wolf")], [campaign],
+		[base.get_definition("loot.wolf")], [base.get_definition("recipe.forge")],
+		[boss], [attack], [transition], [base.get_definition("chk.start")], [location]
+	)
+	_check(not bool(disconnected_build["ok"]), "zone transition must target a zone declared as connected")
+	source_zone.connected_zone_ids = [destination.content_id]
 
 	var state: SaveGameState = SaveGameState.new()
 	var prepared: Dictionary = SaveRestoreBuilder.prepare_payload(state.to_payload(), {"slot": "manual"}, base)
