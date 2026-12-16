@@ -20,4 +20,4 @@ Current coverage:
 - Full-width u64 hexadecimal encoding/decoding, including signed GDScript representations of high-bit u64 values.
 - Save envelope JSON round trips, malformed/root/payload/schema rejection, sequential migration chains, migration source immutability, skipped/missing/future migration rejection, and staged file write/replace/load behavior.
 
-The runner currently passes 96 assertions. These are M2 foundations, not completion of typed gameplay save DTOs, live-state capture/restore, legacy RON import, catalog-specific cross-reference validation, or gameplay domain migration. Add focused tests alongside each new domain contract.
+The runner currently passes 122 assertions. These are M2 foundations, including typed gameplay payload v1, typed SaveStore read/write, item/modifier Resources and their cross-reference validator. They do not yet complete catalog-backed live-state capture/restore, transactional restoration, all authored Resource families or broader gameplay domain migration. Rust RON import is explicitly out of scope. Add focused tests alongside each new domain contract.

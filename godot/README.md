@@ -6,8 +6,8 @@ Godot 4.7.2 Standard / statically typed GDScript 2.0. Godot .NET/C# is excluded.
 
 - M0 bootstrap accepted: native editor/runtime, GTX 970 Vulkan viewport capture, headless import and 50 domain assertions verified.
 - M1 accepted as the playable procedural migration test runtime; the user approved the refined scene on 2026-12-15. It generates its geometry locally with no paid assets or external generation services. This is not production-art approval or sustained performance certification.
-- M2 domain foundation: stable content IDs, common Resource headers, deterministic validation, fail-closed catalog lookup and Rust-compatible SplitMix64 RNG. Initial persistence infrastructure adds a versioned JSON envelope, strict codec, sequential migration runner, staged save replacement and full-width u64 hex encoding. The combined domain runner passes 96 assertions. Typed gameplay save DTOs and legacy RON import decision remain outstanding.
-- Navigation, full combat, inventory, progression, campaign and persistence remain unported.
+- M2 domain foundation: stable content IDs, common Resource headers, deterministic validation, fail-closed catalog lookup and Rust-compatible SplitMix64 RNG. Initial persistence infrastructure adds a versioned JSON envelope, strict codec, sequential migration runner, staged save replacement and full-width u64 hex encoding. The combined domain runner passes 122 assertions. Typed gameplay payload v1 and SaveStore typed read/write are implemented; Rust RON import is explicitly out of scope. Item/modifier Resources and cross-reference validation are in place, while broader Resource families and catalog-backed transactional restoration remain outstanding.
+- Authoritative navigation, full combat, inventory/progression/campaign runtime systems and live-state save/restore integration remain unported; the current M2 persistence layer is infrastructure, not a completed gameplay save/load loop.
 
 ## Run
 

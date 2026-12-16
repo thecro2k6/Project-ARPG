@@ -8,6 +8,24 @@ extends RefCounted
 const CodecScript = preload("res://scripts/domain/save_codec.gd")
 const MigratorScript = preload("res://scripts/domain/save_migrator.gd")
 
+func write_game_state(path: String, state: SaveGameState, metadata: Dictionary = {}) -> Dictionary:
+	if state == null:
+		return _failure("save_game_state_is_null")
+	var state_issues: PackedStringArray = state.validate()
+	if not state_issues.is_empty():
+		return {"ok": false, "issues": state_issues}
+	return write_document(path, SaveDocument.new(state.to_payload(), metadata))
+
+func load_game_state(path: String, migrations: Dictionary = {}) -> Dictionary:
+	var loaded: Dictionary = load_document(path, migrations)
+	if not bool(loaded.get("ok", false)):
+		return {"ok": false, "state": null, "issues": loaded.get("issues", PackedStringArray())}
+	var document: SaveDocument = loaded["document"] as SaveDocument
+	var decoded: Dictionary = SaveGameState.from_payload(document.payload)
+	if not bool(decoded.get("ok", false)):
+		return {"ok": false, "state": null, "issues": decoded.get("issues", PackedStringArray())}
+	return {"ok": true, "state": decoded["state"], "metadata": document.metadata.duplicate(true), "issues": PackedStringArray()}
+
 func write_document(path: String, document: SaveDocument) -> Dictionary:
 	var absolute_path: String = _validated_absolute_path(path)
 	if absolute_path.is_empty():

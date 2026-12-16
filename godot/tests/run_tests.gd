@@ -20,6 +20,8 @@ func _initialize() -> void:
 	_test_save_document_codec_validation()
 	_test_save_migrations_are_sequential_and_non_mutating()
 	_test_save_store_atomic_round_trip_and_rejection()
+	_test_typed_gameplay_save_dto()
+	_test_item_catalog_cross_references()
 	print("Godot domain tests: %d assertions, %d failures" % [_assertions, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -225,6 +227,97 @@ func _migrate_test_save_bad_step(source: Dictionary) -> Dictionary:
 	var result: Dictionary = source.duplicate(true)
 	result["schema_version"] = 3
 	return result
+
+
+
+func _test_item_catalog_cross_references() -> void:
+	var modifier: ModifierDefinition = ModifierDefinition.new()
+	modifier.content_id = "mod.sharpness"
+	modifier.display_name = "Sharpness"
+	modifier.minimum_value = 1.0
+	modifier.maximum_value = 5.0
+	modifier.allowed_categories = ["weapon"]
+	var weapon: ItemDefinitionResource = ItemDefinitionResource.new()
+	weapon.content_id = "item.iron_cleaver"
+	weapon.display_name = "Iron Cleaver"
+	weapon.category = ItemDefinitionResource.Category.WEAPON
+	weapon.allowed_modifier_ids = ["mod.sharpness"]
+	_check(ItemCatalogValidator.validate([weapon], [modifier]).is_empty(), "valid item/modifier cross-reference should pass")
+	weapon.allowed_modifier_ids = ["mod.missing"]
+	_check(ItemCatalogValidator.validate([weapon], [modifier]).has("item_references_missing_modifier:item.iron_cleaver:mod.missing"), "missing modifier reference should fail closed")
+	weapon.allowed_modifier_ids = ["mod.sharpness"]
+	weapon.category = ItemDefinitionResource.Category.ARMOR
+	_check(ItemCatalogValidator.validate([weapon], [modifier]).has("item_modifier_category_incompatible:item.iron_cleaver:mod.sharpness"), "incompatible modifier category should fail closed")
+	weapon.category = ItemDefinitionResource.Category.SUPPLY
+	_check(not ItemCatalogValidator.validate([weapon], [modifier]).is_empty(), "supply item with rolled modifier references should be rejected")
+
+func _test_typed_gameplay_save_dto() -> void:
+	var state: SaveGameState = SaveGameState.new()
+	state.campaign["visited_zone_ids"] = ["zone.starting_zone", "zone.forgotten_ruins"]
+	state.campaign["current_zone_id"] = "zone.forgotten_ruins"
+	state.player_current_health = 75.0
+	state.player_position = Vector2(12.5, -8.25)
+	var valid: PackedStringArray = state.validate()
+	_check(valid.is_empty(), "baseline typed gameplay save should validate")
+	var payload: Dictionary = state.to_payload()
+	_check(int(payload["payload_version"]) == SaveGameState.PAYLOAD_VERSION, "gameplay payload should carry its independent version")
+	var decoded: Dictionary = SaveGameState.from_payload(payload)
+	_check(bool(decoded["ok"]), "typed gameplay payload should decode and validate")
+	var restored: SaveGameState = decoded["state"] as SaveGameState
+	_check(restored.player_position == state.player_position and restored.campaign == state.campaign, "typed gameplay DTO should preserve spatial and campaign state")
+	var malformed: Dictionary = payload.duplicate(true)
+	malformed["next_item_instance_id_u64"] = "0000000000000000"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "zero item instance sequence must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["player_position"] = {"x": INF, "z": 0.0}
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "non-finite player position must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["campaign"] = "not-an-object"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "malformed campaign payload type must fail without runtime error")
+	malformed = payload.duplicate(true)
+	malformed["inventory_slots"] = "not-an-array"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "malformed inventory payload type must fail without runtime error")
+	malformed = payload.duplicate(true)
+	malformed["campaign"]["current_zone_id"] = "enemy.not_a_zone"
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "campaign zone namespace mismatch must be rejected")
+	malformed = payload.duplicate(true)
+	malformed["progression"]["attributes"]["might"] = 99
+	_check(not bool(SaveGameState.from_payload(malformed)["ok"]), "out-of-range attributes must be rejected")
+	var typed_path: String = "user://m2_save_test/typed_slot.json"
+	var typed_store: SaveStore = SaveStore.new()
+	_check(bool(typed_store.write_game_state(typed_path, state, {"slot": "manual"})["ok"]), "save store should persist a validated typed gameplay state")
+	var typed_loaded: Dictionary = typed_store.load_game_state(typed_path)
+	_check(bool(typed_loaded["ok"]), "save store should return a validated typed gameplay candidate")
+	_check((typed_loaded["state"] as SaveGameState).player_position == state.player_position, "typed save store should preserve player position")
+	_check(typed_loaded["metadata"].get("slot", "") == "manual", "typed save store should preserve envelope metadata")
+	var invalid_state: SaveGameState = SaveGameState.new()
+	invalid_state.player_position.x = INF
+	_check(not bool(typed_store.write_game_state(typed_path, invalid_state)["ok"]), "typed save store must reject invalid state before writing")
+	_check(bool(typed_store.load_game_state(typed_path)["ok"]), "rejected typed write must preserve the previously committed save")
+	var malformed_document: SaveDocument = SaveDocument.new({"payload_version": SaveGameState.PAYLOAD_VERSION}, {})
+	_check(bool(typed_store.write_document(typed_path, malformed_document)["ok"]), "envelope-level writer should permit a structurally valid object payload for typed-load rejection test")
+	_check(not bool(typed_store.load_game_state(typed_path)["ok"]), "typed loader must reject malformed gameplay payload without returning a candidate")
+	var high_u64_state: SaveGameState = SaveGameState.new()
+	high_u64_state.next_item_instance_id_u64 = "8000000000000001"
+	var high_u64_item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	high_u64_item.instance_id_u64 = "8000000000000000"
+	high_u64_item.definition_id = "item.high_id_test"
+	high_u64_state.inventory_slots = [{"slot": 0, "item": high_u64_item.to_dictionary()}]
+	_check(high_u64_state.validate().is_empty(), "u64 sequence ordering must work above signed i64 maximum")
+	high_u64_state.next_item_instance_id_u64 = "0000000000000001"
+	_check(high_u64_state.validate().has("next_item_instance_id_not_above_existing:8000000000000000"), "u64 sequence ordering must reject wraparound below a high-bit instance")
+	var item: SaveGameState.SavedItem = SaveGameState.SavedItem.new()
+	item.definition_id = "item.iron_cleaver"
+	item.instance_id_u64 = "0000000000000002"
+	item.rarity = "Magic"
+	var modifier: SaveGameState.SavedModifier = SaveGameState.SavedModifier.new()
+	modifier.modifier_id = "mod.sharpness"
+	modifier.value = 2.5
+	item.modifiers.append(modifier)
+	var item_payload: Dictionary = item.to_dictionary()
+	_check(SaveGameState.SavedItem.from_dictionary(item_payload).validate().is_empty(), "typed item DTO should round-trip valid rarity and modifier data")
+	item.modifiers.append(modifier)
+	_check(SaveGameState.SavedItem.from_dictionary(item.to_dictionary()).validate().has("duplicate_item_modifier:mod.sharpness"), "duplicate rolled modifiers must be rejected")
 
 func _test_save_store_atomic_round_trip_and_rejection() -> void:
 	var path: String = "user://m2_save_test/slot_0.json"

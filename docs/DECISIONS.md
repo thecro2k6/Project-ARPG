@@ -72,13 +72,12 @@ This is the authoritative record of decisions that materially constrain product 
 | ADR-P039 | **Phase 7 Boss Echo replay economy:** After the Warden's first campaign defeat, the Echo Altar starts a replay for 1 Ashen Shard. Every run has a persisted monotonic ReplayRunId and deterministic seed. Replay grants dedicated loot only—never XP or campaign progression—and the same run can reward only once. | Adds repeatable boss content while preventing repeatable XP/passive farming and reward duplication. Failed/abandoned attempts do not refund entry cost. |
 | ADR-P040 | **Phase 7 SaveFileV5 migration:** Persist crafting sequence and Echo replay state in SaveFileV5; preserve explicit V1→V2→V3→V4→V5 and intermediate migrations. Reconstruct an active replay from stable run identity/seed without charging again, or block save/load during active replay if safe reconstruction cannot be implemented. | Keeps new progression/economy state durable without serializing ECS entities; active replay semantics must be explicit and tested. |
 | ADR-P041 | **Phase 7 deterministic boss state machine:** Boss phase, attack commitment, telegraph geometry, cooldowns, and one-shot resolution live in pure Rust domain logic and consume simulation delta/events. No wall-clock or ECS entity-order randomness; committed attacks do not home after telegraph. | Preserves deterministic testability and the Phase 3 evade-before-enemy-resolution contract for boss-scale attacks. |
-| ADR-P042 (Provisional) | **Godot migration save envelope:** The Godot target currently uses the engine's built-in JSON parser/serializer for a versioned save envelope. Schema-specific gameplay payloads remain explicit DTOs; unsigned 64-bit values are encoded as fixed-width lowercase hexadecimal strings. | Avoids a new runtime dependency and prevents JSON numeric precision loss for u64 values. Validate export/platform behavior and decide whether existing Rust RON V1–V5 saves require an explicit importer before treating this as the final save format. |
+| ADR-P042 | **Godot-native versioned JSON save envelope:** The Godot target uses the engine JSON parser/serializer, explicit typed gameplay DTOs with an independent payload version, and fixed-width lowercase hexadecimal strings for unsigned 64-bit values. The Godot save lineage starts fresh; importing Rust RON SaveFile V1–V5 is explicitly out of scope. | Avoids a runtime dependency, prevents JSON numeric precision loss for u64 values, and avoids carrying a retired implementation format into the Godot runtime. |
+| ADR-P043 | **Rust is a disposable migration reference:** Port approved gameplay behavior, invariants, algorithms, content relationships and acceptance criteria into Godot. Rust source may be consulted during parity work but is not a compatibility, maintenance, or runtime requirement; retire it only after the corresponding Godot systems are implemented and verified. | Keeps migration focused on behavior and validated outcomes rather than preserving the former language or architecture. |
 
 ## Open decisions
 
-- Whether Godot must import legacy Rust RON player saves (SaveFileV1–V5), or whether the Godot runtime starts a new save lineage. ADR-P042 remains provisional until this is decided.
-- Final typed Godot save payload DTOs and cross-platform persistence verification.
-- Execute full workspace verification and native Vulkan smoke testing for the pinned Bevy `=0.20.1` / Rust `1.100.1` toolchain (MSRV `1.97.1`); retain the committed Cargo lockfile.
+- Complete typed Godot save payload coverage, catalog-backed cross-reference validation, transactional runtime restoration, and cross-platform persistence verification.
 - Full physics/collision beyond Phase 1 static-grid navigation (e.g., whether later phases require dynamic body physics or navmesh upgrades).
 - Camera zoom range and wall/geometry occlusion fading (Phase 1 covers fixed-angle follow and zone-edge clamping only).
 - Character classes/ascendancies and skill/support gem customization.
@@ -87,7 +86,7 @@ This is the authoritative record of decisions that materially constrain product 
 - Broader campaign narrative acts, NPC dialogue/quest journals, bosses beyond the Phase 7 Obsidian Warden, and endgame systems.
 - Full UI framework polish and accessibility/localization requirements.
 - Audio pipeline and production asset standards.
-- Multi-slot save management beyond the current single-slot `SaveFileV5` workflow.
+- Multi-slot save management beyond the current single-slot Godot JSON save workflow.
 
 ## New decision template
 
