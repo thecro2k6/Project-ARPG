@@ -48,7 +48,7 @@ This is a short, single-run observation, not a sustained benchmark. The 100 FPS 
 - Melee and spell damage are benchmark-only local behavior, not authoritative domain combat.
 - The short FPS reading is not a final performance sign-off.
 
-**Milestone state:** M1 in progress. Visual approval and sustained performance review remain outstanding.
+**Initial capture status:** Superseded by the accepted refinement pass below. The initial capture was a baseline only; it is not the final M1 acceptance state.
 
 
 ## Procedural refinement pass (2026-12-15)
@@ -78,4 +78,18 @@ The refined capture was produced on the native GTX 970 Vulkan Forward+ renderer 
 
 The M1 smoke test now also checks for the meadow detail MultiMesh, its bounded instance count, and vertex-colour use by grass. It passed with zero failures. Movement and combat smoke checks remain intact.
 
-The pass improves shape variation and colour breakup but does not solve the user's visual-art acceptance concern: the result remains low-poly procedural placeholder art. Hand-painted materials, production meshes, foliage texture detail, character art, and final lighting remain deferred until after the migration as requested.
+The pass improves shape variation and colour breakup. The result remains low-poly procedural placeholder art rather than hand-painted production art. Hand-painted materials, production meshes, foliage texture detail, character art, animation and final lighting remain deferred until later production work, as agreed.
+
+
+## M1 acceptance record (2026-12-15)
+
+**Milestone state: ACCEPTED — playable migration test runtime.** The user reviewed the refined benchmark in the running game and explicitly accepted its quality as sufficient for migration testing. This acceptance closes M1 within its agreed scope.
+
+Acceptance evidence:
+
+- Refined native GTX 970 / Vulkan Forward+ capture at 1280×720: `m1-procedural-refinement-gtx970.png`.
+- Refined benchmark smoke test passed: scene composition, movement, melee, spell damage, meadow MultiMesh and grass vertex-colour checks; zero failures.
+- Follow-up verification on 2026-12-16: Godot 4.7.2; domain suite 50 assertions/0 failures; M1 smoke test 0 failures (movement 3.30 world units; enemy health 100.0 to 50.0); headless editor import exit 0; headless main-scene startup exit 0.
+- User acceptance: refined low-poly procedural benchmark accepted as the migration test runtime on 2026-12-15.
+
+**Explicitly outside M1 acceptance:** production-quality hand-painted art, final renderer selection, sustained performance certification, 1% low/frametime analysis, and 1080p/60 FPS certification. The 100 FPS capture is a short observation and must not be represented as a sustained result. These items remain deferred; they do not leave M1 in progress.

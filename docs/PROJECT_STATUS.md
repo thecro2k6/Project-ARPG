@@ -1,16 +1,16 @@
 # Project Status
 
-**As of:** 2026-12-15
+**As of:** 2026-12-16
 
-**Current milestone:** M1 visual benchmark — **In progress** (first procedural playable slice running on GTX 970; visual approval and sustained performance review pending). M0 remains accepted.
+**Current milestone:** M2 — Domain, content and persistence foundation (**In progress**). M0 bootstrap and M1 playable migration benchmark are **Accepted**.
 
-> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0 is accepted; M1 is in progress; all gameplay/persistence milestones remain unaccepted.
+> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0 and M1 are accepted within their documented scopes; broader gameplay and persistence migration remains incomplete.
 
 ## Current project direction
 
 - Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- Migration state: M0 bootstrap is accepted. M1 has a deterministic procedural playable benchmark slice and preliminary GTX 970 metrics, pending visual approval and sustained profiling. M2 has stable-ID/content-header/catalog validation and a Rust-compatible deterministic RNG slice; broader gameplay and persistence remain unported.
+- Migration state: M0 bootstrap is accepted. M1 is accepted as the playable procedural migration test runtime; the user approved the refined benchmark on 2026-12-15. Its low-poly assets are placeholders, and short GTX 970 captures are preliminary rather than sustained performance certification. M2 has stable-ID/content-header/catalog validation and a Rust-compatible deterministic RNG slice; broader gameplay and persistence remain unported.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
@@ -19,10 +19,10 @@
 
 ## Immediate next steps
 
-1. Review and refine the first M1 procedural benchmark: visual style, ground/foliage/water/ruin materials, telegraph readability and shadow quality; then run sustained frametime profiling on the GTX 970.
-2. Continue M2 with unsigned 64-bit persistent ID representation, save DTO/schema/migration policy, and failure-safe persistence before broad runtime integration.
-3. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
-4. Keep the root workbench separate until its disposition is explicitly decided.
+1. Continue M2 with unsigned 64-bit persistent ID representation, save DTO/schema/migration policy, and failure-safe persistence before broad runtime integration.
+2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
+3. Keep the root workbench separate until its disposition is explicitly decided.
+4. Defer sustained GTX 970 frametime profiling, renderer selection and production-art refinement to the appropriate later production/optimization gates; these do not reopen accepted M1.
 
 # Project Status
 

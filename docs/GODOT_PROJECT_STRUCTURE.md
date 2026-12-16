@@ -1,8 +1,8 @@
 # Godot Project Structure and Conventions
 
-**Status:** M0 accepted — Godot 4.7.2 native editor/runtime, GTX 970 GPU viewport capture, headless import and domain tests verified 2026-12-15
+**Status:** M0 and M1 accepted — M1 is approved as the playable migration test runtime; M2 is in progress.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 ## Approved runtime
 
@@ -97,13 +97,13 @@ This is a starting organization, not a requirement to create a script or abstrac
 - Dark/corrupted spaces are contrast, not the default world identity.
 - No photorealistic or childish/cartoonish drift.
 - GTX 970 4 GB VRAM and 16 GB RAM are important constraints. 1080p/60 FPS remains provisional.
-- M1 is a deterministic procedural low-poly benchmark, not final hand-painted art or an approved renderer decision. Directional shadows remain disabled pending quality tuning.
+- M1 is an accepted deterministic procedural low-poly migration benchmark, not final hand-painted art or an approved renderer decision. Directional shadows remain disabled pending quality tuning. Sustained performance certification remains deferred.
 
 ## Current implementation status
 
 The initial M2 domain slice includes `ContentId` parsing with the legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` that matches the legacy Rust sequence and encounter seed derivation. A dependency-free `SceneTree` test runner currently passes 50 assertions across these contracts. This does not yet port domain combat, navigation, inventory, progression, campaign or persistence.
 
-The M1 forest clearing is now a procedural playable benchmark slice: meadow base, grass/flowers, clustered trees, stream, waygate, rocks, player movement, timed enemy telegraph, melee/spell demonstration, isometric camera and HUD. It remains temporary low-poly art; navigation, authoritative combat/domain integration, animation, save system, imported production art and final lighting/shadows are not implemented. See docs/evidence/M1_BENCHMARK_NOTES.md.
+The M1 forest clearing is an accepted procedural playable migration benchmark: meadow base, grass/flowers, clustered trees, stream, waygate, rocks, player movement, timed enemy telegraph, melee/spell demonstration, isometric camera and HUD. The user accepted this quality level for the test runtime. It remains temporary low-poly art; navigation, authoritative combat/domain integration, animation, save system, imported production art and final lighting/shadows are not implemented. Sustained performance certification is deferred. See `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
 ## M0 validation evidence (accepted 2026-12-15)
 
@@ -114,4 +114,4 @@ The M1 forest clearing is now a procedural playable benchmark slice: meadow base
 - Headless editor import completed; the dependency-free domain test runner passed 50 assertions.
 - The headless dummy renderer reproducibly logs `Parameter "material" is null` while exiting 0. Native Vulkan execution and engine-level viewport capture do not reproduce it. Treat it as a headless dummy-renderer diagnostic unless a native reproduction is found.
 - X11 desktop captures of the accelerated window showed vertical banding; the engine-level viewport capture was clean, isolating this to the desktop capture/compositing path.
-- M0 is accepted. The primitive forest remains a startup shell; M1 must establish visual quality and measured performance separately.
+- M0 and M1 are accepted. M1 acceptance is limited to the playable migration test runtime; it does not approve production art, finalize renderer selection, or certify sustained performance.

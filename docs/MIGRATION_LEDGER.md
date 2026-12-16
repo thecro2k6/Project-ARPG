@@ -1,8 +1,8 @@
 # Godot Migration Ledger
 
-**Status:** M0 accepted; M1 procedural benchmark implemented and under visual/performance review; M2 domain foundation in progress.
+**Status:** M0 accepted; M1 accepted as the playable migration test runtime; M2 domain/content/persistence foundation in progress.
 
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7.2 Standard/GDScript. Legacy source is a reference only. Status changes require evidence.
 
@@ -25,7 +25,7 @@ This ledger tracks porting from the former Rust/Bevy implementation to Godot 4.7
 | Progression / Phase 5 | XP, levels, attributes, passive graph and stat aggregation | Progression domain/resources/UI | Invariant and migration tests | Level, allocate/refund/respec | Not started |
 | Campaign / Phase 6 | Zones, objectives, encounters, checkpoints, death recovery | Campaign resources + zone scenes | Catalog, lifecycle and save tests | Zone traversal/revisit/recovery | Not started |
 | Boss/crafting/replay / Phase 7 | Boss phases, station crafting, replay economy and idempotent rewards | Boss, crafting and replay systems/scenes | State-machine/transaction/reward tests | Boss, crafting and replay loop | Not started |
-| M1 visual benchmark | Warm-fantasy isometric clearing, readable player/enemy silhouettes and telegraph, basic strike, magical ability, target-hardware performance | `godot/scenes/world/benchmark_forest.tscn`, `godot/scripts/world/benchmark_forest.gd` | `godot/tests/benchmark_smoke.gd` checks scene, movement, melee, spell, 90-patch MultiMesh and grass vertex colours; 50 M2 domain assertions remain passing | Native GTX 970 captures: `docs/evidence/m1-procedural-benchmark-gtx970.png` and `docs/evidence/m1-procedural-refinement-gtx970.png`; metrics/limitations at `docs/evidence/M1_BENCHMARK_NOTES.md`; user visual approval pending | In progress — procedural refinement pass; still not art-approved or performance-certified |
+| M1 visual benchmark | Warm-fantasy isometric playable test scene, readable player/enemy and telegraph, basic melee and magical ability, procedural environment and target-hardware reference capture | `godot/scenes/world/benchmark_forest.tscn`, `godot/scripts/world/benchmark_forest.gd` | `godot/tests/benchmark_smoke.gd` checks scene composition, movement, melee, spell, 90-patch MultiMesh and grass vertex colours; 50 M2 domain assertions remain passing | User accepted the refined benchmark as adequate for the migration test runtime on 2026-12-15. Native GTX 970 captures: `docs/evidence/m1-procedural-benchmark-gtx970.png` and `docs/evidence/m1-procedural-refinement-gtx970.png`; metrics and limitations at `docs/evidence/M1_BENCHMARK_NOTES.md` | Accepted — 2026-12-15; production art and sustained performance certification explicitly deferred |
 
 ## Status definitions
 

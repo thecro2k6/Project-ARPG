@@ -1,7 +1,7 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; M0 bootstrap accepted on the migration branch (native Godot 4.7.2 editor/runtime and headless checks verified 2026-12-15)
-**Last updated:** 2026-12-15
+**Status:** Approved direction; M0 and M1 accepted on the migration branch. M2 domain/content/persistence foundation is in progress.
+**Last updated:** 2026-12-16
 
 ## 1. Objective
 
@@ -34,7 +34,7 @@ If the Rust implementation conflicts with an approved decision or phase contract
 - Do not rely on APIs or behavior introduced after Godot 4.7.2.
 - Godot **4.8 Standard** may be evaluated near project completion. Evaluate it on a separate branch, record the exact version, verify project import and all scenes/scripts, run the complete regression suite, and compare rendering/performance before approving the upgrade.
 - Do not upgrade the project baseline mid-migration merely because a newer patch or minor release is available.
-- Renderer selection remains deferred until the GTX 970 visual/performance benchmark.
+- Renderer selection remains deferred until a representative production-quality scene can be benchmarked on the GTX 970.
 
 ## 5. Porting principles
 
@@ -54,7 +54,7 @@ If the Rust implementation conflicts with an approved decision or phase contract
 
 Delivered the repository inventory and branch/working-tree baseline; Godot 4.7.2 Standard project; statically typed GDScript conventions; folder, scene, node and input naming conventions; headless import/project validation; a dependency-free test harness; and a migration ledger covering the legacy feature areas. The Rust reference and root workbench were not modified.
 
-Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene has since become the M1 procedural playable benchmark; it remains temporary low-poly art and is not visually approved.
+Initial scaffold includes `godot/project.godot`, main and forest benchmark scenes, typed GDScript bootstrap/camera scripts, and scripts/resources/assets/tests directories. The initial M2 slice includes strict stable content IDs, a common authored `ContentDefinition` Resource header, deterministic common-header validation, fail-closed `ContentCatalog` lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The forest scene subsequently became the M1 procedural playable benchmark. M1 acceptance covers this migration test runtime only; it does not approve production art or select a renderer.
 
 **Acceptance evidence (2026-12-15):**
 - Godot executable: `4.7.2.stable.official.ed1daf0bf` (Standard build).
@@ -67,10 +67,10 @@ Initial scaffold includes `godot/project.godot`, main and forest benchmark scene
 - Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
 - Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
 
-M0 is accepted. M1 is in progress and must independently pass its visual/performance acceptance gate; M0 acceptance does not approve production art or select a renderer.
+M0 is accepted. M1 is also accepted as the playable visual/migration benchmark. Neither milestone approves production art, selects a final renderer, or certifies sustained performance.
 
 ### M1 — Visual benchmark
-**State:** In progress — first deterministic procedural playable slice implemented and captured on the GTX 970; visual approval and sustained performance review remain outstanding.
+**State:** Accepted — user-approved as the migration test runtime on 2026-12-15; automated scene/combat smoke checks and GTX 970 capture evidence recorded.
 
 The current scene builds a rolling meadow base with 90 coloured MultiMesh detail patches, vertex-coloured grass tufts, wildflowers, eight irregular clustered-canopy trees with root flares/highlights, a curved stream, a trimmed/moss-accented ancient stone waygate, paving and faceted scattered rocks. It includes a CharacterBody3D player with WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
 
@@ -84,9 +84,9 @@ The current scene builds a rolling meadow base with 90 coloured MultiMesh detail
 - Existing M2 domain runner remains at 50 assertions, 0 failures.
 - Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
-Known visual debt: the refinement adds colour breakup, more irregular foliage/rocks and waygate detail, but the result remains low-poly placeholders rather than hand-painted production art; directional shadows are disabled after the first pass produced distracting dithered shadow artefacts; terrain/water/material treatment and character silhouettes still need artistic review. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
+Acceptance boundary and deferred work: the user accepted the refined low-poly scene as adequate for the migration test runtime. This is not approval of final hand-painted production art. Directional shadows remain disabled pending quality tuning; terrain/water/material treatment, production character silhouettes, animation, authoritative combat integration and navigation remain future work. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
 
-Exit evidence: visual review confirms intended style/readability; sustained performance and renderer trade-offs are recorded. Do not expand production art before this gate.
+The GTX 970 captures provide preliminary short-run observations only (100 FPS at capture); they are not sustained performance certification, 1% low measurements, or proof of a 1080p/60 FPS target. Renderer selection and sustained profiling are deferred engineering decisions, not outstanding M1 acceptance criteria. M1 is complete within its explicitly limited benchmark scope.
 
 ### M2 — Domain, content and persistence foundation
 **State:** In progress — stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup and bit-compatible SplitMix64/encounter seed derivation are implemented; gameplay primitives and persistence remain outstanding.
@@ -143,5 +143,5 @@ Project ARPG uses Blender and GLB/glTF for engine-ready 3D assets. ComfyUI may g
 - Test harness/framework after M0 feasibility review.
 - Godot Resource versus external text format for each content category.
 - Final save DTO encoding and whether legacy RON save import is required.
-- Exact camera projection/angle and performance budgets after M1.
+- Exact camera projection/angle and sustained performance budgets during later production profiling; M1 benchmark acceptance does not certify them.
 - Godot 4.8 upgrade evaluation near completion; no upgrade is authorized or assumed before the compatibility gate.
