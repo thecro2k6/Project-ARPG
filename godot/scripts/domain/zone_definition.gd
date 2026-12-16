@@ -7,6 +7,8 @@ extends ContentDefinition
 @export var encounter_ids: Array[String] = []
 @export var objective_ids: Array[String] = []
 @export var checkpoint_ids: Array[String] = []
+@export var transition_ids: Array[String] = []
+@export var location_trigger_ids: Array[String] = []
 
 func validate() -> PackedStringArray:
 	var issues: PackedStringArray = super.validate()
@@ -16,6 +18,8 @@ func validate() -> PackedStringArray:
 	_validate_refs(encounter_ids, "enc", "encounter", issues)
 	_validate_refs(objective_ids, "obj", "objective", issues)
 	_validate_refs(checkpoint_ids, "chk", "checkpoint", issues)
+	_validate_refs(transition_ids, "tr", "transition", issues)
+	_validate_refs(location_trigger_ids, "loc", "location_trigger", issues)
 	if connected_zone_ids.has(content_id): issues.append("zone_cannot_connect_to_itself:%s" % content_id)
 	return issues
 

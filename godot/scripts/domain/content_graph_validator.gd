@@ -3,19 +3,22 @@ extends RefCounted
 
 ## Cross-catalog validation for the authored gameplay graph. All IDs remain stable strings.
 
-static func validate(items: Array[Resource], modifiers: Array[Resource], skills: Array[Resource], passives: Array[Resource], enemies: Array[Resource], zones: Array[Resource], encounters: Array[Resource], objectives: Array[Resource], rewards: Array[Resource], campaigns: Array[Resource], loot_tables: Array[Resource], recipes: Array[Resource]) -> PackedStringArray:
+static func validate(items: Array[Resource], modifiers: Array[Resource], skills: Array[Resource], passives: Array[Resource], enemies: Array[Resource], zones: Array[Resource], encounters: Array[Resource], objectives: Array[Resource], rewards: Array[Resource], campaigns: Array[Resource], loot_tables: Array[Resource], recipes: Array[Resource], bosses: Array[Resource] = [], boss_attacks: Array[Resource] = [], transitions: Array[Resource] = [], checkpoints: Array[Resource] = [], location_triggers: Array[Resource] = []) -> PackedStringArray:
 	var issues: Array[String] = []
 	var maps: Dictionary = {}
 	var groups: Dictionary = {
 		"item": items, "mod": modifiers, "skill": skills, "passive": passives,
 		"enemy": enemies, "zone": zones, "enc": encounters, "obj": objectives,
 		"rew": rewards, "campaign": campaigns, "loot": loot_tables, "recipe": recipes,
+		"boss": bosses, "boss_attack": boss_attacks, "tr": transitions, "chk": checkpoints, "loc": location_triggers,
 	}
 	var expected_types: Dictionary = {
 		"item": ItemDefinitionResource, "mod": ModifierDefinition, "skill": SkillDefinitionResource,
 		"passive": PassiveDefinitionResource, "enemy": EnemyDefinitionResource, "zone": ZoneDefinitionResource,
 		"enc": EncounterDefinitionResource, "obj": ObjectiveDefinitionResource, "rew": RewardDefinitionResource,
 		"campaign": CampaignDefinitionResource, "loot": LootTableDefinitionResource, "recipe": CraftingRecipeDefinitionResource,
+		"boss": BossDefinitionResource, "boss_attack": BossAttackDefinitionResource,
+		"tr": ZoneTransitionDefinitionResource, "chk": CheckpointDefinitionResource, "loc": LocationTriggerDefinitionResource,
 	}
 	for namespace_key: String in groups.keys():
 		var id_map: Dictionary = {}
@@ -47,10 +50,36 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 		for skill_id: String in enemy.skill_ids:
 			if not maps["skill"].has(skill_id): issues.append("enemy_references_missing_skill:%s:%s" % [enemy.content_id, skill_id])
 
+	for boss_resource: Resource in bosses:
+		if not boss_resource is BossDefinitionResource: continue
+		var boss: BossDefinitionResource = boss_resource as BossDefinitionResource
+		for attack_id: String in boss.attack_ids:
+			if not maps["boss_attack"].has(attack_id): issues.append("boss_references_missing_attack:%s:%s" % [boss.content_id, attack_id])
+
+	for transition_resource: Resource in transitions:
+		if not transition_resource is ZoneTransitionDefinitionResource: continue
+		var transition: ZoneTransitionDefinitionResource = transition_resource as ZoneTransitionDefinitionResource
+		if not maps["zone"].has(transition.source_zone_id): issues.append("transition_references_missing_source_zone:%s:%s" % [transition.content_id, transition.source_zone_id])
+		elif not (maps["zone"][transition.source_zone_id] as ZoneDefinitionResource).transition_ids.has(transition.content_id): issues.append("transition_not_registered_in_source_zone:%s" % transition.content_id)
+		if not maps["zone"].has(transition.destination_zone_id): issues.append("transition_references_missing_destination_zone:%s:%s" % [transition.content_id, transition.destination_zone_id])
+		if not transition.required_objective_id.is_empty() and not maps["obj"].has(transition.required_objective_id): issues.append("transition_references_missing_objective:%s:%s" % [transition.content_id, transition.required_objective_id])
+
+	for checkpoint_resource: Resource in checkpoints:
+		if not checkpoint_resource is CheckpointDefinitionResource: continue
+		var checkpoint: CheckpointDefinitionResource = checkpoint_resource as CheckpointDefinitionResource
+		if not maps["zone"].has(checkpoint.zone_id): issues.append("checkpoint_references_missing_zone:%s:%s" % [checkpoint.content_id, checkpoint.zone_id])
+		elif not (maps["zone"][checkpoint.zone_id] as ZoneDefinitionResource).checkpoint_ids.has(checkpoint.content_id): issues.append("checkpoint_not_registered_in_zone:%s" % checkpoint.content_id)
+
+	for location_resource: Resource in location_triggers:
+		if not location_resource is LocationTriggerDefinitionResource: continue
+		var location: LocationTriggerDefinitionResource = location_resource as LocationTriggerDefinitionResource
+		if not maps["zone"].has(location.zone_id): issues.append("location_trigger_references_missing_zone:%s:%s" % [location.content_id, location.zone_id])
+		elif not (maps["zone"][location.zone_id] as ZoneDefinitionResource).location_trigger_ids.has(location.content_id): issues.append("location_trigger_not_registered_in_zone:%s" % location.content_id)
+
 	for zone_resource: Resource in zones:
 		if not zone_resource is ZoneDefinitionResource: continue
 		var zone: ZoneDefinitionResource = zone_resource as ZoneDefinitionResource
-		for pair: Array in [["zone", zone.connected_zone_ids], ["enemy", zone.enemy_ids], ["enc", zone.encounter_ids], ["obj", zone.objective_ids]]:
+		for pair: Array in [["zone", zone.connected_zone_ids], ["enemy", zone.enemy_ids], ["enc", zone.encounter_ids], ["obj", zone.objective_ids], ["tr", zone.transition_ids], ["chk", zone.checkpoint_ids], ["loc", zone.location_trigger_ids]]:
 			for reference_id: String in pair[1]:
 				if not maps[pair[0]].has(reference_id): issues.append("zone_references_missing_%s:%s:%s" % [pair[0], zone.content_id, reference_id])
 
@@ -67,7 +96,7 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 	for objective_resource: Resource in objectives:
 		if not objective_resource is ObjectiveDefinitionResource: continue
 		var objective: ObjectiveDefinitionResource = objective_resource as ObjectiveDefinitionResource
-		var target_namespace_key: String = {"encounter_cleared": "enc", "item_acquired": "item", "zone_reached": "zone", "boss_defeated": "boss"}.get(objective.requirement_kind, "")
+		var target_namespace_key: String = {"encounter_cleared": "enc", "item_acquired": "item", "zone_reached": "zone", "boss_defeated": "boss", "location_reached": "loc"}.get(objective.requirement_kind, "")
 		if target_namespace_key.is_empty() or not maps.has(target_namespace_key) or not maps[target_namespace_key].has(objective.target_id): issues.append("objective_references_missing_target:%s:%s" % [objective.content_id, objective.target_id])
 		if not objective.reward_id.is_empty() and not maps["rew"].has(objective.reward_id): issues.append("objective_references_missing_reward:%s:%s" % [objective.content_id, objective.reward_id])
 		for prerequisite: String in objective.prerequisite_ids:
