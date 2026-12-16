@@ -16,6 +16,10 @@ func _initialize() -> void:
 	_test_catalog_validation_order_is_deterministic()
 	_test_catalog_build_is_sorted_and_queryable()
 	_test_catalog_build_fails_closed()
+	_test_unsigned_64_codec_round_trips_full_bit_range()
+	_test_save_document_codec_validation()
+	_test_save_migrations_are_sequential_and_non_mutating()
+	_test_save_store_atomic_round_trip_and_rejection()
 	print("Godot domain tests: %d assertions, %d failures" % [_assertions, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -143,6 +147,131 @@ func _test_deterministic_rng_matches_legacy_splitmix64() -> void:
 	_check(DeterministicRng.encounter_drop_seed(42, 1) == -7046029254386353089, "spawn seed derivation should match legacy Rust")
 	_check(DeterministicRng.encounter_drop_seed(42, 0xFFFFFFFF) == -2228434798593604671, "u32 maximum spawn index should wrap like legacy Rust")
 	_check(DeterministicRng.encounter_drop_seed(0, 0) == -3335678366873096957, "zero derived seed should use the legacy non-zero fallback")
+
+
+func _test_unsigned_64_codec_round_trips_full_bit_range() -> void:
+	var values: Array[int] = [0, 42, -1, -9223372036854775808, 9223372036854775807]
+	for value: int in values:
+		var encoded: String = Unsigned64Codec.encode(value)
+		var decoded: Dictionary = Unsigned64Codec.decode(encoded)
+		_check(encoded.length() == 16, "u64 encoding should always use 16 hex characters")
+		_check(bool(decoded["ok"]) and int(decoded["value"]) == value, "u64 bit pattern should round-trip")
+	_check(Unsigned64Codec.decode("FFFFFFFFFFFFFFFF")["error"] == "u64_hex_must_be_lowercase_hex", "uppercase u64 hex should be rejected")
+	_check(Unsigned64Codec.decode("1234")["error"] == "u64_hex_must_be_16_characters", "short u64 hex should be rejected")
+
+func _test_save_document_codec_validation() -> void:
+	var original: SaveDocument = SaveDocument.new({"player": {"seed_u64": Unsigned64Codec.encode(-1)}}, {"slot": "manual"})
+	var encoded: Dictionary = SaveCodec.encode_document(original)
+	_check(bool(encoded["ok"]), "valid save document should encode")
+	var decoded: Dictionary = SaveCodec.decode_document(str(encoded["text"]))
+	_check(bool(decoded["ok"]), "encoded save document should decode")
+	var restored: SaveDocument = decoded["document"] as SaveDocument
+	_check(restored.schema_version == SaveDocument.CURRENT_SCHEMA_VERSION, "save schema version should round-trip")
+	_check(restored.payload == original.payload and restored.metadata == original.metadata, "save payload and metadata should round-trip")
+	_check(not bool(SaveCodec.decode_document("{broken")["ok"]), "malformed JSON should be rejected")
+	_check(not bool(SaveCodec.decode_document("{\"format\":\"project_arpg_save\",\"payload\":{}}") ["ok"]), "missing schema version should be rejected")
+	_check(SaveCodec.decode_document("[1,2,3]")["issues"].has("save_root_must_be_object"), "non-object JSON root should be rejected")
+	_check(SaveCodec.decode_document("{\"format\":\"project_arpg_save\",\"schema_version\":2,\"metadata\":{},\"payload\":{},\"unexpected\":true}")["issues"].has("unknown_save_envelope_field:unexpected"), "unknown envelope fields should be rejected rather than silently discarded")
+	_check(SaveCodec.decode_document("{\"format\":\"project_arpg_save\",\"schema_version\":1,\"payload\":[]}")["issues"].has("save_payload_must_be_object"), "non-object payload should be rejected")
+	_check(SaveCodec.validate_dictionary({"format": SaveDocument.FORMAT_ID, "schema_version": 2, "payload": {}}).has("save_metadata_required_from_schema_2"), "schema 2 should require metadata")
+	var invalid: SaveDocument = SaveDocument.new()
+	invalid.schema_version = 0
+	_check(not bool(SaveCodec.encode_document(invalid)["ok"]), "invalid schema version should not encode")
+	invalid.schema_version = SaveDocument.CURRENT_SCHEMA_VERSION + 1
+	_check(not bool(SaveCodec.encode_document(invalid)["ok"]), "future schema version should not be written by this runtime")
+
+func _test_save_migrations_are_sequential_and_non_mutating() -> void:
+	var source: Dictionary = SaveDocument.new({"legacy_level": 3}).to_dictionary()
+	source["schema_version"] = 1
+	source.erase("metadata")
+	var migrations: Dictionary = {1: Callable(self, "_migrate_test_save_v1_to_v2"), 2: Callable(self, "_migrate_test_save_v2_to_v3")}
+	var migrated: Dictionary = SaveMigrator.migrate_to_version(source, 3, migrations)
+	_check(bool(migrated["ok"]), "complete sequential migration chain should succeed")
+	_check(int(migrated["document"]["schema_version"]) == 3, "migration should reach requested version")
+	_check(migrated["document"]["payload"].has("character_level"), "migration should transform payload fields")
+	_check(int(source["schema_version"]) == 1 and source["payload"].has("legacy_level"), "migration must not mutate source candidate")
+	_check(not bool(SaveMigrator.migrate_to_version(source, 2, {}).get("ok", false)), "missing migration step should fail closed")
+	var bad_step: Dictionary = SaveMigrator.migrate_to_version(source, 2, {1: Callable(self, "_migrate_test_save_bad_step")})
+	_check(not bool(bad_step["ok"]), "migration that skips a schema version should fail")
+	_check(not bool(SaveMigrator.migrate_to_version(source, 0, {}).get("ok", false)), "save downgrade should be rejected")
+	var future_source: Dictionary = source.duplicate(true)
+	future_source["schema_version"] = 2
+	future_source["metadata"] = {}
+	var future_result: Dictionary = SaveMigrator.migrate_to_version(future_source, 1, {})
+	_check(not bool(future_result["ok"]) and future_result["issues"].has("save_schema_newer_than_runtime:2:1"), "future saves should be rejected explicitly")
+
+func _migrate_envelope_v1_to_v2(source: Dictionary) -> Dictionary:
+	var result: Dictionary = source.duplicate(true)
+	result["metadata"] = {"migrated_from_missing": not source.has("metadata")}
+	result["schema_version"] = 2
+	return result
+
+func _migrate_test_save_v1_to_v2(source: Dictionary) -> Dictionary:
+	var result: Dictionary = source.duplicate(true)
+	var payload: Dictionary = result["payload"]
+	payload["character_level"] = payload.get("legacy_level", 1)
+	payload.erase("legacy_level")
+	result["payload"] = payload
+	result["metadata"] = {}
+	result["schema_version"] = 2
+	return result
+
+func _migrate_test_save_v2_to_v3(source: Dictionary) -> Dictionary:
+	var result: Dictionary = source.duplicate(true)
+	result["schema_version"] = 3
+	return result
+
+func _migrate_test_save_bad_step(source: Dictionary) -> Dictionary:
+	var result: Dictionary = source.duplicate(true)
+	result["schema_version"] = 3
+	return result
+
+func _test_save_store_atomic_round_trip_and_rejection() -> void:
+	var path: String = "user://m2_save_test/slot_0.json"
+	var store: SaveStore = SaveStore.new()
+	var original: SaveDocument = SaveDocument.new({"character": {"level": 7, "xp_u64": Unsigned64Codec.encode(-1)}})
+	var written: Dictionary = store.write_document(path, original)
+	_check(bool(written["ok"]), "save store should write a valid document")
+	var loaded: Dictionary = store.load_document(path)
+	_check(bool(loaded["ok"]), "save store should load a valid document")
+	var restored: SaveDocument = loaded["document"] as SaveDocument
+	_check(restored.payload == original.payload, "save store should preserve payload")
+	var replacement: SaveDocument = SaveDocument.new({"character": {"level": 8}})
+	_check(bool(store.write_document(path, replacement)["ok"]), "save store should replace an existing save")
+	var replaced: Dictionary = store.load_document(path)
+	_check(bool(replaced["ok"]) and (replaced["document"] as SaveDocument).payload == replacement.payload, "replacement should be the complete new document")
+	var absolute_path: String = ProjectSettings.globalize_path(path)
+	var incomplete_temp: FileAccess = FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	incomplete_temp.store_string("{partially_written")
+	incomplete_temp.close()
+	var stable_load: Dictionary = store.load_document(path)
+	_check(bool(stable_load["ok"]) and (stable_load["document"] as SaveDocument).payload == replacement.payload, "an abandoned partial temp file must not replace or corrupt the committed save")
+	var invalid_replacement: SaveDocument = SaveDocument.new({"should_not_write": true})
+	invalid_replacement.schema_version = SaveDocument.CURRENT_SCHEMA_VERSION + 1
+	_check(not bool(store.write_document(path, invalid_replacement)["ok"]), "invalid future-schema replacement should be rejected")
+	var preserved_load: Dictionary = store.load_document(path)
+	_check(bool(preserved_load["ok"]) and (preserved_load["document"] as SaveDocument).payload == replacement.payload, "rejected save must leave the committed save untouched")
+	var corrupt_file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	corrupt_file.store_string("{corrupt")
+	corrupt_file.close()
+	var corrupt_load: Dictionary = store.load_document(path)
+	_check(not bool(corrupt_load["ok"]) and corrupt_load["document"] == null, "corrupt save must return no candidate document")
+	var legacy_file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	legacy_file.store_string(JSON.stringify({"format": SaveDocument.FORMAT_ID, "schema_version": 1, "payload": {"legacy": true}}))
+	legacy_file.close()
+	var legacy_load: Dictionary = store.load_document(path, {1: Callable(self, "_migrate_envelope_v1_to_v2")})
+	_check(bool(legacy_load["ok"]), "save store should migrate a legacy envelope before returning it")
+	_check((legacy_load["document"] as SaveDocument).schema_version == 2, "save store should return the current migrated schema")
+	_check(bool((legacy_load["document"] as SaveDocument).metadata.get("migrated_from_missing", false)), "legacy migration should receive the original envelope without synthesized fields")
+	var future_file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	future_file.store_string(JSON.stringify({"format": SaveDocument.FORMAT_ID, "schema_version": 3, "metadata": {}, "payload": {}}))
+	future_file.close()
+	var future_load: Dictionary = store.load_document(path)
+	_check(not bool(future_load["ok"]) and future_load["document"] == null, "future-version save must not produce a candidate document")
+	_check(not bool(store.write_document("res://forbidden.json", original)["ok"]), "save store must reject project-resource write paths")
+	DirAccess.remove_absolute(absolute_path + ".tmp")
+	DirAccess.remove_absolute(absolute_path)
+	DirAccess.remove_absolute(absolute_path.get_base_dir())
 
 
 func _check(condition: bool, message: String) -> void:

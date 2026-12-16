@@ -17,5 +17,7 @@ Current coverage:
 - Duplicate content ID detection and deterministic validation diagnostics.
 - Fail-closed catalog construction, stable sorted ID enumeration and lookup by stable ID.
 - SplitMix64 known-answer sequence, bounded integer mapping (including the maximum u32 bound), and encounter-drop seed derivation/fallback.
+- Full-width u64 hexadecimal encoding/decoding, including signed GDScript representations of high-bit u64 values.
+- Save envelope JSON round trips, malformed/root/payload/schema rejection, sequential migration chains, migration source immutability, skipped/missing/future migration rejection, and staged file write/replace/load behavior.
 
-These are initial M2 foundations, not completion of domain, content catalog or persistence migration. Add focused tests alongside each new domain contract.
+The runner currently passes 96 assertions. These are M2 foundations, not completion of typed gameplay save DTOs, live-state capture/restore, legacy RON import, catalog-specific cross-reference validation, or gameplay domain migration. Add focused tests alongside each new domain contract.

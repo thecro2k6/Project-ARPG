@@ -10,7 +10,7 @@
 
 - Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- Migration state: M0 bootstrap is accepted. M1 is accepted as the playable procedural migration test runtime; the user approved the refined benchmark on 2026-12-15. Its low-poly assets are placeholders, and short GTX 970 captures are preliminary rather than sustained performance certification. M2 has stable-ID/content-header/catalog validation and a Rust-compatible deterministic RNG slice; broader gameplay and persistence remain unported.
+- Migration state: M0 bootstrap and M1 playable migration benchmark are accepted. M2 includes stable-ID/content-header/catalog validation, Rust-compatible deterministic RNG, and an initial versioned persistence foundation (JSON envelope, strict codec, sequential migrations, staged writes and u64 hex encoding). The current combined Godot domain/persistence runner passes 96 assertions. Typed gameplay save DTOs, legacy RON import decision, domain-specific cross-reference validation, and broader gameplay migration remain outstanding.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
@@ -19,7 +19,7 @@
 
 ## Immediate next steps
 
-1. Continue M2 with unsigned 64-bit persistent ID representation, save DTO/schema/migration policy, and failure-safe persistence before broad runtime integration.
+1. Continue M2 by defining typed gameplay save DTOs from the Rust SaveFileV5 contract, resolving whether legacy RON V1–V5 import is required, and adding catalog-specific cross-reference validation. Keep save restoration candidate-based and transactional before runtime integration.
 2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
 3. Keep the root workbench separate until its disposition is explicitly decided.
 4. Defer sustained GTX 970 frametime profiling, renderer selection and production-art refinement to the appropriate later production/optimization gates; these do not reopen accepted M1.

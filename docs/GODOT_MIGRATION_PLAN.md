@@ -62,7 +62,7 @@ Initial scaffold includes `godot/project.godot`, main and forest benchmark scene
 - Native runtime: `godot --path godot --verbose --quit-after 10` exited 0 using Vulkan 1.4 / Forward+ on NVIDIA GeForce GTX 970. Main scene, forest scene and both scripts loaded; no native material/parser/resource error was emitted.
 - GPU viewport capture: 1280×720 PNG at `docs/evidence/m0-godot-4.7.2-gtx970.png`; SHA-256 `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`. The engine-level viewport capture is clean. Vertical banding appeared only in X11 desktop/window captures and was absent from the viewport image, identifying that artefact as an X11 capture/compositing-path issue rather than scene output.
 - Headless import: `godot --headless --path godot --editor --quit-after 10` completed successfully.
-- Domain tests: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures.
+- Domain tests at M0 acceptance: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures. The current combined runner has expanded to 96 assertions.
 - Headless runtime: exits 0 but reproducibly logs `Parameter "material" is null` from `servers/rendering/dummy/storage/material_storage.cpp`. This diagnostic was not reproduced in the native Vulkan runtime or GPU viewport capture; it is recorded as a dummy-renderer-only diagnostic, not a native rendering blocker.
 - Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
 - Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
@@ -81,7 +81,7 @@ The current scene builds a rolling meadow base with 90 coloured MultiMesh detail
 - Initial runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50.
 - Refinement capture: `docs/evidence/m1-procedural-refinement-gtx970.png`; 100 FPS observed, 96,310,048 bytes video memory reported by Godot, 481 render objects, 275 draw calls and 36,236 primitives. Single short capture only.
 - Refinement smoke test: visual-structure assertions for 90-patch MultiMesh and grass vertex-colour material, plus movement/melee/spell checks — 0 failures.
-- Existing M2 domain runner remains at 50 assertions, 0 failures.
+- The combined M2 domain/persistence runner currently passes 96 assertions, 0 failures.
 - Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
 Acceptance boundary and deferred work: the user accepted the refined low-poly scene as adequate for the migration test runtime. This is not approval of final hand-painted production art. Directional shadows remain disabled pending quality tuning; terrain/water/material treatment, production character silhouettes, animation, authoritative combat integration and navigation remain future work. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
@@ -89,9 +89,9 @@ Acceptance boundary and deferred work: the user accepted the refined low-poly sc
 The GTX 970 captures provide preliminary short-run observations only (100 FPS at capture); they are not sustained performance certification, 1% low measurements, or proof of a 1080p/60 FPS target. Renderer selection and sustained profiling are deferred engineering decisions, not outstanding M1 acceptance criteria. M1 is complete within its explicitly limited benchmark scope.
 
 ### M2 — Domain, content and persistence foundation
-**State:** In progress — stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup and bit-compatible SplitMix64/encounter seed derivation are implemented; gameplay primitives and persistence remain outstanding.
+**State:** In progress — stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup, bit-compatible SplitMix64/encounter seed derivation, and the first versioned persistence infrastructure slice are implemented. Typed gameplay save DTOs, catalog-specific Resources/cross-reference validation, domain gameplay primitives and full persistence migration remain outstanding.
 
-Port stable IDs, deterministic primitives, resource catalogs, validation, explicit save DTOs, schema versioning, atomic writes and migrations. Build tests before connecting all systems to scene UI/runtime.
+Continue porting stable IDs and deterministic primitives; add typed authored Resources and cross-reference validation; define explicit gameplay save DTOs; and complete schema versioning, atomic writes, validation and migrations. The current persistence foundation provides a JSON envelope, strict codec, sequential migration runner, same-directory staged replacement, and fixed-width hexadecimal u64 representation. Its JSON format choice is provisional; the final gameplay payload DTOs and whether legacy Rust RON saves must import remain open. Build tests before connecting save/load to live scene state. The load API returns a validated candidate and never mutates gameplay state.
 
 ### M3 — Player, camera and navigation
 Port click-to-move, grid navigation, obstacle handling, path retargeting, camera follow and zone bounds. Preserve deterministic path tie-breaks and movement invariants.
@@ -142,6 +142,6 @@ Project ARPG uses Blender and GLB/glTF for engine-ready 3D assets. ComfyUI may g
 - Renderer after environment inspection/benchmark.
 - Test harness/framework after M0 feasibility review.
 - Godot Resource versus external text format for each content category.
-- Final save DTO encoding and whether legacy RON save import is required.
+- Final typed save DTO schema and whether legacy Rust RON V1–V5 player saves must be imported. The Godot JSON envelope is a provisional implementation choice, not a final compatibility decision.
 - Exact camera projection/angle and sustained performance budgets during later production profiling; M1 benchmark acceptance does not certify them.
 - Godot 4.8 upgrade evaluation near completion; no upgrade is authorized or assumed before the compatibility gate.
