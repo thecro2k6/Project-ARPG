@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_typed_gameplay_save_dto()
 	_test_item_catalog_cross_references()
 	_test_content_graph_and_restore_candidate()
+	_test_content_resource_loader()
 	_test_m2_extended_resources_and_transactional_restore()
 	print("Godot domain tests: %d assertions, %d failures" % [_assertions, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -363,6 +364,57 @@ func _test_content_graph_and_restore_candidate() -> void:
 	_check(not bool(wrong_namespace["ok"]), "catalog family must reject IDs from a different namespace")
 	wrong_namespace_item.content_id = "item.iron_cleaver"
 
+
+
+func _test_content_resource_loader() -> void:
+	var source_registry: ContentRegistry = _build_test_content_registry()
+	var root_path: String = "user://m2_content_loader/definitions"
+	var namespace_directories: Dictionary = ContentResourceLoader.DIRECTORY_BY_NAMESPACE
+	for namespace_key: String in source_registry.by_namespace.keys():
+		var ids: PackedStringArray = source_registry.get_ids(namespace_key)
+		if ids.is_empty(): continue
+		var directory_path: String = root_path.path_join(str(namespace_directories[namespace_key]))
+		_check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory_path)) == OK, "content loader fixture directory should be created")
+		for content_id: String in ids:
+			var resource: Resource = source_registry.get_definition(content_id)
+			var filename: String = content_id.get_slice(".", 1) + ".tres"
+			_check(ResourceSaver.save(resource, directory_path.path_join(filename)) == OK, "authored Resource fixture should serialize to disk: " + content_id)
+	var extra_item: ItemDefinitionResource = ItemDefinitionResource.new()
+	extra_item.content_id = "item.zeta_fixture"; extra_item.display_name = "Zeta Fixture"; extra_item.category = ItemDefinitionResource.Category.SUPPLY; extra_item.max_stack = 20
+	var item_directory: String = root_path.path_join("items")
+	_check(ResourceSaver.save(extra_item, item_directory.path_join("zeta.tres")) == OK, "additional item Resource fixture should serialize")
+	var loader: ContentResourceLoader = ContentResourceLoader.new()
+	var loaded: Dictionary = loader.load_registry(root_path, PackedStringArray(["item", "zone", "campaign", "chk"]))
+	_check(bool(loaded["ok"]), "content loader should build a registry from authored Resource files")
+	var registry: ContentRegistry = loaded["registry"] as ContentRegistry
+	_check(registry.get_ids("item") == PackedStringArray(["item.iron_cleaver", "item.zeta_fixture"]), "content loader should produce deterministic stable-ID indexes")
+	_check(registry.has_definition("chk.start") and registry.has_definition("enemy.wolf"), "content loader should include optional authored content families when present")
+	var missing_root: String = "user://m2_content_loader/empty"
+	_check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(missing_root)) == OK, "empty content root should be created")
+	var missing: Dictionary = loader.load_registry(missing_root, PackedStringArray(["boss"]))
+	_check(not bool(missing["ok"]) and missing["registry"] == null, "missing required content directories must fail closed")
+	var unknown: Dictionary = loader.load_registry(root_path, PackedStringArray(["unknown_namespace"]))
+	_check(not bool(unknown["ok"]) and unknown["registry"] == null, "unknown required namespaces must fail closed")
+	var wrong_type_root: String = "user://m2_content_loader/wrong_type"
+	var wrong_type_items: String = wrong_type_root.path_join("items")
+	_check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(wrong_type_items)) == OK, "wrong-type fixture directory should be created")
+	var generic_definition: ContentDefinition = ContentDefinition.new()
+	generic_definition.content_id = "item.wrong_type"; generic_definition.display_name = "Wrong Type"
+	_check(ResourceSaver.save(generic_definition, wrong_type_items.path_join("wrong.tres")) == OK, "wrong-type Resource fixture should serialize")
+	var wrong_type: Dictionary = loader.load_registry(wrong_type_root, PackedStringArray(["item"]))
+	_check(not bool(wrong_type["ok"]) and wrong_type["registry"] == null, "loader must reject a valid generic Resource in the wrong typed content family")
+	for namespace_key: String in namespace_directories.keys():
+		var fixture_directory: String = root_path.path_join(str(namespace_directories[namespace_key]))
+		var fixture_access: DirAccess = DirAccess.open(fixture_directory)
+		if fixture_access != null:
+			for filename: String in fixture_access.get_files(): DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_directory.path_join(filename)))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_directory))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wrong_type_items.path_join("wrong.tres")))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wrong_type_items))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(wrong_type_root))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(missing_root))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(root_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://m2_content_loader"))
 
 func _test_m2_extended_resources_and_transactional_restore() -> void:
 	var base: ContentRegistry = _build_test_content_registry()
