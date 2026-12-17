@@ -1,6 +1,6 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; M0, M1 and M2 accepted on the migration branch. M3 navigation and world traversal is next.
+**Status:** Approved direction; M0, M1 and M2 accepted. M3 navigation and world traversal is in progress on `migration/godot-gdscript-warm-fantasy`.
 **Last updated:** 2026-12-17
 
 ## 1. Objective
@@ -72,7 +72,7 @@ M0 is accepted. M1 is also accepted as the playable visual/migration benchmark. 
 ### M1 — Visual benchmark
 **State:** Accepted — user-approved as the migration test runtime on 2026-12-15; automated scene/combat smoke checks and GTX 970 capture evidence recorded.
 
-The current scene builds a rolling meadow base with 90 coloured MultiMesh detail patches, vertex-coloured grass tufts, wildflowers, eight irregular clustered-canopy trees with root flares/highlights, a curved stream, a trimmed/moss-accented ancient stone waygate, paving and faceted scattered rocks. It includes a CharacterBody3D player with WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
+The accepted M1 benchmark established a rolling meadow base with 90 coloured MultiMesh detail patches, vertex-coloured grass tufts, wildflowers, eight irregular clustered-canopy trees with root flares/highlights, a curved stream, a trimmed/moss-accented ancient stone waygate, paving and faceted scattered rocks. At M1 acceptance it included a CharacterBody3D player with temporary WASD movement, a Moss Guardian with a timed ground telegraph, Space melee strike, Q arcane projectile, an orthographic follow camera and an on-screen benchmark HUD. M3 has now replaced WASD locomotion with click-to-move navigation. All temporary geometry/materials are generated locally; no paid assets or hosted generation services are used.
 
 **Initial and refinement evidence (2026-12-15):**
 - Native Godot 4.7.2 Standard, Vulkan 1.4 / Forward+, NVIDIA GTX 970.
@@ -98,7 +98,19 @@ The GTX 970 captures provide preliminary short-run observations only (100 FPS at
 The persistence foundation provides a JSON envelope, strict codec, sequential Godot-schema migration runner, same-directory staged replacement, fixed-width hexadecimal u64 representation, typed gameplay payload DTOs, and typed SaveStore read/write. Godot starts a new save lineage: Rust RON V1–V5 import is explicitly out of scope. `ContentResourceLoader` now discovers typed `.tres`/`.res` definitions from namespace directories in deterministic order and builds a registry that validates item/modifier/skill/passive/enemy/zone/encounter/objective/reward/campaign/loot/recipe/boss/boss-attack/transition/checkpoint/location-trigger definitions and their cross-references. Save restoration produces a detached snapshot, then `SaveRuntimeState` revalidates it against the current registry and commits through one reference swap guarded by an expected revision. This is a domain transaction boundary, not yet a scene-tree projection. Inventory slots, equipment, progression, campaign progress and replay state use typed nested DTOs with strict nested-shape validation; their JSON representation remains explicit and stable within gameplay payload v1.
 
 ### M3 — Player, camera and navigation
-Port click-to-move, grid navigation, obstacle handling, path retargeting, camera follow and zone bounds. Preserve deterministic path tie-breaks and movement invariants.
+**State:** In Progress — deterministic grid navigation, click-to-move domain state, authored benchmark-zone bounds/obstacles and camera edge-clamped follow are implemented; native mouse interaction and user acceptance remain pending.
+
+Delivered in the first M3 implementation slice (2026-12-17):
+- `NavGrid2D`: deterministic row-major 2D grid, finite/configuration validation, circular and rounded-corner AABB obstacle inflation, cardinal/diagonal A* with integer octile costs and stable `(f, h, row-major index)` heap ordering, no diagonal corner cutting, cardinal connected-component reachability, deterministic nearest-walkable click clamping, supercover grid line-of-sight with exact inflated-footprint sampling, and greedy path string-pulling.
+- `PlanarMovementState`: click destination resolution, held-cursor retarget throttling (same-cell endpoint update without A*), invalid-input route preservation, scalar forward speed with zero lateral momentum on direction changes, clamped frame delta, distance-budget waypoint traversal, obstacle-safe segment validation, responsive facing, braking and exact arrival.
+- `ZoneNavigationDefinitionResource` and `zone.benchmark_meadow` author the 32 m × 32 m test-zone bounds, 0.5 m cells, 0.45 m agent radius, 4 m click-clamp radius, tree footprints and waygate pillars. Deterministically generated benchmark rocks are added to the runtime bake.
+- The M1 scene now uses left-click point movement and hold-to-retarget; release preserves the last valid destination. Invalid/out-of-bounds samples do not replace a valid route. The amber destination marker is visible while moving and hidden on arrival.
+- Camera follow uses exponential smoothing, tracks the player's ground position and clamps the focus point to the zone's 8 m edge margin. Player movement is constrained by the authored navigation bounds.
+- M1 regression smoke now drives the click-movement runtime rather than the temporary WASD benchmark movement. M1 melee/spell demonstration remains local benchmark behavior and is not the M4 combat port.
+
+**Executed evidence so far:** M3 navigation suite passes 53 assertions, 0 failures; combined M2 domain/persistence suite passes 224 assertions, 0 failures; M1/M3 scene smoke passes 0 failures, including movement, arrival, marker lifecycle and melee/spell regression. Godot 4.7.2 editor import and headless main-scene startup pass. Native mouse-driven playtest, held-cursor retarget feel, narrow-passage/obstacle traversal review and user acceptance are still pending.
+
+**Remaining M3 work:** verify the live native mouse ray projection and cursor-held retargeting on the GTX 970, inspect camera framing and marker readability, tune obstacle footprints against actual player clearance, and complete manual acceptance. Production UI input capture is not present yet; when UI is added, world movement clicks must be suppressed while the pointer is over interactive UI. Multi-zone transition lifecycle, checkpoint activation and scene swap remain in the campaign/world-progression milestone (M8); M3 provides zone bounds and navigation primitives, not a premature campaign transition runtime.
 
 ### M4 — Combat and enemy foundation
 Port health, damage, explicit player actions, target selection, enemy lifecycle, feedback and baseline enemy behavior. Selection must never auto-attack.

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ZoneNavigationDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_navigation_definition.gd" id="1_nav"]
+
+[resource]
+script = ExtResource("1_nav")
+bounds_min = Vector2(-16, -16)
+bounds_max = Vector2(16, 16)
+cell_size = 0.5
+agent_radius = 0.45
+max_click_clamp_radius = 4.0
+obstacles = [{"kind": "circle", "center": Vector2(-10, -7), "radius": 0.82}, {"kind": "circle", "center": Vector2(-7, -11), "radius": 0.82}, {"kind": "circle", "center": Vector2(-2, -12), "radius": 0.82}, {"kind": "circle", "center": Vector2(5, -11), "radius": 0.82}, {"kind": "circle", "center": Vector2(10, -7), "radius": 0.82}, {"kind": "circle", "center": Vector2(11, 1), "radius": 0.82}, {"kind": "circle", "center": Vector2(-11, 4), "radius": 0.82}, {"kind": "circle", "center": Vector2(-9, 10), "radius": 0.82}, {"kind": "aabb", "center": Vector2(-0.35, -7), "half_extents": Vector2(0.34, 0.40)}, {"kind": "aabb", "center": Vector2(2.35, -7), "half_extents": Vector2(0.34, 0.40)}]

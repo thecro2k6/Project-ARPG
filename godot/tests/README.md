@@ -6,6 +6,7 @@ Run from the repository root:
 
 ```sh
 godot --headless --path godot --script res://tests/run_tests.gd
+godot --headless --path godot --script res://tests/navigation_tests.gd
 ```
 
 Tests inherit from `SceneTree` and return a non-zero process exit code on failure. Domain tests must not depend on scene-tree ordering, physics callback ordering, renderer output or wall-clock time.
@@ -20,4 +21,4 @@ Current coverage:
 - Full-width u64 hexadecimal encoding/decoding, including signed GDScript representations of high-bit u64 values.
 - Save envelope JSON round trips, malformed/root/payload/schema rejection, sequential migration chains, migration source immutability, skipped/missing/future migration rejection, and staged file write/replace/load behavior.
 
-The runner currently passes 224 assertions, 0 failures. Coverage includes typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, deterministic Resource-file discovery, cross-catalog graph validation, objective/passive cycle checks, detached restore snapshots and revision-checked all-or-nothing domain restore commits. Scene-tree projection, live-state capture orchestration and broader gameplay domain migration remain outstanding. Nested inventory/equipment/campaign/replay DTOs now have strict shape validation. Rust RON import is explicitly out of scope. Add focused tests alongside each new domain contract.
+The M2 domain runner currently passes 224 assertions, 0 failures. The separate M3 navigation runner passes 53 assertions, 0 failures, covering authored zone config, invalid geometry, bounds, obstacle inflation, deterministic A*, line-of-sight, path smoothing, click clamping, disconnected regions, invalid-input route preservation, held retarget throttling, arrival and zero-lateral-momentum reversal. Coverage includes typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, deterministic Resource-file discovery, cross-catalog graph validation, objective/passive cycle checks, detached restore snapshots and revision-checked all-or-nothing domain restore commits. Scene-tree projection, live-state capture orchestration and broader gameplay domain migration remain outstanding. Nested inventory/equipment/campaign/replay DTOs now have strict shape validation. Rust RON import is explicitly out of scope. The M1/M3 scene smoke also verifies click-movement integration, destination-marker lifecycle, and the existing M1 melee/spell demonstration. Add focused tests alongside each new domain contract.

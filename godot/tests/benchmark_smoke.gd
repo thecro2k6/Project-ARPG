@@ -1,6 +1,6 @@
 extends SceneTree
 
-## M1 runtime smoke test: scene composition, movement, melee and spell damage.
+## M1/M3 regression smoke: scene composition, click movement, melee and spell damage.
 ## Run: godot --headless --path godot --script res://tests/benchmark_smoke.gd
 
 var _failures: int = 0
@@ -30,7 +30,8 @@ func _run() -> void:
 	var enemy: Node3D = world.get_node_or_null("MossGuardian") as Node3D
 	_check(player != null, "player actor should be present")
 	_check(enemy != null, "enemy actor should be present")
-	_check(world.get_node_or_null("IsometricCamera") is Camera3D, "isometric camera should be present")
+	var camera: Camera3D = world.get_node_or_null("IsometricCamera") as Camera3D
+	_check(camera != null, "isometric camera should be present")
 	_check(world.get_node_or_null("BenchmarkHUD") is CanvasLayer, "benchmark HUD should be present")
 	var detail_patches: MultiMeshInstance3D = world.get_node_or_null("MeadowDetailPatches") as MultiMeshInstance3D
 	_check(detail_patches != null, "meadow should include deterministic detail patches")
@@ -39,12 +40,22 @@ func _run() -> void:
 	_check(grass != null and grass.material_override is StandardMaterial3D and (grass.material_override as StandardMaterial3D).vertex_color_use_as_albedo, "grass should display per-blade vertex colour variation")
 
 	if player != null and enemy != null:
+		var viewport: Viewport = world.get_viewport()
+		viewport.warp_mouse(Vector2(640, 360))
+		await process_frame
+		var projected_ground: Variant = world.call("_mouse_ground_point")
+		_check(projected_ground is Vector2, "camera screen ray should project onto the ground plane")
+		_check(projected_ground is Vector2 and world.get("_nav_grid").contains_world(projected_ground), "center-screen ground projection should remain inside the authored zone")
 		var start: Vector3 = player.global_position
-		_key(KEY_D, true)
-		await create_timer(0.6).timeout
-		_key(KEY_D, false)
+		world.call("_request_move_to", Vector2(2.5, 0.0), false)
+		await process_frame
+		var active_marker: MeshInstance3D = world.get_node_or_null("ClickMarker") as MeshInstance3D
+		_check(active_marker != null and active_marker.visible, "destination marker should be visible while the player is moving")
+		await create_timer(1.2).timeout
 		var moved: float = player.global_position.distance_to(start)
-		_check(moved > 1.0, "WASD movement should move the player")
+		_check(moved > 1.0, "click-to-move should move the player along its navigation route")
+		_check(world.get_node_or_null("ClickMarker") is MeshInstance3D, "active movement should expose the destination marker")
+		_check(player.global_position.distance_to(Vector3(2.5, 0.0, 0.0)) < 0.2, "click-to-move should arrive near the requested destination")
 
 		_key(KEY_SPACE, true)
 		await process_frame
@@ -55,7 +66,14 @@ func _run() -> void:
 		await create_timer(0.4).timeout
 		var enemy_health: float = float(world.get("_enemy_hp"))
 		_check(enemy_health < 100.0, "melee and arcane attacks should damage the enemy")
-		print("M1 smoke: movement distance %.2f; enemy health %.1f" % [moved, enemy_health])
+		if camera != null:
+			var expected_camera: Vector3 = Vector3(12.5, player.global_position.y + 26.5, 10.0)
+			_check(camera.global_position.distance_to(expected_camera) < 0.8, "camera should smoothly follow the player ground position")
+			player.global_position.x = 20.0
+			for _edge_frame: int in range(30):
+				world.call("_update_camera", 0.05)
+			_check(absf(camera.global_position.x - 18.0) < 0.1, "camera focus should clamp to the authored zone edge margin")
+		print("M1/M3 smoke: click movement distance %.2f; enemy health %.1f" % [moved, enemy_health])
 
 	print("M1 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)

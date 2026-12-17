@@ -1,6 +1,6 @@
 # Godot Project Structure and Conventions
 
-**Status:** M0, M1 and M2 accepted — M1 is approved as the playable migration test runtime; M3 navigation and world traversal is next.
+**Status:** M0, M1 and M2 accepted; M3 navigation and world traversal is in progress.
 
 **Last updated:** 2026-12-17
 
@@ -78,7 +78,7 @@ This is a starting organization, not a requirement to create a script or abstrac
 - Directory names, script filenames, scene filenames and Resource filenames use lowercase `snake_case`.
 - GDScript class names and scene node names use `PascalCase`.
 - Variables, functions, signals and input-action identifiers use lowercase `snake_case`; constants use `UPPER_SNAKE_CASE`.
-- Input actions are named for player intent rather than physical keys (for example, `move_to` or `primary_attack`). The M1 benchmark currently registers its WASD/Space/Q actions at runtime; move them into the project Input Map when the input layer is formalized.
+- Input actions are named for player intent rather than physical keys (for example, `move_to` or `primary_attack`). M3 uses left mouse press/hold/release for move/retarget/continue; Space and Q remain M1 benchmark combat demonstrations.
 - Keep scene names descriptive and role-based (for example, `main.tscn`, `benchmark_forest.tscn`); avoid generic numbered scene names.
 
 ## Scene and asset conventions
@@ -101,9 +101,9 @@ This is a starting organization, not a requirement to create a script or abstrac
 
 ## Current implementation status
 
-The M2 domain slice includes `ContentId` parsing with legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The persistence foundation now includes `SaveDocument`, strict JSON envelope codec, sequential migration runner, staged same-directory replacement through `SaveStore`, and `Unsigned64Codec` for full-width u64 bit patterns. The dependency-free `SceneTree` runner passes 224 assertions, 0 failures. Typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, `ContentResourceLoader`, cross-catalog reference/DAG validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` adds revision-checked all-or-nothing domain restoration. Scene/runtime projection integration and domain combat/navigation/inventory/progression/campaign ports remain outstanding. Inventory, equipment, campaign and replay save data now use typed nested DTOs with strict payload-shape validation. Godot JSON persistence is a new save lineage; Rust RON import is explicitly out of scope.
+The M2 domain slice includes `ContentId` parsing with legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The persistence foundation now includes `SaveDocument`, strict JSON envelope codec, sequential migration runner, staged same-directory replacement through `SaveStore`, and `Unsigned64Codec` for full-width u64 bit patterns. The dependency-free `SceneTree` runner passes 224 assertions, 0 failures. Typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, `ContentResourceLoader`, cross-catalog reference/DAG validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` adds revision-checked all-or-nothing domain restoration. Scene/runtime projection integration and domain combat/inventory/progression/campaign ports remain outstanding. M3 navigation is now in progress through `nav_grid_2d.gd`, `planar_movement_state.gd` and authored zone navigation resources. Inventory, equipment, campaign and replay save data now use typed nested DTOs with strict payload-shape validation. Godot JSON persistence is a new save lineage; Rust RON import is explicitly out of scope.
 
-The M1 forest clearing is an accepted procedural playable migration benchmark: meadow base, grass/flowers, clustered trees, stream, waygate, rocks, player movement, timed enemy telegraph, melee/spell demonstration, isometric camera and HUD. The user accepted this quality level for the test runtime. It remains temporary low-poly art; navigation, authoritative combat/domain integration, animation, save system, imported production art and final lighting/shadows are not implemented. Sustained performance certification is deferred. See `docs/evidence/M1_BENCHMARK_NOTES.md`.
+The M1 forest clearing remains the accepted procedural playable migration benchmark. M3 adds deterministic `NavGrid2D` A*, obstacle inflation, connected-component reachability, click clamping, path smoothing, scalar-speed `PlanarMovementState`, held-cursor retargeting, authored `ZoneNavigationDefinitionResource` bounds/obstacles and camera edge-clamped follow. M3 navigation tests pass 53 assertions and the M1/M3 scene smoke passes; native mouse playtest/user acceptance remain pending. The scene remains temporary low-poly art; authoritative combat/domain integration, animation, scene-tree save projection, imported production art and final lighting/shadows are not implemented. Sustained performance certification is deferred. See `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
 ## M0 validation evidence (accepted 2026-12-15)
 

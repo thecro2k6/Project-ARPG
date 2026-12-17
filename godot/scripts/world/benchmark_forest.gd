@@ -1,5 +1,10 @@
 extends Node3D
-## Deterministic procedural M1 visual/gameplay benchmark. Temporary geometry only.
+## M3 click-to-move navigation integrated into the accepted M1 visual benchmark.
+
+const NavGrid2D = preload("res://scripts/domain/nav_grid_2d.gd")
+const PlanarMovementState = preload("res://scripts/domain/planar_movement_state.gd")
+const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
+const CAMERA_EDGE_MARGIN: float = 8.0
 
 const TREE_POSITIONS: Array[Vector3] = [
 	Vector3(-10, 0, -7), Vector3(-7, 0, -11), Vector3(-2, 0, -12),
@@ -22,6 +27,14 @@ var _enemy_cd: float = 2.0
 var _telegraph_time: float = 0.0
 var _telegraph_active: bool = false
 var _samples: Array[float] = []
+var _nav_grid: NavGrid2D
+var _movement: PlanarMovementState
+var _move_marker: MeshInstance3D
+var _move_button_held: bool = false
+var _runtime_obstacles: Array[Dictionary] = []
+var _last_navigation_result: String = "Ready"
+var _camera_focus_min: Vector2 = Vector2(-8, -8)
+var _camera_focus_max: Vector2 = Vector2(8, 8)
 
 func _ready() -> void:
 	_rng.seed = 731942
@@ -34,16 +47,13 @@ func _ready() -> void:
 	_setup_trees()
 	_setup_ruins_and_stones()
 	_setup_player()
+	_setup_navigation()
 	_setup_enemy()
 	_setup_camera()
 	_setup_hud()
 	print("M1 procedural warm-fantasy benchmark ready")
 
 func _setup_input() -> void:
-	_bind_key("move_left", KEY_A)
-	_bind_key("move_right", KEY_D)
-	_bind_key("move_forward", KEY_W)
-	_bind_key("move_back", KEY_S)
 	_bind_key("primary_attack", KEY_SPACE)
 	_bind_key("arcane_bolt", KEY_Q)
 
@@ -312,6 +322,7 @@ func _setup_ruins_and_stones() -> void:
 		rock.scale = Vector3(_rng.randf_range(0.25, 0.75), _rng.randf_range(0.18, 0.42), _rng.randf_range(0.28, 0.65))
 		rock.rotation_degrees.y = _rng.randf_range(0, 180)
 		add_child(rock)
+		_runtime_obstacles.append({"kind": "circle", "center": Vector2(p.x, p.z), "radius": maxf(rock.scale.x, rock.scale.z) * 0.5})
 
 func _setup_player() -> void:
 	_player = CharacterBody3D.new()
@@ -383,8 +394,14 @@ func _update_camera(delta: float) -> void:
 		return
 	var focus: Vector3 = _player.global_position + Vector3(0, 0.5, 0)
 	var desired: Vector3 = focus + Vector3(10, 26, 10)
-	_camera.global_position = _camera.global_position.lerp(desired, minf(1.0, delta * 4.0))
-	_camera.look_at(focus, Vector3.UP)
+	var bounded_focus: Vector3 = focus
+	bounded_focus.x = clampf(bounded_focus.x, _camera_focus_min.x, _camera_focus_max.x)
+	bounded_focus.z = clampf(bounded_focus.z, _camera_focus_min.y, _camera_focus_max.y)
+	desired = bounded_focus + Vector3(10, 26, 10)
+	var safe_delta: float = clampf(delta, 0.0, 0.05) if is_finite(delta) else 0.0
+	var alpha: float = 1.0 - exp(-10.0 * safe_delta)
+	_camera.global_position = _camera.global_position.lerp(desired, alpha)
+	_camera.look_at(bounded_focus, Vector3.UP)
 
 func _setup_hud() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
@@ -417,22 +434,107 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M1 VISUAL BENCHMARK\nWASD Move    SPACE Strike    Q Arcane Bolt"
-	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS" % [roundi(_player_hp), roundi(_enemy_hp), 1.0 / maxf(average, 0.0001)]
+	_hud.text = "PROJECT ARPG  |  M3 NAVIGATION\nLMB Move / Hold to retarget    SPACE Strike    Q Arcane Bolt"
+	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nNavigation: %s" % [roundi(_player_hp), roundi(_enemy_hp), 1.0 / maxf(average, 0.0001), _last_navigation_result]
 	if _enemy_hp <= 0:
 		_status.text += "\nGuardian defeated — encounter complete."
 
-func _physics_process(_delta: float) -> void:
+func _setup_navigation() -> void:
+	_nav_grid = NavGrid2D.new()
+	var navigation: ZoneNavigationDefinitionResource = BENCHMARK_ZONE.navigation
+	if navigation == null or not navigation.validate().is_empty():
+		push_error("M3 benchmark zone navigation definition is missing or invalid")
+		_last_navigation_result = "Invalid zone navigation"
+		return
+	var obstacles: Array[Dictionary] = navigation.obstacles.duplicate(true)
+	obstacles.append_array(_runtime_obstacles)
+	var built: Dictionary = _nav_grid.build(navigation.bounds_min, navigation.bounds_max, navigation.cell_size, navigation.agent_radius, navigation.max_click_clamp_radius, obstacles)
+	if not bool(built.get("ok", false)):
+		push_error("M3 navigation grid failed: %s" % built.get("error", "unknown"))
+		_last_navigation_result = "Grid error"
+		return
+	var margin: Vector2 = Vector2(
+		minf(CAMERA_EDGE_MARGIN, (navigation.bounds_max.x - navigation.bounds_min.x) * 0.5),
+		minf(CAMERA_EDGE_MARGIN, (navigation.bounds_max.y - navigation.bounds_min.y) * 0.5)
+	)
+	_camera_focus_min = navigation.bounds_min + margin
+	_camera_focus_max = navigation.bounds_max - margin
+	_movement = PlanarMovementState.new()
+	_movement.initialize(Vector2(_player.position.x, _player.position.z))
+	if not _nav_grid.is_world_point_clear(_movement.position):
+		push_error("M3 player spawn is outside walkable zone navigation")
+		_movement = null
+		return
+	_move_marker = _instance(_torus(0.48, 0.40), _m["gold"])
+	_move_marker.name = "ClickMarker"
+	_move_marker.position.y = 0.035
+	_move_marker.visible = false
+	add_child(_move_marker)
+	_sync_navigation_visuals()
+	_last_navigation_result = "%s · Grid %d x %d" % [BENCHMARK_ZONE.display_name, built["width"], built["height"]]
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_move_button_held = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+		_move_button_held = mouse_event.pressed
+		if mouse_event.pressed:
+			_request_mouse_move(false)
+
+func _request_mouse_move(held: bool) -> void:
+	if _movement == null or _nav_grid == null:
+		return
+	var point: Variant = _mouse_ground_point()
+	if point == null:
+		return
+	_request_move_to(point as Vector2, held)
+
+func _request_move_to(point: Vector2, held: bool = false) -> void:
+	if _movement == null or _nav_grid == null:
+		return
+	var outcome: String = _movement.retarget(_nav_grid, point, held)
+	_last_navigation_result = outcome.capitalize()
+	_sync_navigation_visuals()
+
+func _mouse_ground_point() -> Variant:
+	if _camera == null:
+		return null
+	var mouse_position: Vector2 = get_viewport().get_mouse_position()
+	var ray_origin: Vector3 = _camera.project_ray_origin(mouse_position)
+	var ray_direction: Vector3 = _camera.project_ray_normal(mouse_position)
+	if not ray_origin.is_finite() or not ray_direction.is_finite() or absf(ray_direction.y) < 0.00001:
+		return null
+	var distance: float = -ray_origin.y / ray_direction.y
+	if not is_finite(distance) or distance < 0.0:
+		return null
+	var hit: Vector3 = ray_origin + ray_direction * distance
+	if not hit.is_finite():
+		return null
+	return Vector2(hit.x, hit.z)
+
+func _sync_navigation_visuals() -> void:
+	if _movement == null or _player == null:
+		return
+	_player.global_position = _ground_point(_movement.position.x, _movement.position.y)
+	_player.rotation.y = _movement.facing_yaw
+	if _move_marker != null:
+		_move_marker.visible = _movement.phase == PlanarMovementState.Phase.MOVING and _movement.has_destination
+		if _move_marker.visible:
+			_move_marker.global_position = _ground_point(_movement.final_destination.x, _movement.final_destination.y) + Vector3(0, 0.04, 0)
+
+func _physics_process(delta: float) -> void:
 	if _player == null:
 		return
-	var axes: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction: Vector3 = Vector3(axes.x, 0, axes.y)
-	_player.velocity = direction.normalized() * 5.5 if direction.length_squared() > 1.0 else direction * 5.5
-	_player.move_and_slide()
-	_player.global_position.x = clampf(_player.global_position.x, -16, 16)
-	_player.global_position.z = clampf(_player.global_position.z, -16, 16)
-	if direction.length_squared() > 0.01:
-		_player.rotation.y = atan2(direction.x, direction.z)
+	if _move_button_held:
+		_request_mouse_move(true)
+	if _movement != null and _nav_grid != null:
+		var outcome: String = _movement.step(delta, _nav_grid)
+		if outcome == "blocked":
+			_last_navigation_result = "Route blocked — awaiting new input"
+		_sync_navigation_visuals()
 	if Input.is_action_just_pressed("primary_attack"):
 		_basic_attack()
 	if Input.is_action_just_pressed("arcane_bolt"):

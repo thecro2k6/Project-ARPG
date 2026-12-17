@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ZoneDefinitionResource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_definition.gd" id="1_zone"]
+[ext_resource type="Resource" path="res://resources/zones/benchmark_meadow_navigation.tres" id="2_navigation"]
+
+[resource]
+script = ExtResource("1_zone")
+content_version = 1
+content_id = "zone.benchmark_meadow"
+display_name = "Benchmark Meadow"
+recommended_level = 1
+navigation = ExtResource("2_navigation")
