@@ -5,6 +5,11 @@ extends ContentDefinition
 
 enum Stat { FLAT_STRIKE_DAMAGE, PERCENT_STRIKE_DAMAGE, MAX_HEALTH_BONUS, MOVEMENT_SPEED_PERCENT, ACTION_SPEED_PERCENT }
 
+const STAT_KEYS: PackedStringArray = ["flat_strike_damage", "percent_strike_damage", "max_health_bonus", "movement_speed_percent", "action_speed_percent"]
+
+static func is_valid_stat_key(value: String) -> bool:
+	return STAT_KEYS.has(value)
+
 @export var stat: Stat = Stat.FLAT_STRIKE_DAMAGE
 @export var minimum_value: float = 0.0
 @export var maximum_value: float = 0.0

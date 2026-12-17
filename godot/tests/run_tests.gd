@@ -23,6 +23,8 @@ func _initialize() -> void:
 	_test_typed_gameplay_save_dto()
 	_test_item_catalog_cross_references()
 	_test_content_graph_and_restore_candidate()
+	_test_passive_modifier_validation()
+	_test_content_registry_isolation()
 	_test_content_resource_loader()
 	_test_m2_extended_resources_and_transactional_restore()
 	print("Godot domain tests: %d assertions, %d failures" % [_assertions, _failures])
@@ -266,7 +268,7 @@ func _build_test_content_registry() -> ContentRegistry:
 	skill.content_id = "skill.basic_strike"; skill.display_name = "Basic Strike"
 	var passive: PassiveDefinitionResource = PassiveDefinitionResource.new()
 	passive.content_id = "passive.might"; passive.display_name = "Might"; passive.description = "Increases might."
-	passive.modifiers = [{"stat": "might", "value": 1.0}]
+	passive.modifiers = [{"stat": "flat_strike_damage", "value": 1.0}]
 	var enemy: EnemyDefinitionResource = EnemyDefinitionResource.new()
 	enemy.content_id = "enemy.wolf"; enemy.display_name = "Wolf"; enemy.loot_table_id = "loot.wolf"
 	var zone: ZoneDefinitionResource = ZoneDefinitionResource.new()
@@ -366,11 +368,48 @@ func _test_content_graph_and_restore_candidate() -> void:
 
 
 
+
+func _test_passive_modifier_validation() -> void:
+	var passive: PassiveDefinitionResource = PassiveDefinitionResource.new()
+	passive.content_id = "passive.validation_fixture"
+	passive.display_name = "Validation Fixture"
+	passive.description = "A passive used to validate authored stat modifiers."
+	passive.modifiers = [{"stat": "flat_strike_damage", "value": 1.0}]
+	_check(passive.validate().is_empty(), "passive with an authoritative stat key and finite numeric value should pass")
+	passive.modifiers = [{"stat": "unknown_stat", "value": 1.0}]
+	_check(passive.validate().has("invalid_passive_modifier_stat:passive.validation_fixture:0"), "unknown passive stat keys must be rejected")
+	passive.modifiers = [{"stat": 42, "value": 1.0}]
+	_check(passive.validate().has("invalid_passive_modifier_stat:passive.validation_fixture:0"), "non-string passive stat keys must be rejected")
+	passive.modifiers = [{"stat": "flat_strike_damage", "value": "1.0"}]
+	_check(passive.validate().has("invalid_passive_modifier_value:passive.validation_fixture:0"), "string passive modifier values must be rejected")
+	passive.modifiers = [{"stat": "flat_strike_damage", "value": INF}]
+	_check(passive.validate().has("invalid_passive_modifier_value:passive.validation_fixture:0"), "non-finite passive modifier values must be rejected")
+	passive.modifiers = [{"stat": "flat_strike_damage", "value": 1.0, "unexpected": true}]
+	_check(passive.validate().has("invalid_passive_modifier_shape:passive.validation_fixture:0"), "unknown passive modifier fields must be rejected")
+	passive.modifiers = [{"stat": "flat_strike_damage"}]
+	_check(passive.validate().has("invalid_passive_modifier_shape:passive.validation_fixture:0"), "passive modifier dictionaries missing value must be rejected")
+
+func _test_content_registry_isolation() -> void:
+	var item: ItemDefinitionResource = ItemDefinitionResource.new()
+	item.content_id = "item.registry_fixture"
+	item.display_name = "Registry Fixture"
+	var registry: ContentRegistry = ContentRegistry.new()
+	_check(bool(registry.build([item], [], [], [], [], [], [], [], [], [], [], [])["ok"]), "minimal valid registry should build")
+	item.display_name = "Mutated Source"
+	var first_read: ItemDefinitionResource = registry.get_definition("item.registry_fixture") as ItemDefinitionResource
+	_check(first_read.display_name == "Registry Fixture", "registry must snapshot source resources during build")
+	first_read.display_name = "Mutated Read"
+	var second_read: ItemDefinitionResource = registry.get_definition("item.registry_fixture") as ItemDefinitionResource
+	_check(second_read.display_name == "Registry Fixture", "registry lookups must return detached resource copies")
+	var namespaces: PackedStringArray = registry.get_namespace_keys()
+	namespaces.clear()
+	_check(registry.get_namespace_keys().has("item") and registry.get_namespace_count() == 17, "namespace enumeration must not expose mutable backing indexes")
+
 func _test_content_resource_loader() -> void:
 	var source_registry: ContentRegistry = _build_test_content_registry()
 	var root_path: String = "user://m2_content_loader/definitions"
 	var namespace_directories: Dictionary = ContentResourceLoader.DIRECTORY_BY_NAMESPACE
-	for namespace_key: String in source_registry.by_namespace.keys():
+	for namespace_key: String in source_registry.get_namespace_keys():
 		var ids: PackedStringArray = source_registry.get_ids(namespace_key)
 		if ids.is_empty(): continue
 		var directory_path: String = root_path.path_join(str(namespace_directories[namespace_key]))
@@ -451,10 +490,10 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 		[boss], [attack], [transition], [base.get_definition("chk.start")], [location]
 	)
 	_check(bool(build["ok"]), "boss, boss attack and navigation interaction resources should build as a valid graph")
-	_check(registry.get_definition("boss.obsidian_warden") == boss, "boss definitions should be indexed by stable ID")
+	_check((registry.get_definition("boss.obsidian_warden") as BossDefinitionResource).content_id == boss.content_id, "boss definitions should be indexed by stable ID")
 	_check(registry.has_definition("obj.defeat_warden") and registry.has_definition("obj.reach_reliquary"), "boss-defeated and location-reached objectives should resolve typed target references")
-	_check(registry.get_definition("boss_attack.shardfall") == attack, "boss attack definitions should be indexed by stable ID")
-	_check(registry.get_definition("tr.start_to_next") == transition and registry.get_definition("loc.reliquary") == location, "navigation interactions should be indexed by stable ID")
+	_check((registry.get_definition("boss_attack.shardfall") as BossAttackDefinitionResource).content_id == attack.content_id, "boss attack definitions should be indexed by stable ID")
+	_check((registry.get_definition("tr.start_to_next") as ZoneTransitionDefinitionResource).content_id == transition.content_id and (registry.get_definition("loc.reliquary") as LocationTriggerDefinitionResource).content_id == location.content_id, "navigation interactions should be indexed by stable ID")
 	_check(registry.get_definition("chk.start") != null, "checkpoint definitions should be indexed by stable ID")
 	var missing_attack_boss: BossDefinitionResource = boss.duplicate() as BossDefinitionResource
 	missing_attack_boss.attack_ids = ["boss_attack.missing"]

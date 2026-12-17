@@ -13,8 +13,17 @@ func validate() -> PackedStringArray:
 	if modifiers.is_empty(): issues.append("passive_requires_stat_modifier:%s" % content_id)
 	_validate_ids(prerequisite_ids, "passive", "prerequisite", issues)
 	if prerequisite_ids.has(content_id): issues.append("passive_self_prerequisite:%s" % content_id)
-	for modifier: Dictionary in modifiers:
-		if not is_finite(float(modifier.get("value", NAN))) or str(modifier.get("stat", "")).is_empty(): issues.append("invalid_passive_modifier:%s" % content_id)
+	for index: int in range(modifiers.size()):
+		var modifier: Dictionary = modifiers[index]
+		if modifier.size() != 2 or not modifier.has("stat") or not modifier.has("value"):
+			issues.append("invalid_passive_modifier_shape:%s:%d" % [content_id, index])
+			continue
+		var stat_value: Variant = modifier["stat"]
+		var value: Variant = modifier["value"]
+		if not stat_value is String or not ModifierDefinition.is_valid_stat_key(stat_value):
+			issues.append("invalid_passive_modifier_stat:%s:%d" % [content_id, index])
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
+			issues.append("invalid_passive_modifier_value:%s:%d" % [content_id, index])
 	return issues
 
 func _validate_ids(values: Array[String], namespace_key: String, label: String, issues: PackedStringArray) -> void:

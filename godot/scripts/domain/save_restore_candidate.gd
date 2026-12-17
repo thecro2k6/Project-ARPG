@@ -14,7 +14,7 @@ func _init(candidate_state: SaveGameState, save_metadata: Dictionary, registry: 
 			state = decoded["state"] as SaveGameState
 	metadata = save_metadata.duplicate(true)
 	if registry != null:
-		for namespace_key: String in registry.by_namespace.keys():
+		for namespace_key: String in registry.get_namespace_keys():
 			registry_ids[namespace_key] = registry.get_ids(namespace_key)
 
 func is_valid() -> bool:
@@ -22,8 +22,8 @@ func is_valid() -> bool:
 
 func matches_registry(registry: ContentRegistry) -> bool:
 	if not is_valid() or registry == null: return false
-	if registry_ids.size() != registry.by_namespace.size(): return false
+	if registry_ids.size() != registry.get_namespace_count(): return false
 	for namespace_key: String in registry_ids.keys():
-		if not registry.by_namespace.has(namespace_key): return false
+		if not registry.get_namespace_keys().has(namespace_key): return false
 		if registry_ids[namespace_key] != registry.get_ids(namespace_key): return false
 	return true

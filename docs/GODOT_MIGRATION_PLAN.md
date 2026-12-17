@@ -1,7 +1,7 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; M0 and M1 accepted on the migration branch. M2 domain/content/persistence foundation is verified and awaiting user acceptance.
-**Last updated:** 2026-12-16
+**Status:** Approved direction; M0, M1 and M2 accepted on the migration branch. M3 navigation and world traversal is next.
+**Last updated:** 2026-12-17
 
 ## 1. Objective
 
@@ -62,7 +62,7 @@ Initial scaffold includes `godot/project.godot`, main and forest benchmark scene
 - Native runtime: `godot --path godot --verbose --quit-after 10` exited 0 using Vulkan 1.4 / Forward+ on NVIDIA GeForce GTX 970. Main scene, forest scene and both scripts loaded; no native material/parser/resource error was emitted.
 - GPU viewport capture: 1280×720 PNG at `docs/evidence/m0-godot-4.7.2-gtx970.png`; SHA-256 `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`. The engine-level viewport capture is clean. Vertical banding appeared only in X11 desktop/window captures and was absent from the viewport image, identifying that artefact as an X11 capture/compositing-path issue rather than scene output.
 - Headless import: `godot --headless --path godot --editor --quit-after 10` completed successfully.
-- Domain tests at M0 acceptance: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures. The current combined runner has expanded to 213 assertions.
+- Domain tests at M0 acceptance: `godot --headless --path godot --script res://tests/run_tests.gd` — 50 assertions, 0 failures. The current combined runner has expanded to 224 assertions.
 - Headless runtime: exits 0 but reproducibly logs `Parameter "material" is null` from `servers/rendering/dummy/storage/material_storage.cpp`. This diagnostic was not reproduced in the native Vulkan runtime or GPU viewport capture; it is recorded as a dummy-renderer-only diagnostic, not a native rendering blocker.
 - Repository boundaries: tracked roots are `docs/`, `game/` (legacy Rust/Bevy reference), `godot/` (migration target), and `src/` plus root package/build configuration (separate React/TypeScript/Three.js workbench). No Rust or workbench files were changed.
 - Branch at validation start: `migration/godot-gdscript-warm-fantasy`, one local commit ahead of origin, clean before editor launch. Godot added its standard `config/features=PackedStringArray("4.7")` project feature marker during editor initialization; this is retained explicitly.
@@ -81,7 +81,7 @@ The current scene builds a rolling meadow base with 90 coloured MultiMesh detail
 - Initial runtime smoke test: player moved 3.39 world units under simulated D input; melee and arcane bolt reduced enemy health from 100 to 50.
 - Refinement capture: `docs/evidence/m1-procedural-refinement-gtx970.png`; 100 FPS observed, 96,310,048 bytes video memory reported by Godot, 481 render objects, 275 draw calls and 36,236 primitives. Single short capture only.
 - Refinement smoke test: visual-structure assertions for 90-patch MultiMesh and grass vertex-colour material, plus movement/melee/spell checks — 0 failures.
-- The combined M2 domain/persistence runner currently passes 213 assertions, 0 failures.
+- The combined M2 domain/persistence runner currently passes 224 assertions, 0 failures.
 - Full benchmark notes and limitations: `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
 Acceptance boundary and deferred work: the user accepted the refined low-poly scene as adequate for the migration test runtime. This is not approval of final hand-painted production art. Directional shadows remain disabled pending quality tuning; terrain/water/material treatment, production character silhouettes, animation, authoritative combat integration and navigation remain future work. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
@@ -89,9 +89,11 @@ Acceptance boundary and deferred work: the user accepted the refined low-poly sc
 The GTX 970 captures provide preliminary short-run observations only (100 FPS at capture); they are not sustained performance certification, 1% low measurements, or proof of a 1080p/60 FPS target. Renderer selection and sustained profiling are deferred engineering decisions, not outstanding M1 acceptance criteria. M1 is complete within its explicitly limited benchmark scope.
 
 ### M2 — Domain, content and persistence foundation
-**State:** Verified — M2 foundation exit criteria are met; awaiting user acceptance. Implemented stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup, bit-compatible SplitMix64/encounter seed derivation, typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, deterministic `.tres`/`.res` discovery, cross-catalog validation, detached catalog-validated restore candidates and a revision-checked all-or-nothing domain restore commit.
+**State:** Accepted — user accepted the verified M2 foundation on 2026-12-16. The foundation implements stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup, bit-compatible SplitMix64/encounter seed derivation, typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, deterministic `.tres`/`.res` discovery, cross-catalog validation, detached catalog-validated restore candidates and a revision-checked all-or-nothing domain restore commit.
 
-**M2 exit evidence:** 213 domain/persistence assertions pass; Godot 4.7.2 editor import, M1 regression smoke and headless main-scene startup pass; `git diff --check` passes; the migration branch is clean and synchronized. Godot persistence is a new save lineage and Rust RON V1–V5 import is explicitly out of scope. Scene-tree projection is deferred until the relevant gameplay runtime exists in M3–M9; export/platform persistence verification remains a later release gate.
+**M2 acceptance evidence (2026-12-16):** 213 domain/persistence assertions passed; Godot 4.7.2 editor import, M1 regression smoke and headless main-scene startup passed; `git diff --check` passed; the migration branch was clean and synchronized at acceptance. Godot persistence is a new save lineage and Rust RON V1–V5 import is explicitly out of scope. Scene-tree projection is deferred until the relevant gameplay runtime exists in M3–M9; export/platform persistence verification remains a later release gate.
+
+**M2 audit follow-up (2026-12-17):** Passive modifier validation now enforces authoritative stat keys, exact dictionary shape and finite numeric values. `ContentRegistry` snapshots definitions, hides its mutable indexes behind lookup/enumeration methods, and returns detached Resource copies. The expanded domain/persistence suite passes 224 assertions, 0 failures; editor import, M1 regression smoke, headless main-scene startup and `git diff --check` also pass.
 
 The persistence foundation provides a JSON envelope, strict codec, sequential Godot-schema migration runner, same-directory staged replacement, fixed-width hexadecimal u64 representation, typed gameplay payload DTOs, and typed SaveStore read/write. Godot starts a new save lineage: Rust RON V1–V5 import is explicitly out of scope. `ContentResourceLoader` now discovers typed `.tres`/`.res` definitions from namespace directories in deterministic order and builds a registry that validates item/modifier/skill/passive/enemy/zone/encounter/objective/reward/campaign/loot/recipe/boss/boss-attack/transition/checkpoint/location-trigger definitions and their cross-references. Save restoration produces a detached snapshot, then `SaveRuntimeState` revalidates it against the current registry and commits through one reference swap guarded by an expected revision. This is a domain transaction boundary, not yet a scene-tree projection. Inventory slots, equipment, progression, campaign progress and replay state use typed nested DTOs with strict nested-shape validation; their JSON representation remains explicit and stable within gameplay payload v1.
 

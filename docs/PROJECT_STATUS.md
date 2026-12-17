@@ -1,16 +1,16 @@
 # Project Status
 
-**As of:** 2026-12-16
+**As of:** 2026-12-17
 
-**Current milestone:** M2 — Domain, content and persistence foundation (**Verified; awaiting user acceptance**). M0 bootstrap and M1 playable migration benchmark are **Accepted**.
+**Current milestone:** M3 — Navigation and world traversal (**next; not yet started**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**.
 
-> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0 and M1 are accepted within their documented scopes; broader gameplay and persistence migration remains incomplete.
+> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0, M1 and M2 are accepted within their documented scopes; broader gameplay and persistence migration remains incomplete.
 
 ## Current project direction
 
 - Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- Migration state: M0 bootstrap and M1 playable migration benchmark are accepted. M2 includes stable-ID/content-header/catalog validation, Rust-compatible deterministic RNG, and an initial versioned persistence foundation (JSON envelope, strict codec, sequential migrations, staged writes and u64 hex encoding). The current combined Godot domain/persistence runner passes 213 assertions, 0 failures. A first typed gameplay save DTO layer now covers inventory/equipment, item modifiers, progression, campaign, player state, crafting, paid-enemy XP and replay persistence; SaveStore can write/load validated typed candidates. Seventeen authored Resource families, deterministic `ContentResourceLoader`, cross-catalog validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` provides a revision-checked, all-or-nothing domain commit with revalidation. Scene/runtime projection integration, domain gameplay primitives and export/platform persistence verification remain outstanding. Campaign and replay payloads now use typed nested DTOs. Rust RON import is explicitly out of scope.
+- Migration state: M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are accepted. M2 includes stable-ID/content-header/catalog validation, Rust-compatible deterministic RNG, and an initial versioned persistence foundation (JSON envelope, strict codec, sequential migrations, staged writes and u64 hex encoding). The current combined Godot domain/persistence runner passes 224 assertions, 0 failures. A first typed gameplay save DTO layer now covers inventory/equipment, item modifiers, progression, campaign, player state, crafting, paid-enemy XP and replay persistence; SaveStore can write/load validated typed candidates. Seventeen authored Resource families, deterministic `ContentResourceLoader`, cross-catalog validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` provides a revision-checked, all-or-nothing domain commit with revalidation. Scene/runtime projection integration, domain gameplay primitives and export/platform persistence verification remain outstanding. Campaign and replay payloads now use typed nested DTOs. Rust RON import is explicitly out of scope.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
@@ -19,7 +19,7 @@
 
 ## Immediate next steps
 
-1. Obtain user acceptance of the verified M2 foundation, then proceed to M3 navigation. Integrate scene/runtime save projection in the relevant gameplay milestones and retain export/platform persistence verification as a release gate. Godot persistence is a new save lineage; do not implement Rust RON V1–V5 import.
+1. Begin M3 navigation and world traversal using the accepted M2 content, persistence and transactional restore contracts. Integrate scene/runtime save projection when the player/world runtime is ready; retain export/platform persistence verification as a release gate. Godot persistence is a new save lineage; do not implement Rust RON V1–V5 import.
 2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
 3. Keep the root workbench separate until its disposition is explicitly decided.
 4. Defer sustained GTX 970 frametime profiling, renderer selection and production-art refinement to the appropriate later production/optimization gates; these do not reopen accepted M1.

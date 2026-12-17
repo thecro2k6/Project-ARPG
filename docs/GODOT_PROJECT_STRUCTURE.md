@@ -1,8 +1,8 @@
 # Godot Project Structure and Conventions
 
-**Status:** M0 and M1 accepted — M1 is approved as the playable migration test runtime; M2 foundation verified and awaiting user acceptance.
+**Status:** M0, M1 and M2 accepted — M1 is approved as the playable migration test runtime; M3 navigation and world traversal is next.
 
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 
 ## Approved runtime
 
@@ -101,7 +101,7 @@ This is a starting organization, not a requirement to create a script or abstrac
 
 ## Current implementation status
 
-The M2 domain slice includes `ContentId` parsing with legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The persistence foundation now includes `SaveDocument`, strict JSON envelope codec, sequential migration runner, staged same-directory replacement through `SaveStore`, and `Unsigned64Codec` for full-width u64 bit patterns. The dependency-free `SceneTree` runner passes 213 assertions, 0 failures. Typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, `ContentResourceLoader`, cross-catalog reference/DAG validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` adds revision-checked all-or-nothing domain restoration. Scene/runtime projection integration and domain combat/navigation/inventory/progression/campaign ports remain outstanding. Inventory, equipment, campaign and replay save data now use typed nested DTOs with strict payload-shape validation. Godot JSON persistence is a new save lineage; Rust RON import is explicitly out of scope.
+The M2 domain slice includes `ContentId` parsing with legacy `namespace.name` rules, a common `ContentDefinition` Resource header (content version, stable ID and display name), deterministic duplicate/header validation, a fail-closed `ContentCatalog` with stable-ID lookup, and a SplitMix64 `DeterministicRng` matching the legacy Rust sequence and encounter seed derivation. The persistence foundation now includes `SaveDocument`, strict JSON envelope codec, sequential migration runner, staged same-directory replacement through `SaveStore`, and `Unsigned64Codec` for full-width u64 bit patterns. The dependency-free `SceneTree` runner passes 224 assertions, 0 failures. Typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, `ContentResourceLoader`, cross-catalog reference/DAG validation and detached catalog-validated restore candidates are implemented. `SaveRuntimeState` adds revision-checked all-or-nothing domain restoration. Scene/runtime projection integration and domain combat/navigation/inventory/progression/campaign ports remain outstanding. Inventory, equipment, campaign and replay save data now use typed nested DTOs with strict payload-shape validation. Godot JSON persistence is a new save lineage; Rust RON import is explicitly out of scope.
 
 The M1 forest clearing is an accepted procedural playable migration benchmark: meadow base, grass/flowers, clustered trees, stream, waygate, rocks, player movement, timed enemy telegraph, melee/spell demonstration, isometric camera and HUD. The user accepted this quality level for the test runtime. It remains temporary low-poly art; navigation, authoritative combat/domain integration, animation, save system, imported production art and final lighting/shadows are not implemented. Sustained performance certification is deferred. See `docs/evidence/M1_BENCHMARK_NOTES.md`.
 
@@ -111,7 +111,7 @@ The M1 forest clearing is an accepted procedural playable migration benchmark: m
 - Native editor opened the project and loaded the main scene and scene tree.
 - Native runtime selected Vulkan 1.4 / Forward+ on the GTX 970 and exited 0.
 - A clean 1280×720 engine-level viewport capture is stored at `docs/evidence/m0-godot-4.7.2-gtx970.png` (SHA-256: `637b093bd214d21a59fa5beb034785f3bb147d3fb502362eecd587cf8ba78e49`).
-- Headless editor import completed; the dependency-free domain test runner passed 50 assertions at M0 acceptance; the current expanded runner passes 213 assertions.
+- Headless editor import completed; the dependency-free domain test runner passed 50 assertions at M0 acceptance; the current expanded runner passes 224 assertions.
 - The headless dummy renderer reproducibly logs `Parameter "material" is null` while exiting 0. Native Vulkan execution and engine-level viewport capture do not reproduce it. Treat it as a headless dummy-renderer diagnostic unless a native reproduction is found.
 - X11 desktop captures of the accelerated window showed vertical banding; the engine-level viewport capture was clean, isolating this to the desktop capture/compositing path.
 - M0 and M1 are accepted. M1 acceptance is limited to the playable migration test runtime; it does not approve production art, finalize renderer selection, or certify sustained performance.
