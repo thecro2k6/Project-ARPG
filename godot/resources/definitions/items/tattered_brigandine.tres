@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemDefinitionResource" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/item_definition.gd" id="1_item"]
+[ext_resource type="Script" path="res://scripts/domain/stat_modifier_resource.gd" id="2_stat"]
+
+[sub_resource type="Resource" id="StatModifierResource_0"]
+script = ExtResource("2_stat")
+stat = 2
+value = 20.0
+
+[resource]
+script = ExtResource("1_item")
+content_version = 1
+content_id = "item.tattered_brigandine"
+display_name = "Tattered Brigandine"
+category = 1
+max_stack = 1
+allowed_modifier_ids = Array[String](["mod.of_vitality", "mod.of_swiftness"])
+implicit_modifiers = Array[ExtResource("2_stat")]([SubResource("StatModifierResource_0")])

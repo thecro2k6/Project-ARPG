@@ -2,9 +2,9 @@
 
 **As of:** 2026-12-29
 
-**Current milestone:** M5 — Skills and combat identity (**In progress**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**.
+**Current milestone:** M6 — Equipment, inventory and loot (**In progress**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**.
 
-> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0, M1 and M2 are accepted within their documented scopes; M3 navigation and M4/M5 combat implementation are underway; native acceptance remains pending.
+> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0, M1 and M2 are accepted within their documented scopes; M3 navigation and M4/M5/M6 gameplay implementation are underway; native acceptance remains pending.
 
 ## M3–M5 implementation update — 2026-12-29
 
@@ -14,7 +14,7 @@
 - M1 scene now uses left-click move / hold-to-retarget / release-to-continue, amber destination marker, and exponentially smoothed camera follow clamped to the zone edge margin.
 - M4 adds validated combat health, explicit target selection, hit-volume geometry, enemy lifecycle/leash/telegraphs and death presentation.
 - M5 adds Basic Strike, Heavy Strike, Area Burst and grid-safe Evade with explicit action phases, cooldowns, movement policies and cancellation rules.
-- Verification: M2 224, M3 56, M4 56 and M5 66 assertions; all 0 failures. Integrated M1/M3/M4/M5 scene smoke 0 failures. Native mouse/keyboard interaction and manual user acceptance remain pending.
+- Verification: M2 224, M3 56, M4 56 and M5 66 assertions; all 0 failures. Integrated M1/M3/M4/M5/M6 scene smoke 0 failures. Native mouse/keyboard interaction and manual user acceptance remain pending.
 
 ## Current project direction
 
@@ -29,7 +29,7 @@
 
 ## Immediate next steps
 
-1. Complete M3/M4/M5 native GTX 970 playtests: click movement/retarget/obstacles/camera, RMB selection, enemy chase/leash/telegraphs, skill phase timing/cancellation, Area Burst placement and Evade. Resolve findings and record acceptance.
+1. Complete M3–M6 native GTX 970 playtests: click movement/retarget/obstacles/camera, target selection, enemy telegraphs, action timing/cancellation, Evade, inventory UI, equipment swaps, loot pickup and full-inventory behavior. Resolve findings and record acceptance.
 2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
 3. Integrate scene/runtime save projection when the player/world runtime and validated content registry are ready; retain export/platform persistence verification as a release gate.
 4. Keep the root workbench separate; defer sustained GTX 970 profiling, renderer selection and production-art refinement to later gates.

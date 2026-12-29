@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ModifierDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/modifier_definition.gd" id="1_mod"]
+
+[resource]
+script = ExtResource("1_mod")
+content_version = 1
+content_id = "mod.of_swiftness"
+display_name = "of Swiftness"
+stat = 3
+minimum_value = 0.1
+maximum_value = 0.1
+weight = 35
+allowed_categories = Array[String](["armor", "trinket"])

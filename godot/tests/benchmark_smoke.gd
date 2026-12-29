@@ -84,6 +84,28 @@ func _run() -> void:
 		_check(world.get("_enemy_health").is_dead(), "lethal combat damage should defeat the enemy")
 		_check(world.get("_enemy_runtime").state == EnemyCombatRuntime.State.DEAD, "lethal combat damage should terminate the enemy lifecycle")
 		_check(not world.get("_target_selection").has_selection(), "defeated enemy should be removed from target selection")
+		_check(world.get("_pickup_runtime").has_processed_spawn("spawn.moss_guardian"), "enemy death should roll encounter loot exactly once")
+		var world_drops: Array = world.get("_pickup_runtime").get_drops_snapshot()
+		_check(world_drops.size() == 2, "fixed encounter seed should produce the expected two world drops")
+		_check(world.get("_pickup_visuals").size() == world_drops.size(), "world drops should have visible rarity-coded pickup meshes")
+		if not world_drops.is_empty():
+			var first_drop: WorldItemDrop = world_drops[0]
+			player.global_position = world.call("_ground_point", first_drop.position.x, first_drop.position.y)
+			world.call("_request_nearest_pickup")
+			_check(world.get("_inventory").used_slots() > 0, "F-key nearest pickup flow should transfer an in-range drop")
+			world.call("_sync_pickup_visuals")
+			_check(world.get("_pickup_visuals").size() == world_drops.size() - 1, "collected world drop visual should be removed")
+		world.call("_toggle_inventory_panel")
+		_check(world.get("_inventory_panel").visible, "I-key inventory panel should be toggleable")
+		var generated_id: Dictionary = world.get("_item_id_generator").allocate()
+		var authored_weapon: Dictionary = ItemInstance.create(generated_id["instance_id_u64"], "item.iron_cleaver", ItemInstance.Rarity.NORMAL, 1, [], world.get("_item_catalog"))
+		var inserted_weapon: Dictionary = world.get("_inventory").add_item(authored_weapon["item"], world.get("_item_catalog"))
+		_check(bool(inserted_weapon.get("ok", false)), "inventory panel should expose a valid authored weapon item")
+		world.call("_on_inventory_slot_pressed", int(inserted_weapon["slot"]))
+		world.call("_on_equip_selected_pressed")
+		_check(world.get("_equipment").get_item("weapon") != null, "inventory panel equip action should equip selected weapon")
+		world.call("_on_unequip_pressed", "weapon")
+		_check(world.get("_equipment").get_item("weapon") == null, "inventory panel unequip action should return weapon to inventory")
 		await create_timer(0.7).timeout
 		_check(not enemy.visible, "death presentation should hide the enemy after its authored duration")
 		if camera != null:
@@ -93,12 +115,12 @@ func _run() -> void:
 			for _edge_frame: int in range(30):
 				world.call("_update_camera", 0.05)
 			_check(absf(camera.global_position.x - 18.0) < 0.1, "camera focus should clamp to the authored zone edge margin")
-		print("M1/M3/M4/M5 smoke: click movement %.2f; enemy health before death %.1f" % [moved, enemy_health])
+		print("M1/M3/M4/M5/M6 smoke: click movement %.2f; enemy health before death %.1f" % [moved, enemy_health])
 
-	print("M1/M3/M4/M5 benchmark smoke tests: %d failures" % _failures)
+	print("M1/M3/M4/M5/M6 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
-		push_error("M1/M3/M4 smoke failure: " + message)
+		push_error("M1/M3/M4/M5/M6 smoke failure: " + message)

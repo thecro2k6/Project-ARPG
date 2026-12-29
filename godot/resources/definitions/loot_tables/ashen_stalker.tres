@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="LootTableDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/loot_table_definition.gd" id="1_loot"]
+
+[resource]
+script = ExtResource("1_loot")
+content_version = 1
+content_id = "loot.ashen_stalker"
+display_name = "Ashen Stalker"
+no_drop_weight = 20
+minimum_rolls = 1
+maximum_rolls = 2
+item_ids = Array[String](["item.iron_cleaver", "item.tattered_brigandine", "item.ashen_band", "item.ashen_shard"])
+weights = Array[int]([35, 30, 20, 25])
+minimum_quantities = Array[int]([1, 1, 1, 1])
+maximum_quantities = Array[int]([1, 1, 1, 3])
+normal_rarity_weights = Array[int]([30, 35, 25, 100])
+magic_rarity_weights = Array[int]([50, 45, 55, 0])
+rare_rarity_weights = Array[int]([20, 20, 20, 0])

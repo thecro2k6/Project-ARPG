@@ -110,7 +110,7 @@ Delivered in the first M3 implementation slice (2026-12-17):
 
 **Executed evidence so far:** M3 navigation suite passes 56 assertions, 0 failures; combined M2 domain/persistence suite passes 224 assertions, 0 failures; M1/M3/M4/M5 integrated scene smoke passes 0 failures, including movement, arrival, marker lifecycle, skill actions and combat regression. Godot 4.7.2 editor import and headless main-scene startup pass. Native mouse-driven playtest, held-cursor retarget feel, narrow-passage/obstacle traversal review and user acceptance are still pending.
 
-**Remaining M3 work:** verify the live native mouse ray projection and cursor-held retargeting on the GTX 970, inspect camera framing and marker readability, tune obstacle footprints against actual player clearance, and complete manual acceptance. Production UI input capture is not present yet; when UI is added, world movement clicks must be suppressed while the pointer is over interactive UI. Multi-zone transition lifecycle, checkpoint activation and scene swap remain in the campaign/world-progression milestone (M8); M3 provides zone bounds and navigation primitives, not a premature campaign transition runtime.
+**Remaining M3 work:** verify the live native mouse ray projection and cursor-held retargeting on the GTX 970, inspect camera framing and marker readability, tune obstacle footprints against actual player clearance, and complete manual acceptance. The inventory panel uses stopping Control mouse filters; native review must confirm all interactive UI regions suppress world movement clicks. Multi-zone transition lifecycle, checkpoint activation and scene swap remain in the campaign/world-progression milestone (M8); M3 provides zone bounds and navigation primitives, not a premature campaign transition runtime.
 
 ### M4 — Combat and enemy foundation
 **State:** In Progress — core health/damage, planar target geometry, explicit target selection and committed enemy telegraph lifecycle are ported; benchmark scene integration and automated regression are implemented. Broader production combatant scenes, richer hit/death presentation and native user acceptance remain.
@@ -123,7 +123,7 @@ Delivered in the first M4 implementation slice (2026-12-29):
 - `EnemyDefinitionResource` now authors retarget threshold and attack shape/range parameters with strict validation.
 - Benchmark uses explicit RMB target selection; selection does not auto-attack. The player action system (M5) now owns Basic Strike, Heavy Strike, Area Burst and Evade. Enemy AI uses the navigation grid, committed non-homing telegraph, spatial hit validation, damage and delayed death presentation. Player/enemy health is no longer represented by ad-hoc float counters.
 
-**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4/M5 scene smoke passes, including explicit selection without damage, skill damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 56 assertions remain passing. Editor import scan and headless main-scene startup pass.
+**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4/M5/M6 scene smoke passes, including explicit selection without damage, skill damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 56 assertions remain passing. Editor import scan and headless main-scene startup pass.
 
 **Remaining M4 work:** native right-click selection, enemy chase/leash behavior and telegraph readability require a live GTX 970 playtest; convert the benchmark-only actor setup into reusable player/enemy scenes and connect authoritative combatant state to the wider runtime. Do not accept M4 until manual verification is recorded.
 
@@ -135,15 +135,28 @@ Delivered in the first M5 implementation slice (2026-12-29):
 - `SkillCatalog` builds four validated Rust-parity baseline skills: Basic Strike, Heavy Strike, Area Burst and Evade.
 - `ActionRuntime` implements Idle/Windup/Active/Recovery/Interrupted/Completed, single-resolution Active entry, committed target snapshots, per-skill cooldowns, action-speed scaling, real-time cooldown progression, active-definition invalidation and per-phase cancellation rules.
 - `EvadeRuntime` plans continuous grid-safe displacement, stops before obstacles/bounds, validates every step, and keeps invulnerability explicit. Baseline Evade grants no automatic invulnerability.
-- Benchmark input: Space Basic Strike, 1 Heavy Strike, Q Area Burst, Shift Evade. Actions commit aim at initiation, stop/restrict movement by phase, resolve damage only on Active entry, and obey cooldown/interruption rules. Ground-targeted Area Burst uses a range-clamped committed point.
+- Benchmark input follows the legacy action map: RMB/1 Basic Strike, Q Heavy Strike, W Area Burst, Space Evade. Actions commit aim at initiation, stop/restrict movement by phase, resolve damage only on Active entry, and obey cooldown/interruption rules. Ground-targeted Area Burst uses a range-clamped committed point.
 - Fixed a typed-waypoint edge case in M3 movement: same-cell direct routes now convert untyped path results into `Array[Vector2]` safely.
 
-**Executed evidence so far:** M5 action/skill/evade suite passes 66 assertions, 0 failures; integrated scene smoke verifies all four skills, damage windows, movement lock during committed attacks, grid-safe Evade without automatic invulnerability, target selection without auto-attack and death lifecycle. M3 suite now includes same-cell path regression; M2/M3/M4 suites remain passing. Native keyboard/mouse combat feel and telegraph readability still require a GTX 970 playtest.
+**Executed evidence so far:** M5 action/skill/evade suite passes 66 assertions, 0 failures; integrated scene smoke verifies all four skills, damage windows, movement lock during committed attacks, grid-safe Evade without automatic invulnerability, target selection without auto-attack and death lifecycle. M3 suite now includes same-cell path regression; M2/M3/M4/M6 suites remain passing. Native keyboard/mouse combat feel and telegraph readability still require a GTX 970 playtest.
 
 **Remaining M5 work:** complete native review of action timings, movement cancellation, area targeting and Evade responsiveness; add production skill/effect presentation and broader multi-target combat coverage. Do not accept M5 before native review.
 
 ### M6 — Equipment, inventory and loot
-Port item identity, inventory/equipment transactions, affixes, deterministic weighted loot, pickup interaction and save/load behavior.
+**State:** In Progress — authored item/modifier/loot Resources, stable item instances, inventory/equipment transactions, deterministic loot, world pickup approach and typed save projection are implemented and integrated into the benchmark scene. Native UI/interaction acceptance remains pending.
+
+Delivered in the first M6 implementation slice (2026-12-29):
+- Six authored item Resources, five weighted modifier Resources and two authored loot-table Resources under `godot/resources/definitions`; `ContentResourceLoader` discovers and validates them, and `ItemCatalog` builds detached lookup snapshots.
+- `ItemInstance` preserves unsigned 64-bit instance IDs, definition ID, rarity, stack quantity and concrete rolled affix values. Normal/Magic/Rare modifier-count rules, category eligibility, duplicate-affix rejection and value bounds are validated.
+- `InventoryState` supports fixed capacity, compatible supply stacking, add, remove, move/swap, merge, split and atomic quantity consumption. `EquipmentState` supports weapon/armor/trinket equip swaps, unequip, ownership validation and stat comparison.
+- `LootRuntime` ports deterministic weighted no-drop/item/quantity/rarity/affix rolls using the existing deterministic RNG. Affixes are weighted and distinct; item IDs are allocated monotonically as canonical u64 hex strings.
+- `PickupRuntime` handles deterministic walkable drop placement, roll-once encounter spawn IDs, click/nearest pickup requests, approach state, inventory-full retention and successful collection.
+- `InventoryPersistence` projects inventory/equipment/next-item-ID into the existing typed M2 `SaveGameState` DTO and restores detached candidates with cross-inventory/equipment ownership validation.
+- Benchmark scene spawns rarity-coded loot after enemy death; LMB selects enemies or clicks drops, F picks the nearest item, I opens the inventory panel, and equip/unequip controls use transactional domain APIs.
+
+**Executed evidence so far:** M6 item/inventory/loot/pickup/save suite passes 98 assertions, 0 failures. Integrated scene smoke verifies encounter drops, rarity-coded visuals, pickup collection and inventory panel toggle alongside M1–M5 behavior. Authored Resource loading and Godot editor import pass.
+
+**Remaining M6 work:** native inventory UI, item selection/equip/unequip, world-drop approach, pickup range and full-inventory feedback require live GTX 970 playtest. Complete manual review before accepting M6.
 
 ### M7 — Character progression
 Port XP, leveling, attributes, passive graph, stat aggregation, refunds/respec and persistence.

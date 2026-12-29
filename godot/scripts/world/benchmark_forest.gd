@@ -9,6 +9,13 @@ const EnemyCombatRuntime = preload("res://scripts/domain/enemy_combat_runtime.gd
 const CombatTargetSelection = preload("res://scripts/domain/combat_target_selection.gd")
 const ActionRuntime = preload("res://scripts/domain/action_runtime.gd")
 const EvadeRuntime = preload("res://scripts/domain/evade_runtime.gd")
+const InventoryState = preload("res://scripts/domain/inventory_state.gd")
+const EquipmentState = preload("res://scripts/domain/equipment_state.gd")
+const ItemCatalog = preload("res://scripts/domain/item_catalog.gd")
+const ItemInstanceIdGenerator = preload("res://scripts/domain/item_instance_id_generator.gd")
+const PickupRuntime = preload("res://scripts/domain/pickup_runtime.gd")
+const WorldItemDrop = preload("res://scripts/domain/world_item_drop.gd")
+const LootRuntime = preload("res://scripts/domain/loot_runtime.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
 
@@ -34,6 +41,20 @@ var _target_selection: CombatTargetSelection
 var _skill_catalog: Dictionary = {}
 var _action_runtime: ActionRuntime
 var _active_evade: EvadeRuntime
+var _item_catalog: ItemCatalog
+var _inventory: InventoryState
+var _equipment: EquipmentState
+var _item_id_generator: ItemInstanceIdGenerator
+var _pickup_runtime: PickupRuntime
+var _loot_tables: Array[Resource] = []
+var _pickup_visuals: Dictionary = {}
+var _inventory_panel: PanelContainer
+var _inventory_grid: GridContainer
+var _inventory_equipment_label: Label
+var _inventory_status: Label
+var _inventory_slot_buttons: Array[Button] = []
+var _selected_inventory_slot: int = -1
+var _inventory_visible: bool = false
 var _enemy_death_time: float = 0.0
 var _enemy_death_started: bool = false
 var _selection_ring: MeshInstance3D
@@ -61,6 +82,7 @@ func _ready() -> void:
 	_setup_navigation()
 	_setup_enemy()
 	_target_selection = CombatTargetSelection.new()
+	_setup_inventory_runtime()
 	var skill_result: Dictionary = SkillCatalog.build_baseline()
 	if not bool(skill_result.get("ok", false)):
 		push_error("M5 baseline skill catalog failed: %s" % str(skill_result.get("issues", [])))
@@ -72,10 +94,12 @@ func _ready() -> void:
 	print("M1 procedural warm-fantasy benchmark ready")
 
 func _setup_input() -> void:
-	_bind_key("primary_attack", KEY_SPACE)
-	_bind_key("heavy_strike", KEY_1)
-	_bind_key("area_burst", KEY_Q)
-	_bind_key("evade", KEY_SHIFT)
+	_bind_key("primary_attack", KEY_1)
+	_bind_key("heavy_strike", KEY_Q)
+	_bind_key("area_burst", KEY_W)
+	_bind_key("evade", KEY_SPACE)
+	_bind_key("pickup", KEY_F)
+	_bind_key("inventory_toggle", KEY_I)
 
 func _bind_key(action: String, keycode: Key) -> void:
 	if not InputMap.has_action(action):
@@ -480,6 +504,7 @@ func _setup_hud() -> void:
 	_status.add_theme_font_size_override("font_size", 15)
 	_status.add_theme_color_override("font_color", Color("#f6d98c"))
 	layer.add_child(_status)
+	_setup_inventory_panel(layer)
 
 func _process(delta: float) -> void:
 	_update_enemy(delta)
@@ -491,7 +516,7 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M5 ACTIONS + M3 NAVIGATION\nLMB Move    RMB Select    SPACE Strike    1 Heavy    Q Area Burst    SHIFT Evade"
+	_hud.text = "PROJECT ARPG  |  M6 ITEMS + M5 ACTIONS\nLMB Move / Select / Pickup    RMB Basic    1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory"
 	var player_hp: float = _player_health.current if _player_health != null else 0.0
 	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
 	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(enemy_hp), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
@@ -542,22 +567,32 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			_move_button_held = mouse_event.pressed
 			if mouse_event.pressed:
-				_request_mouse_move(false)
+				_move_button_held = not _request_world_click()
+			else:
+				_move_button_held = false
 		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
-			_request_target_selection()
+			_begin_skill("skill.basic_strike")
 
-func _request_target_selection() -> void:
-	if _enemy == null or _enemy_health == null or _target_selection == null:
-		return
+func _request_world_click() -> bool:
 	var point: Variant = _mouse_ground_point()
-	if point is Vector2 and (point as Vector2).distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
+	if not point is Vector2:
+		return true
+	var world_point: Vector2 = point as Vector2
+	if _pickup_runtime != null:
+		var pickup_request: Dictionary = _pickup_runtime.request_click(world_point, Vector2(_player.global_position.x, _player.global_position.z), true)
+		if bool(pickup_request.get("ok", false)):
+			if pickup_request.get("status", "") == "approaching":
+				_movement.retarget(_nav_grid, pickup_request["destination"], false)
+			return true
+	if _enemy_health != null and _enemy_health.is_alive() and world_point.distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
 		_select_enemy()
-	else:
+		return true
+	if _target_selection != null:
 		_target_selection.clear()
-		if _selection_ring != null:
-			_selection_ring.visible = false
+		if _selection_ring != null: _selection_ring.visible = false
+	_request_move_to(world_point, false)
+	return false
 
 func _select_enemy() -> bool:
 	if _enemy_health == null or _target_selection == null:
@@ -626,6 +661,10 @@ func _physics_process(delta: float) -> void:
 		_begin_skill("skill.area_burst")
 	if Input.is_action_just_pressed("evade"):
 		_begin_skill("skill.evade")
+	if Input.is_action_just_pressed("pickup"):
+		_request_nearest_pickup()
+	if Input.is_action_just_pressed("inventory_toggle"):
+		_toggle_inventory_panel()
 	if _player_health != null and _player_health.is_dead():
 		_action_runtime.reset_all()
 		_active_evade = null
@@ -664,6 +703,7 @@ func _physics_process(delta: float) -> void:
 		if move_outcome == "blocked":
 			_last_navigation_result = "Route blocked — awaiting new input"
 		_sync_navigation_visuals()
+	_update_pickup_runtime()
 
 func _begin_skill(skill_id: String, aim_override: Variant = null) -> bool:
 	if _action_runtime == null or not _skill_catalog.has(skill_id):
@@ -726,6 +766,178 @@ func _resolve_skill_active(skill: SkillDefinitionResource) -> void:
 	tween.tween_property(cue, "scale", Vector3(1.2, 1.0, 1.2), 0.16)
 	tween.tween_callback(cue.queue_free)
 
+func _setup_inventory_runtime() -> void:
+	var loader: ContentResourceLoader = ContentResourceLoader.new()
+	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["item", "mod", "loot"]))
+	if not bool(loaded.get("ok", false)):
+		push_error("M6 authored item content failed to load: %s" % str(loaded.get("issues", [])))
+		return
+	var registry: ContentRegistry = loaded["registry"] as ContentRegistry
+	_item_catalog = ItemCatalog.new()
+	var catalog_result: Dictionary = _item_catalog.build_from_registry(registry)
+	if not bool(catalog_result.get("ok", false)):
+		push_error("M6 authored item catalog failed: %s" % str(catalog_result.get("issues", [])))
+		return
+	_inventory = InventoryState.new()
+	_inventory.initialize(SaveGameState.INVENTORY_CAPACITY)
+	_equipment = EquipmentState.new()
+	_item_id_generator = ItemInstanceIdGenerator.new()
+	_pickup_runtime = PickupRuntime.new()
+	_loot_tables.clear()
+	for loot_id: String in registry.get_ids("loot"):
+		var loot_table: Resource = registry.get_definition(loot_id)
+		if loot_table is LootTableDefinitionResource:
+			_loot_tables.append(loot_table)
+	_loot_tables.sort_custom(func(left: Resource, right: Resource) -> bool: return (left as LootTableDefinitionResource).content_id < (right as LootTableDefinitionResource).content_id)
+
+func _setup_inventory_panel(layer: CanvasLayer) -> void:
+	_inventory_panel = PanelContainer.new()
+	_inventory_panel.name = "InventoryPanel"
+	_inventory_panel.position = Vector2(930, 82)
+	_inventory_panel.custom_minimum_size = Vector2(330, 520)
+	_inventory_panel.size = Vector2(330, 520)
+	_inventory_panel.visible = false
+	_inventory_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(_inventory_panel)
+	var layout: VBoxContainer = VBoxContainer.new()
+	_inventory_panel.add_child(layout)
+	var title: Label = Label.new()
+	title.text = "INVENTORY  [I]"
+	title.add_theme_font_size_override("font_size", 18)
+	layout.add_child(title)
+	_inventory_equipment_label = Label.new()
+	_inventory_equipment_label.text = "Weapon: —\nArmor: —\nTrinket: —"
+	layout.add_child(_inventory_equipment_label)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 4
+	layout.add_child(grid)
+	for index: int in range(SaveGameState.INVENTORY_CAPACITY):
+		var button: Button = Button.new()
+		button.custom_minimum_size = Vector2(70, 54)
+		button.toggle_mode = true
+		button.text = "%02d\n—" % index
+		button.pressed.connect(_on_inventory_slot_pressed.bind(index))
+		grid.add_child(button)
+		_inventory_slot_buttons.append(button)
+	var equip_button: Button = Button.new()
+	equip_button.text = "Equip selected item"
+	equip_button.pressed.connect(_on_equip_selected_pressed)
+	layout.add_child(equip_button)
+	var unequip_row: HBoxContainer = HBoxContainer.new()
+	layout.add_child(unequip_row)
+	for slot: String in ["weapon", "armor", "trinket"]:
+		var button: Button = Button.new()
+		button.text = "Unequip " + slot.capitalize()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_unequip_pressed.bind(slot))
+		unequip_row.add_child(button)
+	_inventory_status = Label.new()
+	_inventory_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(_inventory_status)
+	_refresh_inventory_panel()
+
+func _toggle_inventory_panel() -> void:
+	_inventory_visible = not _inventory_visible
+	if _inventory_panel != null: _inventory_panel.visible = _inventory_visible
+	if _inventory_visible: _refresh_inventory_panel()
+
+func _on_inventory_slot_pressed(slot: int) -> void:
+	_selected_inventory_slot = slot
+	_refresh_inventory_panel()
+
+func _on_equip_selected_pressed() -> void:
+	if _selected_inventory_slot < 0 or _inventory == null or _equipment == null:
+		_inventory_status.text = "Select an item first."
+		return
+	var result: Dictionary = _equipment.equip_from_inventory(_inventory, _selected_inventory_slot, _item_catalog)
+	_inventory_status.text = "Equipped in %s." % str(result.get("slot", "")) if bool(result.get("ok", false)) else "Equip failed: %s" % str(result.get("error", "unknown"))
+	_refresh_inventory_panel()
+
+func _on_unequip_pressed(slot: String) -> void:
+	var result: Dictionary = _equipment.unequip_to_inventory(_inventory, slot, _item_catalog)
+	_inventory_status.text = "Unequipped %s." % slot if bool(result.get("ok", false)) else "Unequip failed: %s" % str(result.get("error", "unknown"))
+	_refresh_inventory_panel()
+
+func _refresh_inventory_panel() -> void:
+	if _inventory == null or _item_catalog == null or _inventory_slot_buttons.is_empty(): return
+	for index: int in range(_inventory_slot_buttons.size()):
+		var item: ItemInstance = _inventory.get_item(index)
+		var button: Button = _inventory_slot_buttons[index]
+		if item == null:
+			button.text = "%02d\n—" % index
+		else:
+			var definition: ItemDefinitionResource = _item_catalog.get_item(item.definition_id)
+			button.text = "%02d\n%s\nx%d" % [index, definition.display_name, item.quantity]
+		button.button_pressed = index == _selected_inventory_slot
+	if _selected_inventory_slot >= 0:
+		var selected_item: ItemInstance = _inventory.get_item(_selected_inventory_slot)
+		if selected_item != null:
+			var comparison: Dictionary = EquipmentState.compare_item_with_equipped(selected_item, _equipment, _item_catalog)
+			if bool(comparison.get("ok", false)) and not comparison.get("deltas", []).is_empty():
+				var delta_lines: Array[String] = []
+				for delta: Dictionary in comparison["deltas"]:
+					var stat_name: String = ["Strike damage", "Strike damage %", "Max health", "Movement speed %", "Action speed %"][int(delta["stat"])]
+					delta_lines.append("%s: %+0.2f" % [stat_name, float(delta["delta"])])
+				_inventory_status.text = "Compared with %s\n%s" % [str(comparison.get("equipped_name", "empty slot")), "\n".join(delta_lines)]
+	var equipment_lines: Array[String] = []
+	for slot: String in EquipmentState.SLOT_KEYS:
+		var equipped: ItemInstance = _equipment.get_item(slot)
+		var name: String = "—" if equipped == null else equipped.display_name(_item_catalog.get_item(equipped.definition_id), _item_catalog)
+		equipment_lines.append("%s: %s" % [slot.capitalize(), name])
+	_inventory_equipment_label.text = "\n".join(equipment_lines)
+
+func _request_nearest_pickup() -> void:
+	if _pickup_runtime == null: return
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var request: Dictionary = _pickup_runtime.request_nearest(player_position)
+	if not bool(request.get("ok", false)):
+		_inventory_status.text = "No item within pickup range."
+		return
+	_update_pickup_runtime()
+
+func _update_pickup_runtime() -> void:
+	if _pickup_runtime == null or _inventory == null or _player == null: return
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var outcome: Dictionary = _pickup_runtime.step(player_position, _inventory, _item_catalog)
+	if outcome.get("status", "") == "approaching" and _action_runtime != null and not _action_runtime.is_busy():
+		_movement.retarget(_nav_grid, outcome["destination"], true)
+	elif outcome.get("status", "") == "collected":
+		var item_id: String = str(outcome.get("instance_id_u64", ""))
+		_inventory_status.text = "Picked up %s." % item_id
+		_sync_pickup_visuals()
+		_refresh_inventory_panel()
+	elif outcome.get("status", "") == "inventory_rejected":
+		_inventory_status.text = "Inventory full — world item retained."
+
+func _spawn_enemy_loot() -> void:
+	if _pickup_runtime == null or _loot_tables.is_empty(): return
+	var origin: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+	var result: Dictionary = _pickup_runtime.roll_encounter_drops("spawn.moss_guardian", 0x41525047, 0, _loot_tables[0] as LootTableDefinitionResource, origin, _nav_grid, _item_catalog, _item_id_generator)
+	if bool(result.get("ok", false)):
+		_sync_pickup_visuals()
+		_inventory_status.text = "Guardian dropped %d item(s)." % result.get("drops", []).size()
+
+func _sync_pickup_visuals() -> void:
+	if _pickup_runtime == null: return
+	var active_ids: Dictionary = {}
+	for drop: WorldItemDrop in _pickup_runtime.get_drops_snapshot():
+		var instance_id: String = drop.item.instance_id_u64
+		active_ids[instance_id] = true
+		if not _pickup_visuals.has(instance_id):
+			var material: Material = _m["stone"]
+			if drop.item.rarity == ItemInstance.Rarity.MAGIC: material = _m["blue"]
+			elif drop.item.rarity == ItemInstance.Rarity.RARE: material = _m["gold"]
+			var visual: MeshInstance3D = _instance(_box(Vector3(0.38, 0.28, 0.38)), material)
+			visual.name = "WorldDrop_%s" % instance_id
+			add_child(visual)
+			_pickup_visuals[instance_id] = visual
+		var pickup_visual: MeshInstance3D = _pickup_visuals[instance_id]
+		pickup_visual.position = _ground_point(drop.position.x, drop.position.y) + Vector3(0, 0.2, 0)
+	for instance_id: String in _pickup_visuals.keys():
+		if not active_ids.has(instance_id):
+			(_pickup_visuals[instance_id] as MeshInstance3D).queue_free()
+			_pickup_visuals.erase(instance_id)
+
 func _apply_enemy_damage(amount: float) -> void:
 	if _enemy_health == null:
 		return
@@ -734,6 +946,7 @@ func _apply_enemy_damage(amount: float) -> void:
 		return
 	_hit_flash()
 	if bool(outcome["became_dead"]):
+		_spawn_enemy_loot()
 		_enemy_runtime.mark_dead()
 		_enemy_movement.stop()
 		_telegraph.visible = false

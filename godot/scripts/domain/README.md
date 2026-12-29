@@ -26,3 +26,8 @@ Place deterministic gameplay rules, value models, transactions and validation he
 - `ActionRuntime` owns the explicit skill phase machine, committed action target, per-phase cancellation rules and independent real-time cooldowns. It is scene-tree independent.
 - `SkillCatalog` provides the validated baseline Basic Strike, Heavy Strike, Area Burst and Evade definitions.
 - `EvadeRuntime` computes a continuous grid-validated displacement plan and advances it only through clear world segments; invulnerability is explicit and disabled in the baseline skill.
+
+- `ItemCatalog` builds a detached validated snapshot from authored item/modifier Resources; `ItemInstance` carries stable u64 hex identity, rarity, stack quantity and concrete affix values.
+- `InventoryState` provides atomic fixed-capacity stack/add/remove/move/split/consume operations. `EquipmentState` owns weapon/armor/trinket slots, atomic swaps, unequip and stat comparison.
+- `LootRuntime` uses deterministic weighted item/no-drop/quantity/rarity/affix rolls. `PickupRuntime` owns roll-once encounter drops, deterministic walkable placement, approach and inventory-safe collection.
+- `InventoryPersistence` projects item ownership into the typed M2 `SaveGameState` DTO and restores detached inventory/equipment candidates with duplicate-ID checks.
