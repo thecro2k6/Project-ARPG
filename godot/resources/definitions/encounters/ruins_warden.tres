@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EncounterDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/encounter_definition.gd" id="1_encounter"]
+
+[resource]
+script = ExtResource("1_encounter")
+content_version = 1
+content_id = "enc.ruins_warden"
+display_name = "Ruins Warden"
+zone_id = "zone.ancient_ruins"
+enemy_id = "enemy.ancient_warden"
+spawn_count = 2
+reward_id = "rew.ruins_warden"
+seed_salt = 9029

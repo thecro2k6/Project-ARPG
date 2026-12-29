@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ObjectiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/objective_definition.gd" id="1_objective"]
+
+[resource]
+script = ExtResource("1_objective")
+content_version = 1
+content_id = "obj.clear_ruins_warden"
+display_name = "Clear the Ruins Warden"
+description = "Defeat the wardens guarding the crystal pass."
+requirement_kind = "encounter_cleared"
+target_id = "enc.ruins_warden"
+prerequisite_ids = Array[String](["obj.enter_ancient_ruins"])
+reward_id = "rew.clear_ruins"

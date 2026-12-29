@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ObjectiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/objective_definition.gd" id="1_objective"]
+
+[resource]
+script = ExtResource("1_objective")
+content_version = 1
+content_id = "obj.clear_meadow_vanguard"
+display_name = "Clear the Meadow Vanguard"
+description = "Defeat the guardian protecting the waygate."
+requirement_kind = "encounter_cleared"
+target_id = "enc.meadow_vanguard"
+prerequisite_ids = Array[String]([])
+reward_id = "rew.objective_meadow"

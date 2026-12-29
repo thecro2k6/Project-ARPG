@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EncounterDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/encounter_definition.gd" id="1_encounter"]
+
+[resource]
+script = ExtResource("1_encounter")
+content_version = 1
+content_id = "enc.sanctuary_guardians"
+display_name = "Sanctuary Guardians"
+zone_id = "zone.crystal_sanctuary"
+enemy_id = "enemy.crystal_sentinel"
+spawn_count = 1
+reward_id = "rew.sanctuary_guardians"
+seed_salt = 13398

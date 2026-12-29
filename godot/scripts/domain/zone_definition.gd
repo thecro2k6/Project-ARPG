@@ -2,6 +2,7 @@ class_name ZoneDefinitionResource
 extends ContentDefinition
 
 @export var recommended_level: int = 1
+@export var default_entry: Vector2 = Vector2.ZERO
 @export var navigation: ZoneNavigationDefinitionResource
 @export var connected_zone_ids: Array[String] = []
 @export var enemy_ids: Array[String] = []
@@ -14,6 +15,7 @@ extends ContentDefinition
 func validate() -> PackedStringArray:
 	var issues: PackedStringArray = super.validate()
 	if recommended_level < 1 or recommended_level > 100: issues.append("zone_recommended_level_out_of_range:%s" % content_id)
+	if not default_entry.is_finite(): issues.append("zone_default_entry_invalid:%s" % content_id)
 	if navigation != null: issues.append_array(navigation.validate())
 	_validate_refs(connected_zone_ids, "zone", "connected_zone", issues)
 	_validate_refs(enemy_ids, "enemy", "enemy", issues)

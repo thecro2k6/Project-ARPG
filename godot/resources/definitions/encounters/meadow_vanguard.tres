@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="EncounterDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/encounter_definition.gd" id="1_encounter"]
+
+[resource]
+script = ExtResource("1_encounter")
+content_version = 1
+content_id = "enc.meadow_vanguard"
+display_name = "Meadow Vanguard"
+zone_id = "zone.benchmark_meadow"
+enemy_id = "enemy.moss_guardian"
+spawn_count = 1
+reward_id = "rew.meadow_vanguard"
+seed_salt = 4660

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ObjectiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/objective_definition.gd" id="1_objective"]
+
+[resource]
+script = ExtResource("1_objective")
+content_version = 1
+content_id = "obj.activate_ruins_shrine"
+display_name = "Activate the Forgotten Shrine"
+description = "Secure the shrine inside the ruins."
+requirement_kind = "checkpoint_activated"
+target_id = "chk.ruins_shrine"
+prerequisite_ids = Array[String](["obj.enter_ancient_ruins"])
+reward_id = "rew.ruins_shrine"

@@ -10,7 +10,7 @@ var _drops: Dictionary = {}
 var _processed_spawn_ids: Dictionary = {}
 var pending_target_id: String = ""
 
-func spawn_drop(item: ItemInstance, origin: Vector2, grid: NavGrid2D, catalog: ItemCatalog, drop_index: int = 0) -> Dictionary:
+func spawn_drop(item: ItemInstance, origin: Vector2, grid: NavGrid2D, catalog: ItemCatalog, drop_index: int = 0, zone_id: String = "") -> Dictionary:
 	if item == null or grid == null or catalog == null or not origin.is_finite(): return {"ok": false, "error": "pickup_spawn_input_invalid"}
 	var issues: PackedStringArray = catalog.validate_instance(item)
 	if not issues.is_empty(): return {"ok": false, "error": "pickup_item_invalid", "issues": issues}
@@ -23,10 +23,11 @@ func spawn_drop(item: ItemInstance, origin: Vector2, grid: NavGrid2D, catalog: I
 	var drop: WorldItemDrop = WorldItemDrop.new()
 	drop.item = item.duplicate_instance()
 	drop.position = resolved["point"]
+	drop.zone_id = zone_id
 	_drops[item.instance_id_u64] = drop
 	return {"ok": true, "drop": drop.duplicate_drop()}
 
-func roll_encounter_drops(spawn_id: String, encounter_seed: int, spawn_index: int, table: LootTableDefinitionResource, origin: Vector2, grid: NavGrid2D, catalog: ItemCatalog, id_generator: ItemInstanceIdGenerator) -> Dictionary:
+func roll_encounter_drops(spawn_id: String, encounter_seed: int, spawn_index: int, table: LootTableDefinitionResource, origin: Vector2, grid: NavGrid2D, catalog: ItemCatalog, id_generator: ItemInstanceIdGenerator, zone_id: String = "") -> Dictionary:
 	if not bool(ContentId.parse_for_namespace(spawn_id, "spawn").get("ok", false)):
 		return {"ok": false, "error": "invalid_spawn_id", "drops": []}
 	if _processed_spawn_ids.has(spawn_id):
@@ -47,6 +48,7 @@ func roll_encounter_drops(spawn_id: String, encounter_seed: int, spawn_index: in
 		var drop: WorldItemDrop = WorldItemDrop.new()
 		drop.item = item.duplicate_instance()
 		drop.position = resolved["point"]
+		drop.zone_id = zone_id
 		pending_drops.append(drop)
 		pending_ids[item.instance_id_u64] = true
 	for drop: WorldItemDrop in pending_drops:
@@ -54,10 +56,11 @@ func roll_encounter_drops(spawn_id: String, encounter_seed: int, spawn_index: in
 	_processed_spawn_ids[spawn_id] = true
 	return {"ok": true, "duplicate": false, "drops": pending_drops}
 
-func request_pickup(instance_id: String, player_position: Vector2, approach_if_far: bool = true) -> Dictionary:
+func request_pickup(instance_id: String, player_position: Vector2, approach_if_far: bool = true, zone_id: String = "") -> Dictionary:
 	if not player_position.is_finite(): return {"ok": false, "error": "invalid_player_position"}
 	var drop: WorldItemDrop = _drops.get(instance_id) as WorldItemDrop
 	if drop == null: return {"ok": false, "error": "world_drop_not_found"}
+	if not zone_id.is_empty() and drop.zone_id != zone_id: return {"ok": false, "error": "world_drop_wrong_zone"}
 	if player_position.distance_to(drop.position) <= PICKUP_INTERACT_RANGE:
 		pending_target_id = instance_id
 		return {"ok": true, "status": "ready"}
@@ -65,12 +68,13 @@ func request_pickup(instance_id: String, player_position: Vector2, approach_if_f
 	pending_target_id = instance_id
 	return {"ok": true, "status": "approaching", "destination": drop.position}
 
-func request_nearest(player_position: Vector2) -> Dictionary:
+func request_nearest(player_position: Vector2, zone_id: String = "") -> Dictionary:
 	if not player_position.is_finite(): return {"ok": false, "error": "invalid_player_position"}
 	var best_id: String = ""
 	var best_distance: float = INF
 	for instance_id: String in _drops:
 		var drop: WorldItemDrop = _drops[instance_id]
+		if not zone_id.is_empty() and drop.zone_id != zone_id: continue
 		var distance: float = player_position.distance_to(drop.position)
 		if distance > PICKUP_INTERACT_RANGE: continue
 		if distance + 0.0001 < best_distance or (absf(distance - best_distance) <= 0.0001 and (best_id.is_empty() or instance_id < best_id)):
@@ -80,26 +84,30 @@ func request_nearest(player_position: Vector2) -> Dictionary:
 	pending_target_id = best_id
 	return {"ok": true, "status": "ready", "instance_id_u64": best_id}
 
-func request_click(world_position: Vector2, player_position: Vector2, approach_if_far: bool = true) -> Dictionary:
+func request_click(world_position: Vector2, player_position: Vector2, approach_if_far: bool = true, zone_id: String = "") -> Dictionary:
 	if not world_position.is_finite(): return {"ok": false, "error": "invalid_click_position"}
 	var best_id: String = ""
 	var best_distance: float = INF
 	for instance_id: String in _drops:
 		var drop: WorldItemDrop = _drops[instance_id]
+		if not zone_id.is_empty() and drop.zone_id != zone_id: continue
 		var distance: float = world_position.distance_to(drop.position)
 		if distance > PICKUP_CLICK_RADIUS: continue
 		if distance + 0.0001 < best_distance or (absf(distance - best_distance) <= 0.0001 and (best_id.is_empty() or instance_id < best_id)):
 			best_id = instance_id
 			best_distance = distance
 	if best_id.is_empty(): return {"ok": false, "error": "no_drop_at_click_position"}
-	return request_pickup(best_id, player_position, approach_if_far)
+	return request_pickup(best_id, player_position, approach_if_far, zone_id)
 
-func step(player_position: Vector2, inventory: InventoryState, catalog: ItemCatalog) -> Dictionary:
+func step(player_position: Vector2, inventory: InventoryState, catalog: ItemCatalog, zone_id: String = "") -> Dictionary:
 	if pending_target_id.is_empty(): return {"ok": true, "status": "idle"}
 	var drop: WorldItemDrop = _drops.get(pending_target_id) as WorldItemDrop
 	if drop == null:
 		pending_target_id = ""
 		return {"ok": false, "error": "pending_drop_missing"}
+	if not zone_id.is_empty() and drop.zone_id != zone_id:
+		pending_target_id = ""
+		return {"ok": false, "error": "pending_drop_wrong_zone"}
 	if not player_position.is_finite() or player_position.distance_to(drop.position) > PICKUP_INTERACT_RANGE:
 		return {"ok": true, "status": "approaching", "destination": drop.position}
 	var added: Dictionary = inventory.add_item(drop.item, catalog)
@@ -114,12 +122,15 @@ func get_drop(instance_id: String) -> WorldItemDrop:
 	var drop: WorldItemDrop = _drops.get(instance_id) as WorldItemDrop
 	return drop.duplicate_drop() if drop != null else null
 
-func get_drops_snapshot() -> Array[WorldItemDrop]:
+func get_drops_snapshot(zone_id: String = "") -> Array[WorldItemDrop]:
 	var result: Array[WorldItemDrop] = []
 	var ids: Array[String] = []
 	for instance_id: Variant in _drops.keys(): ids.append(str(instance_id))
 	ids.sort()
-	for instance_id: String in ids: result.append((_drops[instance_id] as WorldItemDrop).duplicate_drop())
+	for instance_id: String in ids:
+		var drop: WorldItemDrop = _drops[instance_id] as WorldItemDrop
+		if not zone_id.is_empty() and drop.zone_id != zone_id: continue
+		result.append(drop.duplicate_drop())
 	return result
 
 func remove_drop(instance_id: String) -> bool:

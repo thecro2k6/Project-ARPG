@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ObjectiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/objective_definition.gd" id="1_objective"]
+
+[resource]
+script = ExtResource("1_objective")
+content_version = 1
+content_id = "obj.defeat_warden_first_spawn"
+display_name = "Defeat the First Warden"
+description = "Defeat one of the wardens guarding the crystal pass."
+requirement_kind = "enemy_spawn_defeated"
+target_id = "spawn.ruins_warden_01"
+prerequisite_ids = Array[String](["obj.enter_ancient_ruins"])
+reward_id = "rew.ruins_first_spawn"

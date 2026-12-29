@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ZoneTransitionDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_transition_definition.gd" id="1_transition"]
+
+[resource]
+script = ExtResource("1_transition")
+content_version = 1
+content_id = "tr.ruins_to_meadow"
+display_name = "Return to Verdant Meadow"
+source_zone_id = "zone.ancient_ruins"
+position = Vector2(-14, 0)
+interact_radius = 2.2
+destination_zone_id = "zone.benchmark_meadow"
+arrival_point = Vector2(13, 0)

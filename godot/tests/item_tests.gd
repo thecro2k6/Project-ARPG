@@ -211,6 +211,11 @@ func _test_pickup_approach_and_atomic_collection() -> void:
 	_check(bool(rolled.get("ok", false)) and pickup.has_processed_spawn("spawn.test_stalker"), "encounter death should roll and mark loot exactly once")
 	var duplicate: Dictionary = pickup.roll_encounter_drops("spawn.test_stalker", 12345, 0, table, Vector2.ZERO, grid, _catalog, generator)
 	_check(bool(duplicate.get("ok", false)) and bool(duplicate.get("duplicate", false)) and duplicate["drops"].is_empty(), "repeated death event must not duplicate loot")
+	var zone_pickups: PickupRuntime = PickupRuntime.new()
+	var zone_roll: Dictionary = zone_pickups.roll_encounter_drops("spawn.zone_meadow", 12345, 0, table, Vector2.ZERO, grid, _catalog, generator, "zone.benchmark_meadow")
+	_check(bool(zone_roll.get("ok", false)) and not zone_pickups.get_drops_snapshot("zone.benchmark_meadow").is_empty(), "world drops should retain their authored zone identity")
+	_check(zone_pickups.get_drops_snapshot("zone.ancient_ruins").is_empty(), "drops from another zone must not appear in the active zone snapshot")
+	_check(not bool(zone_pickups.request_nearest(Vector2.ZERO, "zone.ancient_ruins").get("ok", false)), "pickup requests must not target drops belonging to another zone")
 
 func _test_inventory_equipment_save_restore() -> void:
 	var inventory: InventoryState = InventoryState.new()

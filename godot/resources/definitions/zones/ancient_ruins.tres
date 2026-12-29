@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ZoneDefinitionResource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_definition.gd" id="1_zone"]
+[ext_resource type="Resource" path="res://resources/zones/ancient_ruins_navigation.tres" id="2_nav"]
+
+[resource]
+script = ExtResource("1_zone")
+content_version = 1
+content_id = "zone.ancient_ruins"
+display_name = "Forgotten Ruins"
+description = "A weathered complex of old stone halls and overgrown courtyards."
+recommended_level = 2
+default_entry = Vector2(-12, 0)
+navigation = ExtResource("2_nav")
+connected_zone_ids = Array[String](["zone.benchmark_meadow", "zone.crystal_sanctuary"])
+enemy_ids = Array[String](["enemy.ancient_warden"])
+encounter_ids = Array[String](["enc.ruins_warden"])
+objective_ids = Array[String](["obj.enter_ancient_ruins", "obj.clear_ruins_warden", "obj.defeat_warden_first_spawn", "obj.activate_ruins_shrine", "obj.enter_crystal_sanctuary"])
+checkpoint_ids = Array[String](["chk.ruins_shrine"])
+transition_ids = Array[String](["tr.ruins_to_meadow", "tr.ruins_to_sanctuary"])
+location_trigger_ids = Array[String](["loc.ruins_archive"])

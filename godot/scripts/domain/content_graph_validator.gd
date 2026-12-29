@@ -100,8 +100,17 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 	for objective_resource: Resource in objectives:
 		if not objective_resource is ObjectiveDefinitionResource: continue
 		var objective: ObjectiveDefinitionResource = objective_resource as ObjectiveDefinitionResource
-		var target_namespace_key: String = {"encounter_cleared": "enc", "item_acquired": "item", "zone_reached": "zone", "boss_defeated": "boss", "location_reached": "loc"}.get(objective.requirement_kind, "")
-		if target_namespace_key.is_empty() or not maps.has(target_namespace_key) or not maps[target_namespace_key].has(objective.target_id): issues.append("objective_references_missing_target:%s:%s" % [objective.content_id, objective.target_id])
+		var target_namespace_key: String = {"encounter_cleared": "enc", "enemy_spawn_defeated": "spawn", "checkpoint_activated": "chk", "item_acquired": "item", "zone_reached": "zone", "boss_defeated": "boss", "location_reached": "loc"}.get(objective.requirement_kind, "")
+		if target_namespace_key == "spawn":
+			var spawn_found: bool = false
+			for encounter_resource: Resource in encounters:
+				if not encounter_resource is EncounterDefinitionResource: continue
+				var encounter: EncounterDefinitionResource = encounter_resource as EncounterDefinitionResource
+				var spawn_prefix: String = "spawn." + encounter.content_id.trim_prefix("enc.") + "_"
+				for spawn_index: int in range(encounter.spawn_count):
+					if objective.target_id == "%s%02d" % [spawn_prefix, spawn_index + 1]: spawn_found = true
+			if not spawn_found: issues.append("objective_references_missing_target:%s:%s" % [objective.content_id, objective.target_id])
+		elif target_namespace_key.is_empty() or not maps.has(target_namespace_key) or not maps[target_namespace_key].has(objective.target_id): issues.append("objective_references_missing_target:%s:%s" % [objective.content_id, objective.target_id])
 		if not objective.reward_id.is_empty() and not maps["rew"].has(objective.reward_id): issues.append("objective_references_missing_reward:%s:%s" % [objective.content_id, objective.reward_id])
 		for prerequisite: String in objective.prerequisite_ids:
 			if not maps["obj"].has(prerequisite): issues.append("objective_references_missing_prerequisite:%s:%s" % [objective.content_id, prerequisite])

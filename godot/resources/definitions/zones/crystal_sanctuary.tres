@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ZoneDefinitionResource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_definition.gd" id="1_zone"]
+[ext_resource type="Resource" path="res://resources/zones/crystal_sanctuary_navigation.tres" id="2_nav"]
+
+[resource]
+script = ExtResource("1_zone")
+content_version = 1
+content_id = "zone.crystal_sanctuary"
+display_name = "Crystal Sanctuary"
+description = "A quiet basin where luminous crystals surround an ancient sanctuary."
+recommended_level = 3
+default_entry = Vector2(-12, 0)
+navigation = ExtResource("2_nav")
+connected_zone_ids = Array[String](["zone.ancient_ruins"])
+enemy_ids = Array[String](["enemy.crystal_sentinel"])
+encounter_ids = Array[String](["enc.sanctuary_guardians"])
+objective_ids = Array[String](["obj.enter_crystal_sanctuary", "obj.reclaim_sanctuary", "obj.activate_sanctuary_altar"])
+checkpoint_ids = Array[String](["chk.sanctuary_altar"])
+transition_ids = Array[String](["tr.sanctuary_to_ruins"])
+location_trigger_ids = Array[String](["loc.sanctuary_reliquary"])

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RewardDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/reward_definition.gd" id="1_reward"]
+
+[resource]
+script = ExtResource("1_reward")
+content_version = 1
+content_id = "rew.clear_ruins"
+display_name = "Ruins Warden Defeated"
+experience = 30
+item_ids = Array[String]([])
+item_quantities = Array[int]([])

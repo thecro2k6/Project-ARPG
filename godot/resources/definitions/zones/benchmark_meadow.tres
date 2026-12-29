@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ZoneDefinitionResource" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/zone_definition.gd" id="1_zone"]
+[ext_resource type="Resource" path="res://resources/zones/benchmark_meadow_navigation.tres" id="2_nav"]
+
+[resource]
+script = ExtResource("1_zone")
+content_version = 1
+content_id = "zone.benchmark_meadow"
+display_name = "Verdant Meadow"
+description = "A sunlit clearing at the edge of the old forest."
+recommended_level = 1
+default_entry = Vector2(0, 0)
+navigation = ExtResource("2_nav")
+connected_zone_ids = Array[String](["zone.ancient_ruins"])
+enemy_ids = Array[String](["enemy.moss_guardian"])
+encounter_ids = Array[String](["enc.meadow_vanguard"])
+objective_ids = Array[String](["obj.clear_meadow_vanguard", "obj.activate_waygate", "obj.find_meadow_spring", "obj.enter_ancient_ruins"])
+checkpoint_ids = Array[String](["chk.meadow_waygate"])
+transition_ids = Array[String](["tr.meadow_to_ruins"])
+location_trigger_ids = Array[String](["loc.meadow_spring"])

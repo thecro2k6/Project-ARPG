@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/enemy_definition.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+content_version = 1
+content_id = "enemy.moss_guardian"
+display_name = "Moss Guardian"
+max_health = 100
+move_speed = 2.0
+aggro_radius = 8.0
+leash_radius = 12.0
+trigger_range = 1.9
+attack_range = 1.9
+attack_secondary = 0.9599310886
+damage = 10.0
+telegraph_seconds = 0.6
+active_seconds = 0.15
+recovery_seconds = 0.5
+cooldown_seconds = 1.0
+xp_reward = 60
+loot_table_id = "loot.ashen_stalker"
+skill_ids = Array[String]([])

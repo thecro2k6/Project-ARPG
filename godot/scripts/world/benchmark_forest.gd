@@ -20,8 +20,12 @@ const PassiveCatalog = preload("res://scripts/domain/passive_catalog.gd")
 const ProgressionRuntime = preload("res://scripts/domain/progression_runtime.gd")
 const CharacterProgression = preload("res://scripts/domain/character_progression.gd")
 const CharacterStatsRuntime = preload("res://scripts/domain/character_stats_runtime.gd")
+const CampaignCatalog = preload("res://scripts/domain/campaign_catalog.gd")
+const CampaignRuntime = preload("res://scripts/domain/campaign_runtime.gd")
+const GameSaveProjection = preload("res://scripts/domain/game_save_projection.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
+const QUICK_SAVE_PATH: String = "user://saves/project_arpg_slot1.json"
 
 const TREE_POSITIONS: Array[Vector3] = [
 	Vector3(-10, 0, -7), Vector3(-7, 0, -11), Vector3(-2, 0, -12),
@@ -67,6 +71,16 @@ var _character_info_label: Label
 var _passive_panel: PanelContainer
 var _passive_info_label: Label
 var _passive_buttons: Dictionary = {}
+var _campaign_catalog: CampaignCatalog
+var _campaign_runtime: CampaignRuntime
+var _current_zone_definition: ZoneDefinitionResource
+var _campaign_label: Label
+var _campaign_markers: Array[Node3D] = []
+var _current_encounter_id: String = ""
+var _current_encounter_definition: EncounterDefinitionResource
+var _current_encounter_spawn_ids: PackedStringArray = []
+var _current_encounter_spawn_index: int = -1
+var _current_enemy_spawn_id: String = ""
 var _enemy_death_time: float = 0.0
 var _enemy_death_started: bool = false
 var _selection_ring: MeshInstance3D
@@ -85,26 +99,36 @@ func _ready() -> void:
 	_setup_input()
 	_setup_materials()
 	_setup_lighting()
-	_setup_terrain()
-	_setup_stream()
-	_setup_grass_and_flowers()
-	_setup_trees()
-	_setup_ruins_and_stones()
+	_setup_meadow_environment()
 	_setup_player()
 	_setup_navigation()
-	_setup_enemy()
 	_target_selection = CombatTargetSelection.new()
 	_setup_inventory_runtime()
 	_setup_progression_runtime()
+	_setup_campaign_runtime()
 	var skill_result: Dictionary = SkillCatalog.build_baseline()
 	if not bool(skill_result.get("ok", false)):
 		push_error("M5 baseline skill catalog failed: %s" % str(skill_result.get("issues", [])))
 	else:
 		_skill_catalog = skill_result["skills"]
 	_action_runtime = ActionRuntime.new()
+	_setup_enemy()
 	_setup_camera()
 	_setup_hud()
-	print("M1 procedural warm-fantasy benchmark ready")
+	_sync_campaign_markers()
+	_refresh_campaign_hud()
+	print("M1–M8 warm-fantasy migration benchmark ready")
+
+func _setup_meadow_environment() -> void:
+	_runtime_obstacles.clear()
+	var before: Array[Node] = get_children()
+	_setup_terrain()
+	_setup_stream()
+	_setup_grass_and_flowers()
+	_setup_trees()
+	_setup_ruins_and_stones()
+	for child: Node in get_children():
+		if not before.has(child): child.add_to_group("zone_visual")
 
 func _setup_input() -> void:
 	_bind_key("primary_attack", KEY_1)
@@ -115,6 +139,10 @@ func _setup_input() -> void:
 	_bind_key("inventory_toggle", KEY_I)
 	_bind_key("character_toggle", KEY_C)
 	_bind_key("passive_toggle", KEY_P)
+	_bind_key("world_interact", KEY_E)
+	_bind_key("respawn", KEY_R)
+	_bind_key("quick_save", KEY_F5)
+	_bind_key("quick_load", KEY_F9)
 
 func _bind_key(action: String, keycode: Key) -> void:
 	if not InputMap.has_action(action):
@@ -419,64 +447,106 @@ func _setup_player() -> void:
 	_player.add_child(sword)
 
 func _setup_enemy() -> void:
-	_enemy_definition = EnemyDefinitionResource.new()
-	_enemy_definition.content_id = "enemy.moss_guardian"
-	_enemy_definition.display_name = "Moss Guardian"
-	_enemy_definition.max_health = 100.0
-	_enemy_definition.move_speed = 2.4
-	_enemy_definition.aggro_radius = 9.0
-	_enemy_definition.leash_radius = 18.0
-	_enemy_definition.retarget_threshold = 0.75
-	_enemy_definition.trigger_range = 2.0
-	_enemy_definition.damage = 12.0
-	_enemy_definition.telegraph_seconds = 0.9
-	_enemy_definition.active_seconds = 0.12
-	_enemy_definition.recovery_seconds = 0.45
-	_enemy_definition.cooldown_seconds = 1.4
-	_enemy_definition.attack_shape = CombatTargeting.Shape.MELEE_SECTOR
-	_enemy_definition.attack_range = 2.7
-	_enemy_definition.attack_secondary = deg_to_rad(55.0)
-	_enemy_definition.xp_reward = 60
-	if not _enemy_definition.validate().is_empty():
-		push_error("M4 enemy definition failed validation: %s" % str(_enemy_definition.validate()))
+	_clear_enemy()
+	if _campaign_runtime == null or _campaign_catalog == null: return
+	var encounters: Array[EncounterDefinitionResource] = _campaign_runtime.encounters_for_current_zone()
+	if encounters.is_empty():
+		_current_encounter_id = ""
+		_current_encounter_definition = null
+		_current_encounter_spawn_ids.clear()
 		return
+	_current_encounter_definition = encounters[0]
+	_current_encounter_id = _current_encounter_definition.content_id
+	_current_encounter_spawn_ids = _campaign_catalog.spawn_ids_for_encounter(_current_encounter_id)
+	_current_encounter_spawn_index = -1
+	for index: int in range(_current_encounter_spawn_ids.size()):
+		if not _progression_runtime.paid_enemy_xp_ids.has(_current_encounter_spawn_ids[index]):
+			_current_encounter_spawn_index = index
+			break
+	if _current_encounter_spawn_index < 0:
+		var reconciled: Dictionary = _campaign_runtime.reconcile_paid_enemy_xp(_progression_runtime.paid_enemy_xp_ids)
+		_apply_campaign_outcome(reconciled)
+		return
+	_spawn_current_encounter_enemy()
+
+func _spawn_current_encounter_enemy() -> void:
+	_clear_enemy()
+	if _current_encounter_definition == null or _current_encounter_spawn_index < 0 or _current_encounter_spawn_index >= _current_encounter_spawn_ids.size(): return
+	_enemy_definition = _campaign_catalog.get_enemy(_current_encounter_definition.enemy_id)
+	if _enemy_definition == null:
+		push_error("M8 encounter enemy definition is missing: %s" % _current_encounter_definition.enemy_id)
+		return
+	var zone: ZoneDefinitionResource = _campaign_catalog.get_zone(_campaign_runtime.current_zone_id)
+	var desired: Vector2 = zone.default_entry + Vector2(3.5 + float(_current_encounter_spawn_index) * 1.8, float(_current_encounter_spawn_index) * 1.2)
+	var resolved: Dictionary = _nav_grid.resolve_destination(zone.default_entry, desired)
+	if not bool(resolved.get("ok", false)):
+		push_error("M8 encounter spawn position is not reachable: %s" % _current_enemy_spawn_id)
+		return
+	var spawn_position: Vector2 = resolved["point"]
+	_current_enemy_spawn_id = _current_encounter_spawn_ids[_current_encounter_spawn_index]
 	var health_result: Dictionary = CombatHealth.create(_enemy_definition.max_health)
 	if not bool(health_result.get("ok", false)):
-		push_error("M4 enemy health configuration is invalid")
+		push_error("M8 enemy health configuration is invalid: %s" % _enemy_definition.content_id)
 		return
 	_enemy_health = health_result["health"] as CombatHealth
 	_enemy_runtime = EnemyCombatRuntime.new()
-	_enemy_runtime.initialize(Vector2(3.5, 0.0), _enemy_definition.attack_shape, _enemy_definition.attack_range, _enemy_definition.attack_secondary)
+	_enemy_runtime.initialize(spawn_position, _enemy_definition.attack_shape, _enemy_definition.attack_range, _enemy_definition.attack_secondary)
 	_enemy_movement = PlanarMovementState.new()
-	_enemy_movement.initialize(Vector2(3.5, 0.0))
+	_enemy_movement.initialize(spawn_position)
 	_enemy_movement.movement_speed_multiplier = _enemy_definition.move_speed / PlanarMovementState.BASE_SPEED
 	_enemy = Node3D.new()
-	_enemy.name = "MossGuardian"
-	_enemy.position = Vector3(3.5, 0, 0)
+	_enemy.name = "Enemy_%s" % _current_enemy_spawn_id.get_file()
+	_enemy.position = _ground_point(spawn_position.x, spawn_position.y)
 	add_child(_enemy)
-	var body: MeshInstance3D = _instance(_capsule(0.55, 1.45), _m["enemy"])
+	var body_material: Material = _m["enemy"]
+	var shoulder_material: Material = _m["enemy_light"]
+	var head_material: Material = _m["stone_dark"]
+	if _enemy_definition.content_id == "enemy.ancient_warden":
+		body_material = _m["stone_dark"]
+		shoulder_material = _m["stone"]
+		head_material = _m["gold"]
+	elif _enemy_definition.content_id == "enemy.crystal_sentinel":
+		body_material = _m["blue"]
+		shoulder_material = _m["glow"]
+		head_material = _m["stone2"]
+	var body: MeshInstance3D = _instance(_capsule(0.55, 1.45), body_material)
 	body.position.y = 1.05
 	_enemy.add_child(body)
-	var shoulders: MeshInstance3D = _instance(_sphere(0.66, 9, 5), _m["enemy_light"])
+	var shoulders: MeshInstance3D = _instance(_sphere(0.66, 9, 5), shoulder_material)
 	shoulders.position.y = 1.55
 	shoulders.scale = Vector3(1, 0.55, 0.78)
 	_enemy.add_child(shoulders)
-	var head: MeshInstance3D = _instance(_sphere(0.34, 8, 5), _m["stone_dark"])
+	var head: MeshInstance3D = _instance(_sphere(0.34, 8, 5), head_material)
 	head.position.y = 2
 	_enemy.add_child(head)
 	for side: float in [-0.22, 0.22]:
-		var eye: MeshInstance3D = _instance(_sphere(0.07, 7, 4), _m["danger"])
+		var eye: MeshInstance3D = _instance(_sphere(0.07, 7, 4), _m["danger"] if _enemy_definition.content_id != "enemy.crystal_sentinel" else _m["glow"])
 		eye.position = Vector3(side, 2.04, -0.29)
 		_enemy.add_child(eye)
-	_telegraph = _instance(_torus(1.55, 1.49), _m["danger"])
+	_telegraph = _instance(_torus(maxf(_enemy_definition.attack_range * 0.58, 1.0), maxf(_enemy_definition.attack_range * 0.55, 0.9)), _m["danger"])
 	_telegraph.position.y = 0.06
-	_telegraph.rotation_degrees.x = 0
 	_telegraph.visible = false
 	_enemy.add_child(_telegraph)
 	_selection_ring = _instance(_torus(0.78, 0.70), _m["gold"])
 	_selection_ring.position.y = 0.025
 	_selection_ring.visible = false
 	_enemy.add_child(_selection_ring)
+	_enemy_death_started = false
+	_enemy_death_time = 0.0
+
+func _clear_enemy() -> void:
+	if is_instance_valid(_enemy): _enemy.queue_free()
+	_enemy = null
+	_enemy_health = null
+	_enemy_runtime = null
+	_enemy_movement = null
+	_enemy_definition = null
+	_telegraph = null
+	_selection_ring = null
+	_enemy_death_started = false
+	_enemy_death_time = 0.0
+	_current_enemy_spawn_id = ""
+	if _target_selection != null: _target_selection.clear()
 
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
@@ -519,6 +589,11 @@ func _setup_hud() -> void:
 	_status.add_theme_font_size_override("font_size", 15)
 	_status.add_theme_color_override("font_color", Color("#f6d98c"))
 	layer.add_child(_status)
+	_campaign_label = Label.new()
+	_campaign_label.position = Vector2(22, 128)
+	_campaign_label.add_theme_font_size_override("font_size", 15)
+	_campaign_label.add_theme_color_override("font_color", Color("#e8d7aa"))
+	layer.add_child(_campaign_label)
 	_setup_inventory_panel(layer)
 	_setup_progression_panels(layer)
 
@@ -532,14 +607,18 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M7 PROGRESSION\nLMB Move / Select / Pickup    RMB/1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory    C Character    P Passives"
+	_hud.text = "PROJECT ARPG  |  M8 WORLD PROGRESSION\nLMB Move / Select / Pickup    RMB/1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory    C Character    P Passives    E Interact    R Respawn"
 	var player_hp: float = _player_health.current if _player_health != null else 0.0
+	var player_max: float = _player_health.maximum if _player_health != null else 100.0
 	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
-	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(enemy_hp), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
-	if _enemy_health != null and _enemy_health.is_dead():
-		_status.text += "\nGuardian defeated — encounter complete."
+	var enemy_max: float = _enemy_health.maximum if _enemy_health != null else 0.0
+	var enemy_name: String = _enemy_definition.display_name if _enemy_definition != null else "No active encounter"
+	_status.text = "Player  %d / %d     %s  %d / %d     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(player_max), enemy_name, roundi(enemy_hp), roundi(enemy_max), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
+	if _enemy_health != null and _enemy_health.is_dead() and not _enemy_death_started and _current_encounter_spawn_index >= _current_encounter_spawn_ids.size() - 1:
+		_status.text += "\nEncounter cleared."
 	if _player_health != null and _player_health.is_dead():
-		_status.text += "\nYou have fallen."
+		_status.text += "\nYou have fallen. Press R to return to checkpoint."
+	_refresh_campaign_hud()
 
 func _setup_navigation() -> void:
 	_nav_grid = NavGrid2D.new()
@@ -596,7 +675,7 @@ func _request_world_click() -> bool:
 		return true
 	var world_point: Vector2 = point as Vector2
 	if _pickup_runtime != null:
-		var pickup_request: Dictionary = _pickup_runtime.request_click(world_point, Vector2(_player.global_position.x, _player.global_position.z), true)
+		var pickup_request: Dictionary = _pickup_runtime.request_click(world_point, Vector2(_player.global_position.x, _player.global_position.z), true, _campaign_runtime.current_zone_id if _campaign_runtime != null else "")
 		if bool(pickup_request.get("ok", false)):
 			if pickup_request.get("status", "") == "approaching":
 				_movement.retarget(_nav_grid, pickup_request["destination"], false)
@@ -611,9 +690,9 @@ func _request_world_click() -> bool:
 	return false
 
 func _select_enemy() -> bool:
-	if _enemy_health == null or _target_selection == null:
+	if _enemy_health == null or _target_selection == null or _current_enemy_spawn_id.is_empty():
 		return false
-	var selected: bool = _target_selection.select("enemy.moss_guardian", _enemy_health.is_alive(), _enemy.visible)
+	var selected: bool = _target_selection.select(_enemy_definition.content_id, _enemy_health.is_alive(), _enemy.visible)
 	if _selection_ring != null:
 		_selection_ring.visible = selected
 	return selected
@@ -685,6 +764,14 @@ func _physics_process(delta: float) -> void:
 		_toggle_character_panel()
 	if Input.is_action_just_pressed("passive_toggle"):
 		_toggle_passive_panel()
+	if Input.is_action_just_pressed("world_interact") and _player_health != null and _player_health.is_alive():
+		_interact_with_world()
+	if Input.is_action_just_pressed("quick_save"):
+		_save_game()
+	if Input.is_action_just_pressed("quick_load"):
+		_load_game()
+	if Input.is_action_just_pressed("respawn") and _player_health != null and _player_health.is_dead():
+		_respawn_player()
 	if _player_health != null and _player_health.is_dead():
 		_action_runtime.reset_all()
 		_active_evade = null
@@ -723,6 +810,7 @@ func _physics_process(delta: float) -> void:
 		if move_outcome == "blocked":
 			_last_navigation_result = "Route blocked — awaiting new input"
 		_sync_navigation_visuals()
+		_check_location_triggers()
 	_update_pickup_runtime()
 
 func _begin_skill(skill_id: String, aim_override: Variant = null) -> bool:
@@ -734,7 +822,7 @@ func _begin_skill(skill_id: String, aim_override: Variant = null) -> bool:
 	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
 	var cursor: Variant = aim_override if aim_override is Vector2 else _mouse_ground_point()
 	var selected_position: Variant = null
-	if _target_selection != null and _target_selection.is_selected("enemy.moss_guardian") and _enemy_health != null and _enemy_health.is_alive():
+	if _target_selection != null and _target_selection.is_selected(_enemy_definition.content_id) and _enemy_health != null and _enemy_health.is_alive():
 		selected_position = Vector2(_enemy.global_position.x, _enemy.global_position.z)
 	var target_point: Vector2
 	var aim_direction: Vector2
@@ -824,6 +912,282 @@ func _setup_progression_runtime() -> void:
 		return
 	_progression_runtime = ProgressionRuntime.new()
 	_recompute_character_stats()
+
+func _setup_campaign_runtime() -> void:
+	var loader: ContentResourceLoader = ContentResourceLoader.new()
+	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["campaign"]))
+	if not bool(loaded.get("ok", false)):
+		push_error("M8 authored campaign content failed to load: %s" % str(loaded.get("issues", [])))
+		return
+	_campaign_catalog = CampaignCatalog.new()
+	var catalog_result: Dictionary = _campaign_catalog.build_from_registry(loaded["registry"] as ContentRegistry)
+	if not bool(catalog_result.get("ok", false)):
+		push_error("M8 campaign topology failed validation: %s" % str(catalog_result.get("issues", [])))
+		return
+	_campaign_runtime = CampaignRuntime.new()
+	var initialized: Dictionary = _campaign_runtime.initialize(_campaign_catalog)
+	if not bool(initialized.get("ok", false)):
+		push_error("M8 campaign runtime initialization failed: %s" % str(initialized.get("error", "unknown")))
+		return
+	_current_zone_definition = _campaign_catalog.get_zone(_campaign_runtime.current_zone_id)
+
+func _apply_campaign_outcome(outcome: Dictionary) -> void:
+	if not bool(outcome.get("ok", false)): return
+	var granted_xp: int = int(outcome.get("granted_xp", 0))
+	if granted_xp > 0 and _progression_runtime != null:
+		var xp_result: Dictionary = _progression_runtime.progression.award_xp(granted_xp)
+		if bool(xp_result.get("ok", false)) and int(xp_result.get("levels_gained", 0)) > 0:
+			_recompute_character_stats()
+			_status.text = "Campaign reward: +%d XP · Level %d" % [granted_xp, int(xp_result["new_level"])]
+		else:
+			_status.text = "Campaign reward: +%d XP" % granted_xp
+	if not outcome.get("granted_items", []).is_empty():
+		for item_reward: Dictionary in outcome["granted_items"]:
+			var item_id: String = str(item_reward.get("item_id", ""))
+			var quantity: int = int(item_reward.get("quantity", 1))
+			var allocated: Dictionary = _item_id_generator.allocate()
+			if not bool(allocated.get("ok", false)): continue
+			var created: Dictionary = ItemInstance.create(allocated["instance_id_u64"], item_id, ItemInstance.Rarity.NORMAL, quantity, [], _item_catalog)
+			if bool(created.get("ok", false)):
+				var inserted: Dictionary = _inventory.add_item(created["item"], _item_catalog)
+				if not bool(inserted.get("ok", false)):
+					_inventory_status.text = "Campaign item reward could not fit in inventory."
+	_refresh_progression_panels()
+	_refresh_inventory_panel()
+	_refresh_campaign_hud()
+
+func _interact_with_world() -> void:
+	if _campaign_runtime == null or _player == null: return
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var nearest_transition: ZoneTransitionDefinitionResource
+	var transition_distance: float = INF
+	for transition: ZoneTransitionDefinitionResource in _campaign_runtime.transitions_for_current_zone():
+		var distance: float = player_position.distance_to(transition.position)
+		if distance <= transition.interact_radius and distance < transition_distance:
+			nearest_transition = transition
+			transition_distance = distance
+	if nearest_transition != null:
+		var transition_result: Dictionary = _campaign_runtime.try_use_transition(nearest_transition.content_id, player_position)
+		if not bool(transition_result.get("ok", false)):
+			_status.text = "Passage unavailable: %s" % str(transition_result.get("error", "unknown"))
+			return
+		_apply_campaign_outcome(transition_result.get("outcome", {}))
+		_load_campaign_zone(str(transition_result["destination_zone_id"]), transition_result["arrival_point"])
+		return
+	var nearest_checkpoint: CheckpointDefinitionResource
+	var checkpoint_distance: float = INF
+	for checkpoint: CheckpointDefinitionResource in _campaign_runtime.checkpoints_for_current_zone():
+		var distance: float = player_position.distance_to(checkpoint.position)
+		if distance <= checkpoint.interact_radius and distance < checkpoint_distance:
+			nearest_checkpoint = checkpoint
+			checkpoint_distance = distance
+	if nearest_checkpoint != null:
+		var checkpoint_result: Dictionary = _campaign_runtime.activate_checkpoint(nearest_checkpoint.content_id, player_position)
+		if bool(checkpoint_result.get("ok", false)):
+			_apply_campaign_outcome(checkpoint_result.get("outcome", {}))
+			_sync_campaign_markers()
+			_status.text = "Checkpoint secured: %s" % nearest_checkpoint.display_name
+		else:
+			_status.text = "Checkpoint unavailable: %s" % str(checkpoint_result.get("error", "unknown"))
+		return
+	_status.text = "Nothing to interact with nearby."
+
+func _check_location_triggers() -> void:
+	if _campaign_runtime == null or _player == null: return
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	for location: LocationTriggerDefinitionResource in _campaign_runtime.locations_for_current_zone():
+		if _campaign_runtime.reached_location_ids.has(location.content_id): continue
+		if player_position.distance_to(location.position) <= location.trigger_radius:
+			var outcome: Dictionary = _campaign_runtime.apply_event("location_reached", location.content_id)
+			_apply_campaign_outcome(outcome)
+			if bool(outcome.get("ok", false)):
+				_status.text = "Discovered: %s" % location.display_name
+				_sync_campaign_markers()
+
+func _load_campaign_zone(zone_id: String, arrival_point: Vector2) -> void:
+	if _campaign_catalog == null or _player == null or _movement == null: return
+	var zone: ZoneDefinitionResource = _campaign_catalog.get_zone(zone_id)
+	if zone == null or zone.navigation == null:
+		push_error("M8 cannot load zone without validated navigation: %s" % zone_id)
+		return
+	_clear_enemy()
+	_clear_zone_visuals()
+	_current_zone_definition = zone
+	if zone_id == "zone.benchmark_meadow":
+		_setup_meadow_environment()
+	else:
+		_build_zone_visuals(zone_id)
+	_set_navigation_for_zone(zone)
+	if not _nav_grid.is_world_point_clear(arrival_point):
+		push_error("M8 zone arrival point is not walkable: %s" % zone_id)
+		return
+	_movement.initialize(arrival_point)
+	_movement.movement_speed_multiplier = float(_character_stats.get("movement_speed_multiplier", 1.0))
+	_player.global_position = _ground_point(arrival_point.x, arrival_point.y)
+	_sync_navigation_visuals()
+	_sync_pickup_visuals()
+	_setup_enemy()
+	_sync_campaign_markers()
+	_update_camera(0.0)
+	_refresh_campaign_hud()
+	_status.text = "Entered %s" % zone.display_name
+
+func _set_navigation_for_zone(zone: ZoneDefinitionResource) -> void:
+	if zone.content_id == "zone.benchmark_meadow":
+		_nav_grid = NavGrid2D.new()
+		var obstacles: Array[Dictionary] = zone.navigation.obstacles.duplicate(true)
+		obstacles.append_array(_runtime_obstacles)
+		var built: Dictionary = _nav_grid.build(zone.navigation.bounds_min, zone.navigation.bounds_max, zone.navigation.cell_size, zone.navigation.agent_radius, zone.navigation.max_click_clamp_radius, obstacles)
+		if not bool(built.get("ok", false)):
+			push_error("M8 meadow navigation rebuild failed: %s" % str(built.get("error", "unknown")))
+			return
+	else:
+		_nav_grid = _campaign_catalog.get_nav_grid(zone.content_id)
+	var margin: Vector2 = Vector2(minf(CAMERA_EDGE_MARGIN, (zone.navigation.bounds_max.x - zone.navigation.bounds_min.x) * 0.5), minf(CAMERA_EDGE_MARGIN, (zone.navigation.bounds_max.y - zone.navigation.bounds_min.y) * 0.5))
+	_camera_focus_min = zone.navigation.bounds_min + margin
+	_camera_focus_max = zone.navigation.bounds_max - margin
+	_last_navigation_result = "%s · %d x %d" % [zone.display_name, _nav_grid.width, _nav_grid.height]
+
+func _clear_zone_visuals() -> void:
+	for child: Node in get_children():
+		if child.is_in_group("zone_visual"):
+			child.queue_free()
+	for marker: Node3D in _campaign_markers:
+		if is_instance_valid(marker): marker.queue_free()
+	_campaign_markers.clear()
+	_runtime_obstacles.clear()
+
+func _build_zone_visuals(zone_id: String) -> void:
+	var root: Node3D = Node3D.new()
+	root.name = "ZoneVisual_%s" % zone_id.get_file()
+	root.add_to_group("zone_visual")
+	add_child(root)
+	var ground: MeshInstance3D = _instance(PlaneMesh.new(), _m["earth"])
+	var plane: PlaneMesh = ground.mesh as PlaneMesh
+	plane.size = Vector2(32, 32)
+	ground.position.y = -0.06
+	root.add_child(ground)
+	if zone_id == "zone.ancient_ruins":
+		var floor_material: StandardMaterial3D = _material("#a99a79")
+		ground.material_override = floor_material
+		for index: int in range(8):
+			var angle: float = TAU * float(index) / 8.0
+			var position: Vector3 = Vector3(cos(angle) * 7.0, 0.0, sin(angle) * 7.0)
+			var pillar: MeshInstance3D = _instance(_box(Vector3(0.72, 3.2 if index % 2 == 0 else 2.2, 0.72)), _m["stone"])
+			pillar.position = position + Vector3(0, pillar.mesh.size.y * 0.5, 0)
+			root.add_child(pillar)
+		var altar: MeshInstance3D = _instance(_cylinder(2.2, 0.4, 8), _m["stone_dark"])
+		altar.position = Vector3(0, 0.2, 0)
+		root.add_child(altar)
+		var rune: MeshInstance3D = _instance(_sphere(0.55, 8, 5), _m["glow"])
+		rune.position = Vector3(0, 0.85, 0)
+		root.add_child(rune)
+		for index: int in range(12):
+			var slab: MeshInstance3D = _instance(_box(Vector3(1.4, 0.35, 0.45)), _m["stone2"] if index % 2 == 0 else _m["stone_dark"])
+			slab.position = Vector3(-7.0 + float(index) * 1.25, 0.25, 11.0 if index % 2 == 0 else -11.0)
+			slab.rotation_degrees.y = 12.0 if index % 2 == 0 else -9.0
+			root.add_child(slab)
+	else:
+		var floor_material: StandardMaterial3D = _material("#879c7b")
+		ground.material_override = floor_material
+		var pool: MeshInstance3D = _instance(_cylinder(4.2, 0.18, 32), _m["water"])
+		pool.position = Vector3(0, 0.02, 0)
+		root.add_child(pool)
+		for index: int in range(8):
+			var angle: float = TAU * float(index) / 8.0
+			var radius: float = 5.8
+			var crystal: MeshInstance3D = _instance(_cylinder(0.55, 2.2 + float(index % 3) * 0.7, 5), _m["blue"] if index % 2 == 0 else _m["glow"])
+			crystal.position = Vector3(cos(angle) * radius, 1.1, sin(angle) * radius)
+			crystal.rotation_degrees.z = -8.0 if index % 2 == 0 else 8.0
+			root.add_child(crystal)
+		var sanctuary: MeshInstance3D = _instance(_cylinder(2.1, 0.35, 8), _m["stone2"])
+		sanctuary.position = Vector3(0, 0.2, 0)
+		root.add_child(sanctuary)
+
+func _sync_campaign_markers() -> void:
+	for marker: Node3D in _campaign_markers:
+		if is_instance_valid(marker): marker.queue_free()
+	_campaign_markers.clear()
+	if _campaign_runtime == null or _nav_grid == null: return
+	for transition: ZoneTransitionDefinitionResource in _campaign_runtime.transitions_for_current_zone():
+		var unlocked: bool = _campaign_runtime.is_transition_unlocked(transition)
+		var marker: MeshInstance3D = _instance(_torus(0.92, 0.78), _m["gold"] if unlocked else _m["danger"])
+		marker.name = "Transition_%s" % transition.content_id
+		marker.position = _ground_point(transition.position.x, transition.position.y) + Vector3(0, 0.08, 0)
+		add_child(marker)
+		_campaign_markers.append(marker)
+	for checkpoint: CheckpointDefinitionResource in _campaign_runtime.checkpoints_for_current_zone():
+		var marker: MeshInstance3D = _instance(_torus(0.68, 0.56), _m["glow"] if checkpoint.content_id == _campaign_runtime.active_checkpoint_id else _m["stone2"])
+		marker.name = "Checkpoint_%s" % checkpoint.content_id
+		marker.position = _ground_point(checkpoint.position.x, checkpoint.position.y) + Vector3(0, 0.06, 0)
+		add_child(marker)
+		_campaign_markers.append(marker)
+	for location: LocationTriggerDefinitionResource in _campaign_runtime.locations_for_current_zone():
+		if _campaign_runtime.reached_location_ids.has(location.content_id): continue
+		var marker: MeshInstance3D = _instance(_sphere(0.24, 8, 5), _m["magic"])
+		marker.name = "Location_%s" % location.content_id
+		marker.position = _ground_point(location.position.x, location.position.y) + Vector3(0, 0.35, 0)
+		add_child(marker)
+		_campaign_markers.append(marker)
+
+func _refresh_campaign_hud() -> void:
+	if _campaign_label == null or _campaign_runtime == null or _campaign_catalog == null: return
+	var zone: ZoneDefinitionResource = _campaign_catalog.get_zone(_campaign_runtime.current_zone_id)
+	var objective_text: String = "Chapter complete"
+	var active: Array[ObjectiveDefinitionResource] = _campaign_runtime.active_objectives()
+	if not active.is_empty(): objective_text = active[0].display_name
+	_campaign_label.text = "%s  ·  Objective: %s\nE Interact  R Respawn  F5 Save  F9 Load" % [zone.display_name if zone != null else _campaign_runtime.current_zone_id, objective_text]
+
+func _respawn_player() -> void:
+	if _player_health == null or not _player_health.is_dead() or _campaign_runtime == null: return
+	var recovery: Dictionary = _campaign_runtime.compute_death_recovery()
+	if not bool(recovery.get("ok", false)):
+		_status.text = "Respawn unavailable: %s" % str(recovery.get("error", "unknown"))
+		return
+	_player_health.restore_full()
+	if _action_runtime != null: _action_runtime.reset_all()
+	_active_evade = null
+	if str(recovery["zone_id"]) != _campaign_runtime.current_zone_id:
+		_campaign_runtime.current_zone_id = str(recovery["zone_id"])
+		_load_campaign_zone(str(recovery["zone_id"]), recovery["position"])
+	else:
+		_movement.initialize(recovery["position"])
+		_movement.movement_speed_multiplier = float(_character_stats.get("movement_speed_multiplier", 1.0))
+		_player.global_position = _ground_point(recovery["position"].x, recovery["position"].y)
+		_clear_enemy()
+		_setup_enemy()
+	_status.text = "Returned to %s." % str(recovery.get("checkpoint_id", "starting area"))
+
+func _save_game() -> void:
+	if _campaign_runtime == null or _progression_runtime == null or _player_health == null: return
+	var position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var captured: Dictionary = GameSaveProjection.capture(_inventory, _equipment, _item_id_generator, _item_catalog, _progression_runtime, _passive_catalog, _campaign_runtime, _player_health, position)
+	if not bool(captured.get("ok", false)):
+		_status.text = "Save failed: %s" % str(captured.get("issues", captured.get("error", "unknown")))
+		return
+	var written: Dictionary = GameSaveProjection.write_slot(QUICK_SAVE_PATH, captured["state"])
+	_status.text = "Quick save complete." if bool(written.get("ok", false)) else "Save failed: %s" % str(written.get("issues", []))
+
+func _load_game() -> void:
+	var loaded: Dictionary = GameSaveProjection.load_slot(QUICK_SAVE_PATH)
+	if not bool(loaded.get("ok", false)):
+		_status.text = "Load failed: %s" % str(loaded.get("issues", []))
+		return
+	var restored: Dictionary = GameSaveProjection.restore(loaded["state"], _item_catalog, _passive_catalog, _campaign_catalog)
+	if not bool(restored.get("ok", false)):
+		_status.text = "Load rejected: %s" % str(restored.get("details", restored.get("error", "unknown")))
+		return
+	_inventory = restored["inventory"]
+	_equipment = restored["equipment"]
+	_item_id_generator = restored["item_id_generator"]
+	_progression_runtime = restored["progression_runtime"]
+	_campaign_runtime = restored["campaign_runtime"]
+	_player_health = restored["player_health"]
+	_recompute_character_stats()
+	_load_campaign_zone(_campaign_runtime.current_zone_id, restored["player_position"])
+	_refresh_inventory_panel()
+	_refresh_progression_panels()
+	_status.text = "Quick load complete."
 
 func _recompute_character_stats() -> void:
 	if _progression_runtime == null or _passive_catalog == null or _equipment == null or _item_catalog == null:
@@ -1084,7 +1448,7 @@ func _request_nearest_pickup() -> void:
 func _update_pickup_runtime() -> void:
 	if _pickup_runtime == null or _inventory == null or _player == null: return
 	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
-	var outcome: Dictionary = _pickup_runtime.step(player_position, _inventory, _item_catalog)
+	var outcome: Dictionary = _pickup_runtime.step(player_position, _inventory, _item_catalog, _campaign_runtime.current_zone_id if _campaign_runtime != null else "")
 	if outcome.get("status", "") == "approaching" and _action_runtime != null and not _action_runtime.is_busy():
 		_movement.retarget(_nav_grid, outcome["destination"], true)
 	elif outcome.get("status", "") == "collected":
@@ -1096,17 +1460,24 @@ func _update_pickup_runtime() -> void:
 		_inventory_status.text = "Inventory full — world item retained."
 
 func _spawn_enemy_loot() -> void:
-	if _pickup_runtime == null or _loot_tables.is_empty(): return
+	if _pickup_runtime == null or _enemy_definition == null or _current_enemy_spawn_id.is_empty(): return
+	var loot_table: LootTableDefinitionResource
+	for candidate: Resource in _loot_tables:
+		var table: LootTableDefinitionResource = candidate as LootTableDefinitionResource
+		if table != null and table.content_id == _enemy_definition.loot_table_id:
+			loot_table = table
+			break
+	if loot_table == null: return
 	var origin: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
-	var result: Dictionary = _pickup_runtime.roll_encounter_drops("spawn.moss_guardian", 0x41525047, 0, _loot_tables[0] as LootTableDefinitionResource, origin, _nav_grid, _item_catalog, _item_id_generator)
+	var result: Dictionary = _pickup_runtime.roll_encounter_drops(_current_enemy_spawn_id, 0x41525047, _current_encounter_definition.seed_salt, loot_table, origin, _nav_grid, _item_catalog, _item_id_generator, _campaign_runtime.current_zone_id if _campaign_runtime != null else "")
 	if bool(result.get("ok", false)):
 		_sync_pickup_visuals()
-		_inventory_status.text = "Guardian dropped %d item(s)." % result.get("drops", []).size()
+		_inventory_status.text = "%s dropped %d item(s)." % [_enemy_definition.display_name, result.get("drops", []).size()]
 
 func _sync_pickup_visuals() -> void:
 	if _pickup_runtime == null: return
 	var active_ids: Dictionary = {}
-	for drop: WorldItemDrop in _pickup_runtime.get_drops_snapshot():
+	for drop: WorldItemDrop in _pickup_runtime.get_drops_snapshot(_campaign_runtime.current_zone_id if _campaign_runtime != null else ""):
 		var instance_id: String = drop.item.instance_id_u64
 		active_ids[instance_id] = true
 		if not _pickup_visuals.has(instance_id):
@@ -1132,7 +1503,10 @@ func _apply_enemy_damage(amount: float) -> void:
 		return
 	_hit_flash()
 	if bool(outcome["became_dead"]):
-		_award_enemy_xp("spawn.moss_guardian", 60)
+		var defeated_spawn_id: String = _current_enemy_spawn_id
+		_award_enemy_xp(defeated_spawn_id, _enemy_definition.xp_reward)
+		var campaign_outcome: Dictionary = _campaign_runtime.apply_event("enemy_spawn_defeated", defeated_spawn_id, _progression_runtime.paid_enemy_xp_ids)
+		_apply_campaign_outcome(campaign_outcome)
 		_spawn_enemy_loot()
 		_enemy_runtime.mark_dead()
 		_enemy_movement.stop()
@@ -1160,8 +1534,13 @@ func _update_enemy(delta: float) -> void:
 		if _enemy_death_started:
 			_enemy_death_time += minf(maxf(delta, 0.0), 0.05)
 			if _enemy_death_time >= 0.6:
-				_enemy.visible = false
-				_enemy_death_started = false
+				if _current_encounter_spawn_index + 1 < _current_encounter_spawn_ids.size():
+					_current_encounter_spawn_index += 1
+					_spawn_current_encounter_enemy()
+				else:
+					_enemy.visible = false
+					_enemy_death_started = false
+					_refresh_campaign_hud()
 		return
 	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
 	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)

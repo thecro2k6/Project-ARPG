@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CampaignDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/campaign_definition.gd" id="1_campaign"]
+
+[resource]
+script = ExtResource("1_campaign")
+content_version = 1
+content_id = "campaign.eldersong_chapter_one"
+display_name = "The Eldersong — Chapter One"
+description = "A journey from the Verdant Meadow through forgotten stonework to the Crystal Sanctuary."
+starting_zone_id = "zone.benchmark_meadow"
+starting_checkpoint_id = "chk.meadow_waygate"
+zone_ids = Array[String](["zone.benchmark_meadow", "zone.ancient_ruins", "zone.crystal_sanctuary"])
+objective_ids = Array[String](["obj.clear_meadow_vanguard", "obj.activate_waygate", "obj.find_meadow_spring", "obj.enter_ancient_ruins", "obj.clear_ruins_warden", "obj.defeat_warden_first_spawn", "obj.activate_ruins_shrine", "obj.enter_crystal_sanctuary", "obj.reclaim_sanctuary", "obj.activate_sanctuary_altar"])
