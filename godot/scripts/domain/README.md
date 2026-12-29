@@ -31,3 +31,6 @@ Place deterministic gameplay rules, value models, transactions and validation he
 - `InventoryState` provides atomic fixed-capacity stack/add/remove/move/split/consume operations. `EquipmentState` owns weapon/armor/trinket slots, atomic swaps, unequip and stat comparison.
 - `LootRuntime` uses deterministic weighted item/no-drop/quantity/rarity/affix rolls. `PickupRuntime` owns roll-once encounter drops, deterministic walkable placement, approach and inventory-safe collection.
 - `InventoryPersistence` projects item ownership into the typed M2 `SaveGameState` DTO and restores detached inventory/equipment candidates with duplicate-ID checks.
+
+- `PassiveCatalog` validates the authored passive DAG and supplies stable topological order, prerequisite dependents and modifier aggregation. `CharacterProgression` owns XP/level, attribute and passive point conservation, allocation/refund and respec.
+- `ProgressionRuntime` pays enemy XP once per stable spawn ID. `CharacterStatsRuntime` aggregates progression, equipment and external modifiers for health, damage, movement and action timing; `ProgressionPersistence` projects/restores typed M2 progression DTOs.

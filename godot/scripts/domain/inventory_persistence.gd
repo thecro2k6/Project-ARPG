@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Detached projection between runtime item ownership and the typed M2 save DTOs.
 
-static func capture(inventory: InventoryState, equipment: EquipmentState, id_generator: ItemInstanceIdGenerator, catalog: ItemCatalog) -> Dictionary:
+static func capture(inventory: InventoryState, equipment: EquipmentState, id_generator: ItemInstanceIdGenerator, catalog: ItemCatalog, progression_runtime: ProgressionRuntime = null, passive_catalog: PassiveCatalog = null) -> Dictionary:
 	if inventory == null or equipment == null or id_generator == null or catalog == null:
 		return {"ok": false, "error": "inventory_save_input_missing"}
 	var ownership_issues: PackedStringArray = inventory.validate(catalog)
@@ -20,11 +20,16 @@ static func capture(inventory: InventoryState, equipment: EquipmentState, id_gen
 	state.next_item_instance_id_u64 = generator_copy.next_id_u64
 	state.inventory_slots = inventory.to_saved_slots()
 	state.equipment = equipment.to_saved_state()
+	if progression_runtime != null:
+		var progression_capture: Dictionary = ProgressionPersistence.capture(progression_runtime, passive_catalog)
+		if not bool(progression_capture.get("ok", false)): return progression_capture
+		state.progression = progression_capture["progression"] as SaveGameState.SavedProgression
+		state.paid_enemy_xp_ids = progression_capture["paid_enemy_xp_ids"]
 	var issues: PackedStringArray = state.validate()
 	if not issues.is_empty(): return {"ok": false, "error": "captured_save_state_invalid", "issues": issues}
 	return {"ok": true, "state": state}
 
-static func restore(state: SaveGameState, catalog: ItemCatalog, capacity: int = SaveGameState.INVENTORY_CAPACITY) -> Dictionary:
+static func restore(state: SaveGameState, catalog: ItemCatalog, capacity: int = SaveGameState.INVENTORY_CAPACITY, passive_catalog: PassiveCatalog = null) -> Dictionary:
 	if state == null or catalog == null: return {"ok": false, "error": "save_state_or_catalog_missing"}
 	var issues: PackedStringArray = state.validate()
 	if not issues.is_empty(): return {"ok": false, "error": "save_state_invalid", "issues": issues}
@@ -45,4 +50,13 @@ static func restore(state: SaveGameState, catalog: ItemCatalog, capacity: int = 
 	var final_issues: PackedStringArray = inventory.validate(catalog)
 	final_issues.append_array(equipment.validate(catalog, inventory))
 	if not final_issues.is_empty(): return {"ok": false, "error": "restored_item_ownership_invalid", "issues": final_issues}
-	return {"ok": true, "inventory": inventory, "equipment": equipment, "id_generator": generator}
+	var result: Dictionary = {"ok": true, "inventory": inventory, "equipment": equipment, "id_generator": generator}
+	if passive_catalog == null:
+		var saved_progression: SaveGameState.SavedProgression = state.progression
+		var has_progression_state: bool = saved_progression.level != 1 or saved_progression.xp_u64 != "0000000000000000" or saved_progression.might != CharacterProgression.ATTRIBUTE_BASE or saved_progression.vitality != CharacterProgression.ATTRIBUTE_BASE or saved_progression.agility != CharacterProgression.ATTRIBUTE_BASE or saved_progression.available_attribute_points != 0 or not saved_progression.allocated_passive_ids.is_empty() or saved_progression.available_passive_points != 0 or not state.paid_enemy_xp_ids.is_empty()
+		if has_progression_state: return {"ok": false, "error": "passive_catalog_required_for_progression_restore"}
+	if passive_catalog != null:
+		var progression_result: Dictionary = ProgressionPersistence.restore(state.progression, state.paid_enemy_xp_ids, passive_catalog)
+		if not bool(progression_result.get("ok", false)): return {"ok": false, "error": "progression_restore_failed", "details": progression_result}
+		result["progression_runtime"] = progression_result["runtime"]
+	return result

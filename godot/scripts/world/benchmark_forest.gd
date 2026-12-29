@@ -16,6 +16,10 @@ const ItemInstanceIdGenerator = preload("res://scripts/domain/item_instance_id_g
 const PickupRuntime = preload("res://scripts/domain/pickup_runtime.gd")
 const WorldItemDrop = preload("res://scripts/domain/world_item_drop.gd")
 const LootRuntime = preload("res://scripts/domain/loot_runtime.gd")
+const PassiveCatalog = preload("res://scripts/domain/passive_catalog.gd")
+const ProgressionRuntime = preload("res://scripts/domain/progression_runtime.gd")
+const CharacterProgression = preload("res://scripts/domain/character_progression.gd")
+const CharacterStatsRuntime = preload("res://scripts/domain/character_stats_runtime.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
 
@@ -55,6 +59,14 @@ var _inventory_status: Label
 var _inventory_slot_buttons: Array[Button] = []
 var _selected_inventory_slot: int = -1
 var _inventory_visible: bool = false
+var _passive_catalog: PassiveCatalog
+var _progression_runtime: ProgressionRuntime
+var _character_stats: Dictionary = {}
+var _character_panel: PanelContainer
+var _character_info_label: Label
+var _passive_panel: PanelContainer
+var _passive_info_label: Label
+var _passive_buttons: Dictionary = {}
 var _enemy_death_time: float = 0.0
 var _enemy_death_started: bool = false
 var _selection_ring: MeshInstance3D
@@ -83,6 +95,7 @@ func _ready() -> void:
 	_setup_enemy()
 	_target_selection = CombatTargetSelection.new()
 	_setup_inventory_runtime()
+	_setup_progression_runtime()
 	var skill_result: Dictionary = SkillCatalog.build_baseline()
 	if not bool(skill_result.get("ok", false)):
 		push_error("M5 baseline skill catalog failed: %s" % str(skill_result.get("issues", [])))
@@ -100,6 +113,8 @@ func _setup_input() -> void:
 	_bind_key("evade", KEY_SPACE)
 	_bind_key("pickup", KEY_F)
 	_bind_key("inventory_toggle", KEY_I)
+	_bind_key("character_toggle", KEY_C)
+	_bind_key("passive_toggle", KEY_P)
 
 func _bind_key(action: String, keycode: Key) -> void:
 	if not InputMap.has_action(action):
@@ -505,6 +520,7 @@ func _setup_hud() -> void:
 	_status.add_theme_color_override("font_color", Color("#f6d98c"))
 	layer.add_child(_status)
 	_setup_inventory_panel(layer)
+	_setup_progression_panels(layer)
 
 func _process(delta: float) -> void:
 	_update_enemy(delta)
@@ -516,7 +532,7 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M6 ITEMS + M5 ACTIONS\nLMB Move / Select / Pickup    RMB Basic    1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory"
+	_hud.text = "PROJECT ARPG  |  M7 PROGRESSION\nLMB Move / Select / Pickup    RMB/1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory    C Character    P Passives"
 	var player_hp: float = _player_health.current if _player_health != null else 0.0
 	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
 	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(enemy_hp), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
@@ -665,13 +681,17 @@ func _physics_process(delta: float) -> void:
 		_request_nearest_pickup()
 	if Input.is_action_just_pressed("inventory_toggle"):
 		_toggle_inventory_panel()
+	if Input.is_action_just_pressed("character_toggle"):
+		_toggle_character_panel()
+	if Input.is_action_just_pressed("passive_toggle"):
+		_toggle_passive_panel()
 	if _player_health != null and _player_health.is_dead():
 		_action_runtime.reset_all()
 		_active_evade = null
 		_movement.stop()
 		return
 	var active_spec: SkillDefinitionResource = _current_skill()
-	var outcome: Dictionary = _action_runtime.tick(delta, 1.0, active_spec)
+	var outcome: Dictionary = _action_runtime.tick(delta, float(_character_stats.get("action_speed_multiplier", 1.0)), active_spec)
 	if bool(outcome.get("resolve_strike_window", false)):
 		_resolve_skill_active(active_spec)
 	if bool(outcome.get("entered_active", false)) and active_spec != null and active_spec.produces_evade_movement:
@@ -754,7 +774,8 @@ func _resolve_skill_active(skill: SkillDefinitionResource) -> void:
 	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
 	var hit: bool = CombatTargeting.shape_hits_target(strike_origin, facing_yaw, enemy_position, 0.35, skill.shape, skill.shape_range, skill.shape_secondary)
 	if hit:
-		_apply_enemy_damage(skill.damage)
+		var effective_damage: float = CharacterStatsRuntime.compute_effective_skill_damage(skill.damage, _character_stats)
+		_apply_enemy_damage(effective_damage)
 	else:
 		_status.text = "%s missed." % skill.display_name
 	var cue_material: Material = _m["magic"] if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED else _m["gold"]
@@ -789,6 +810,166 @@ func _setup_inventory_runtime() -> void:
 		if loot_table is LootTableDefinitionResource:
 			_loot_tables.append(loot_table)
 	_loot_tables.sort_custom(func(left: Resource, right: Resource) -> bool: return (left as LootTableDefinitionResource).content_id < (right as LootTableDefinitionResource).content_id)
+
+func _setup_progression_runtime() -> void:
+	var loader: ContentResourceLoader = ContentResourceLoader.new()
+	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["item", "mod", "loot", "passive"]))
+	if not bool(loaded.get("ok", false)):
+		push_error("M7 authored passive content failed to load: %s" % str(loaded.get("issues", [])))
+		return
+	_passive_catalog = PassiveCatalog.new()
+	var catalog_result: Dictionary = _passive_catalog.build_from_registry(loaded["registry"] as ContentRegistry)
+	if not bool(catalog_result.get("ok", false)):
+		push_error("M7 passive graph failed to validate: %s" % str(catalog_result.get("issues", [])))
+		return
+	_progression_runtime = ProgressionRuntime.new()
+	_recompute_character_stats()
+
+func _recompute_character_stats() -> void:
+	if _progression_runtime == null or _passive_catalog == null or _equipment == null or _item_catalog == null:
+		return
+	_character_stats = CharacterStatsRuntime.aggregate(_progression_runtime.progression.stat_modifiers(_passive_catalog), {}, _equipment, _item_catalog)
+	if _movement != null:
+		_movement.movement_speed_multiplier = float(_character_stats.get("movement_speed_multiplier", 1.0))
+	if _player_health != null:
+		_player_health.reconcile_maximum(float(_character_stats.get("max_health", 100.0)))
+	_refresh_progression_panels()
+
+func _award_enemy_xp(spawn_id: String, amount: int) -> void:
+	if _progression_runtime == null: return
+	var result: Dictionary = _progression_runtime.award_enemy_xp(spawn_id, amount)
+	if bool(result.get("ok", false)) and not bool(result.get("duplicate", false)):
+		var outcome: Dictionary = result["outcome"]
+		if int(outcome.get("levels_gained", 0)) > 0:
+			_recompute_character_stats()
+			_status.text = "Level %d reached! +%d attribute point(s), +%d passive point(s)." % [int(outcome["new_level"]), int(outcome["levels_gained"]) * CharacterProgression.ATTRIBUTE_POINTS_PER_LEVEL, int(outcome["levels_gained"]) * CharacterProgression.PASSIVE_POINTS_PER_LEVEL]
+		else:
+			_status.text = "+%d XP" % amount
+		_refresh_progression_panels()
+
+func _setup_progression_panels(layer: CanvasLayer) -> void:
+	_character_panel = PanelContainer.new()
+	_character_panel.position = Vector2(930, 82)
+	_character_panel.custom_minimum_size = Vector2(330, 430)
+	_character_panel.visible = false
+	_character_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(_character_panel)
+	var character_layout: VBoxContainer = VBoxContainer.new()
+	_character_panel.add_child(character_layout)
+	var character_title: Label = Label.new()
+	character_title.text = "CHARACTER  [C]"
+	character_title.add_theme_font_size_override("font_size", 18)
+	character_layout.add_child(character_title)
+	_character_info_label = Label.new()
+	character_layout.add_child(_character_info_label)
+	for pair: Array in [["Might", CharacterProgression.Attribute.MIGHT], ["Vitality", CharacterProgression.Attribute.VITALITY], ["Agility", CharacterProgression.Attribute.AGILITY]]:
+		var row: HBoxContainer = HBoxContainer.new()
+		character_layout.add_child(row)
+		var label: Label = Label.new()
+		label.text = str(pair[0])
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		var minus: Button = Button.new()
+		minus.text = "−"
+		minus.pressed.connect(_on_attribute_refund_pressed.bind(int(pair[1])))
+		row.add_child(minus)
+		var plus: Button = Button.new()
+		plus.text = "+"
+		plus.pressed.connect(_on_attribute_allocate_pressed.bind(int(pair[1])))
+		row.add_child(plus)
+	var respec_button: Button = Button.new()
+	respec_button.text = "Respec attributes and passives"
+	respec_button.pressed.connect(_on_respec_pressed)
+	character_layout.add_child(respec_button)
+
+	_passive_panel = PanelContainer.new()
+	_passive_panel.position = Vector2(930, 82)
+	_passive_panel.custom_minimum_size = Vector2(330, 520)
+	_passive_panel.visible = false
+	_passive_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(_passive_panel)
+	var passive_layout: VBoxContainer = VBoxContainer.new()
+	_passive_panel.add_child(passive_layout)
+	var passive_title: Label = Label.new()
+	passive_title.text = "PASSIVE PATH  [P]"
+	passive_title.add_theme_font_size_override("font_size", 18)
+	passive_layout.add_child(passive_title)
+	_passive_info_label = Label.new()
+	passive_layout.add_child(_passive_info_label)
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	passive_layout.add_child(scroll)
+	var passive_rows: VBoxContainer = VBoxContainer.new()
+	passive_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(passive_rows)
+	if _passive_catalog != null:
+		for passive_id: String in _passive_catalog.ordered_ids():
+			var button: Button = Button.new()
+			button.custom_minimum_size = Vector2(280, 48)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.pressed.connect(_on_passive_pressed.bind(passive_id))
+			passive_rows.add_child(button)
+			_passive_buttons[passive_id] = button
+	_refresh_progression_panels()
+
+func _toggle_character_panel() -> void:
+	if _character_panel == null: return
+	_character_panel.visible = not _character_panel.visible
+	if _character_panel.visible:
+		_inventory_panel.visible = false
+		_passive_panel.visible = false
+		_refresh_progression_panels()
+
+func _toggle_passive_panel() -> void:
+	if _passive_panel == null: return
+	_passive_panel.visible = not _passive_panel.visible
+	if _passive_panel.visible:
+		_inventory_panel.visible = false
+		_character_panel.visible = false
+		_refresh_progression_panels()
+
+func _on_attribute_allocate_pressed(attribute: int) -> void:
+	var result: Dictionary = _progression_runtime.progression.allocate_attribute(attribute as CharacterProgression.Attribute)
+	_status.text = "Attribute increased." if bool(result.get("ok", false)) else "Attribute allocation failed: %s" % str(result.get("error", "unknown"))
+	_recompute_character_stats()
+
+func _on_attribute_refund_pressed(attribute: int) -> void:
+	var result: Dictionary = _progression_runtime.progression.refund_attribute(attribute as CharacterProgression.Attribute)
+	_status.text = "Attribute refunded." if bool(result.get("ok", false)) else "Attribute refund failed: %s" % str(result.get("error", "unknown"))
+	_recompute_character_stats()
+
+func _on_respec_pressed() -> void:
+	_progression_runtime.progression.respec_all()
+	_status.text = "Attributes and passives reset."
+	_recompute_character_stats()
+
+func _on_passive_pressed(passive_id: String) -> void:
+	var progression: CharacterProgression = _progression_runtime.progression
+	var result: Dictionary
+	if progression.allocated_passive_ids.has(passive_id):
+		result = progression.refund_passive(passive_id, _passive_catalog)
+	else:
+		result = progression.allocate_passive(passive_id, _passive_catalog)
+	_status.text = "Passive updated." if bool(result.get("ok", false)) else "Passive unavailable: %s" % str(result.get("error", "unknown"))
+	_recompute_character_stats()
+
+func _refresh_progression_panels() -> void:
+	if _progression_runtime == null or _passive_catalog == null: return
+	var progression: CharacterProgression = _progression_runtime.progression
+	if _character_info_label != null:
+		var stats_text: String = "HP %.0f   Damage ×%.2f   Move ×%.2f   Action ×%.2f" % [float(_character_stats.get("max_health", 100.0)), float(_character_stats.get("damage_multiplier", 1.0)), float(_character_stats.get("movement_speed_multiplier", 1.0)), float(_character_stats.get("action_speed_multiplier", 1.0))]
+		_character_info_label.text = "Level %d  ·  XP %d / %d\nAttribute points: %d  ·  Passive points: %d\nMight %d  Vitality %d  Agility %d\n%s" % [progression.level, progression.xp, progression.xp_required_for_next_level(), progression.available_attribute_points, progression.available_passive_points, progression.might, progression.vitality, progression.agility, stats_text]
+	if _passive_info_label != null:
+		_passive_info_label.text = "Level %d  ·  Available passive points: %d" % [progression.level, progression.available_passive_points]
+	for passive_id: String in _passive_buttons:
+		var definition: PassiveDefinitionResource = _passive_catalog.get_definition(passive_id)
+		var button: Button = _passive_buttons[passive_id]
+		var allocated: bool = progression.allocated_passive_ids.has(passive_id)
+		var status: String = "ALLOCATED" if allocated else "LOCKED"
+		var action_check: Dictionary = progression.can_refund_passive(passive_id, _passive_catalog) if allocated else progression.can_allocate_passive(passive_id, _passive_catalog)
+		if not allocated and bool(action_check.get("ok", false)): status = "AVAILABLE"
+		button.text = "%s  ·  %s\n%s" % [definition.display_name, status, definition.description]
+		button.disabled = not bool(action_check.get("ok", false))
 
 func _setup_inventory_panel(layer: CanvasLayer) -> void:
 	_inventory_panel = PanelContainer.new()
@@ -839,7 +1020,10 @@ func _setup_inventory_panel(layer: CanvasLayer) -> void:
 func _toggle_inventory_panel() -> void:
 	_inventory_visible = not _inventory_visible
 	if _inventory_panel != null: _inventory_panel.visible = _inventory_visible
-	if _inventory_visible: _refresh_inventory_panel()
+	if _inventory_visible:
+		if _character_panel != null: _character_panel.visible = false
+		if _passive_panel != null: _passive_panel.visible = false
+		_refresh_inventory_panel()
 
 func _on_inventory_slot_pressed(slot: int) -> void:
 	_selected_inventory_slot = slot
@@ -851,11 +1035,13 @@ func _on_equip_selected_pressed() -> void:
 		return
 	var result: Dictionary = _equipment.equip_from_inventory(_inventory, _selected_inventory_slot, _item_catalog)
 	_inventory_status.text = "Equipped in %s." % str(result.get("slot", "")) if bool(result.get("ok", false)) else "Equip failed: %s" % str(result.get("error", "unknown"))
+	_recompute_character_stats()
 	_refresh_inventory_panel()
 
 func _on_unequip_pressed(slot: String) -> void:
 	var result: Dictionary = _equipment.unequip_to_inventory(_inventory, slot, _item_catalog)
 	_inventory_status.text = "Unequipped %s." % slot if bool(result.get("ok", false)) else "Unequip failed: %s" % str(result.get("error", "unknown"))
+	_recompute_character_stats()
 	_refresh_inventory_panel()
 
 func _refresh_inventory_panel() -> void:
@@ -946,6 +1132,7 @@ func _apply_enemy_damage(amount: float) -> void:
 		return
 	_hit_flash()
 	if bool(outcome["became_dead"]):
+		_award_enemy_xp("spawn.moss_guardian", 60)
 		_spawn_enemy_loot()
 		_enemy_runtime.mark_dead()
 		_enemy_movement.stop()

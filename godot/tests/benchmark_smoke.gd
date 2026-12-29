@@ -84,6 +84,25 @@ func _run() -> void:
 		_check(world.get("_enemy_health").is_dead(), "lethal combat damage should defeat the enemy")
 		_check(world.get("_enemy_runtime").state == EnemyCombatRuntime.State.DEAD, "lethal combat damage should terminate the enemy lifecycle")
 		_check(not world.get("_target_selection").has_selection(), "defeated enemy should be removed from target selection")
+		_check(world.get("_progression_runtime").progression.xp == 60, "enemy death should award its configured XP exactly once")
+		_check(world.get("_progression_runtime").paid_enemy_xp_ids.has("spawn.moss_guardian"), "enemy XP payout should persist its stable spawn ID")
+		var duplicate_xp: Dictionary = world.get("_progression_runtime").award_enemy_xp("spawn.moss_guardian", 60)
+		_check(bool(duplicate_xp.get("duplicate", false)) and world.get("_progression_runtime").progression.xp == 60, "duplicate death event should not award XP twice")
+		var bonus_xp: Dictionary = world.get("_progression_runtime").award_enemy_xp("spawn.benchmark_bonus", 40)
+		_check(bool(bonus_xp.get("ok", false)) and world.get("_progression_runtime").progression.level == 2, "XP threshold should trigger a level-up")
+		world.call("_toggle_character_panel")
+		_check(world.get("_character_panel").visible, "C-key character panel should be toggleable")
+		world.call("_on_attribute_allocate_pressed", CharacterProgression.Attribute.MIGHT)
+		_check(world.get("_progression_runtime").progression.might == 6, "character panel should allocate earned attribute points")
+		world.call("_toggle_passive_panel")
+		_check(world.get("_passive_panel").visible, "P-key passive tree should be toggleable")
+		world.call("_on_passive_pressed", "passive.battle_origin")
+		_check(world.get("_progression_runtime").progression.allocated_passive_ids.has("passive.battle_origin"), "passive tree should allocate an available root node")
+		_check(is_equal_approx(float(world.get("_character_stats")["max_health"]), 110.0), "progression and passive modifiers should update effective maximum health")
+		var progression_save: Dictionary = InventoryPersistence.capture(world.get("_inventory"), world.get("_equipment"), world.get("_item_id_generator"), world.get("_item_catalog"), world.get("_progression_runtime"), world.get("_passive_catalog"))
+		_check(bool(progression_save.get("ok", false)), "full typed save projection should include progression and paid XP IDs")
+		var progression_restore: Dictionary = InventoryPersistence.restore(progression_save["state"], world.get("_item_catalog"), SaveGameState.INVENTORY_CAPACITY, world.get("_passive_catalog"))
+		_check(bool(progression_restore.get("ok", false)) and progression_restore["progression_runtime"].progression.might == 6, "full save restore should reconstruct progression with inventory/equipment")
 		_check(world.get("_pickup_runtime").has_processed_spawn("spawn.moss_guardian"), "enemy death should roll encounter loot exactly once")
 		var world_drops: Array = world.get("_pickup_runtime").get_drops_snapshot()
 		_check(world_drops.size() == 2, "fixed encounter seed should produce the expected two world drops")
@@ -115,12 +134,12 @@ func _run() -> void:
 			for _edge_frame: int in range(30):
 				world.call("_update_camera", 0.05)
 			_check(absf(camera.global_position.x - 18.0) < 0.1, "camera focus should clamp to the authored zone edge margin")
-		print("M1/M3/M4/M5/M6 smoke: click movement %.2f; enemy health before death %.1f" % [moved, enemy_health])
+		print("M1/M3/M4/M5/M6/M7 smoke: click movement %.2f; enemy health before death %.1f" % [moved, enemy_health])
 
-	print("M1/M3/M4/M5/M6 benchmark smoke tests: %d failures" % _failures)
+	print("M1/M3/M4/M5/M6/M7 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
-		push_error("M1/M3/M4/M5/M6 smoke failure: " + message)
+		push_error("M1/M3/M4/M5/M6/M7 smoke failure: " + message)

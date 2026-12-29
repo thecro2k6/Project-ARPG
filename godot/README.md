@@ -6,6 +6,7 @@ Godot 4.7.2 Standard / statically typed GDScript 2.0. Godot .NET/C# is excluded.
 
 - M0 bootstrap accepted: native editor/runtime, GTX 970 Vulkan viewport capture, headless import and 50 domain assertions verified.
 - M1 accepted as the playable procedural migration test runtime; the user approved the refined scene on 2026-12-15. It generates its geometry locally with no paid assets or external generation services. This is not production-art approval or sustained performance certification.
+- M7 in progress: enemy XP/idempotency, leveling, attribute allocation/refunds, seven-node passive DAG, passive allocation/refunds/respec, derived stats and typed progression persistence are integrated. C opens Character; P opens Passive Path. Native UI review remains pending.
 - M6 in progress: six authored item Resources, five modifier Resources, two loot tables, item instance IDs, inventory/equipment transactions, deterministic loot, world pickups and typed save projection are integrated. Native UI/interaction review remains pending.
 - M5 in progress: validated Basic Strike, Heavy Strike, Area Burst and Evade definitions; explicit action phases, cancellation policies, cooldowns and grid-validated Evade are integrated. Native action-feel review remains pending.
 - M4 in progress: validated combat health/damage, explicit target selection, planar attack geometry, committed enemy telegraph lifecycle, chase/leash and benchmark combat integration are implemented; native playtest remains pending.
@@ -17,7 +18,7 @@ Godot 4.7.2 Standard / statically typed GDScript 2.0. Godot .NET/C# is excluded.
 
 From the repository root: `godot --path godot`
 
-Controls: left-click ground to move (hold to retarget), left-click the Guardian to select, right-click or 1 for Basic Strike, Q for Heavy Strike, W for Area Burst, Space for Evade, F to pick up the nearest item and I to open inventory. The inventory panel supports item selection, equip and unequip. M3–M6 domain behavior is integrated into the benchmark scene; native control/UX acceptance remains pending.
+Controls: left-click ground to move (hold to retarget), left-click the Guardian to select, right-click or 1 for Basic Strike, Q for Heavy Strike, W for Area Burst, Space for Evade, F to pick up the nearest item, I for Inventory, C for Character and P for Passive Path. The inventory panel supports item selection/equip/unequip; Character supports attribute allocation/refund/respec; Passive Path supports prerequisite-gated allocation/refund. M3–M7 domain behavior is integrated into the benchmark scene; native control/UX acceptance remains pending.
 
 ## Validation
 
@@ -28,6 +29,7 @@ godot --headless --path godot --script res://tests/navigation_tests.gd
 godot --headless --path godot --script res://tests/combat_tests.gd
 godot --headless --path godot --script res://tests/action_tests.gd
 godot --headless --path godot --script res://tests/item_tests.gd
+godot --headless --path godot --script res://tests/progression_tests.gd
 godot --headless --path godot --script res://tests/benchmark_smoke.gd
 godot --headless --path godot --quit-after 5
 ```

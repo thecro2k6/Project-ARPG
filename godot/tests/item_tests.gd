@@ -263,6 +263,11 @@ func _test_full_inventory_save_projection() -> void:
 	invalid_state.inventory_slots = state.inventory_slots
 	invalid_state.equipment = state.equipment
 	_check(not bool(InventoryPersistence.restore(invalid_state, _catalog, 5).get("ok", false)), "restore must reject next ID that can collide with saved ownership")
+	var progression_state: SaveGameState = SaveGameState.new()
+	progression_state.progression.level = 2
+	progression_state.progression.available_attribute_points = 2
+	progression_state.progression.available_passive_points = 1
+	_check(not bool(InventoryPersistence.restore(progression_state, _catalog, 5).get("ok", false)), "non-default progression restore must require the passive catalog rather than silently discarding state")
 
 func _make_item(instance_id: String, definition_id: String, rarity: ItemInstance.Rarity, quantity: int, modifiers: Array[Dictionary]) -> ItemInstance:
 	var result: Dictionary = ItemInstance.create(instance_id, definition_id, rarity, quantity, modifiers, _catalog)

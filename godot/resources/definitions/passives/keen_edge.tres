@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PassiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/passive_definition.gd" id="1_passive"]
+
+[resource]
+script = ExtResource("1_passive")
+content_version = 1
+content_id = "passive.keen_edge"
+display_name = "Keen Edge"
+description = "Sharpens follow-through and offensive strike scaling."
+point_cost = 1
+prerequisite_ids = Array[String](["passive.heavy_impact"])
+modifiers = Array[Dictionary]([{"stat": "percent_strike_damage", "value": 0.15}, {"stat": "action_speed_percent", "value": 0.05}])

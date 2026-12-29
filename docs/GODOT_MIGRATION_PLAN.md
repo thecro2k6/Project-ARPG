@@ -123,7 +123,7 @@ Delivered in the first M4 implementation slice (2026-12-29):
 - `EnemyDefinitionResource` now authors retarget threshold and attack shape/range parameters with strict validation.
 - Benchmark uses explicit RMB target selection; selection does not auto-attack. The player action system (M5) now owns Basic Strike, Heavy Strike, Area Burst and Evade. Enemy AI uses the navigation grid, committed non-homing telegraph, spatial hit validation, damage and delayed death presentation. Player/enemy health is no longer represented by ad-hoc float counters.
 
-**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4/M5/M6 scene smoke passes, including explicit selection without damage, skill damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 56 assertions remain passing. Editor import scan and headless main-scene startup pass.
+**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4/M5/M6/M7 scene smoke passes, including explicit selection without damage, skill damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 56 assertions remain passing. Editor import scan and headless main-scene startup pass.
 
 **Remaining M4 work:** native right-click selection, enemy chase/leash behavior and telegraph readability require a live GTX 970 playtest; convert the benchmark-only actor setup into reusable player/enemy scenes and connect authoritative combatant state to the wider runtime. Do not accept M4 until manual verification is recorded.
 
@@ -154,12 +154,24 @@ Delivered in the first M6 implementation slice (2026-12-29):
 - `InventoryPersistence` projects inventory/equipment/next-item-ID into the existing typed M2 `SaveGameState` DTO and restores detached candidates with cross-inventory/equipment ownership validation.
 - Benchmark scene spawns rarity-coded loot after enemy death; LMB selects enemies or clicks drops, F picks the nearest item, I opens the inventory panel, and equip/unequip controls use transactional domain APIs.
 
-**Executed evidence so far:** M6 item/inventory/loot/pickup/save suite passes 98 assertions, 0 failures. Integrated scene smoke verifies encounter drops, rarity-coded visuals, pickup collection and inventory panel toggle alongside M1–M5 behavior. Authored Resource loading and Godot editor import pass.
+**Executed evidence so far:** M6 item/inventory/loot/pickup/save suite passes 99 assertions, 0 failures. Integrated scene smoke verifies encounter drops, rarity-coded visuals, pickup collection, inventory/equipment controls, XP payout, progression panels and typed save/restore alongside M1–M7 behavior. Authored Resource loading and Godot editor import pass.
 
 **Remaining M6 work:** native inventory UI, item selection/equip/unequip, world-drop approach, pickup range and full-inventory feedback require live GTX 970 playtest. Complete manual review before accepting M6.
 
 ### M7 — Character progression
-Port XP, leveling, attributes, passive graph, stat aggregation, refunds/respec and persistence.
+**State:** In Progress — enemy XP/idempotency, leveling, attribute allocation/refunds, authored passive DAG, passive allocation/refunds/respec, derived combat stats and typed progression persistence are implemented and integrated into the benchmark scene. Native UI acceptance remains pending.
+
+Delivered in the first M7 implementation slice (2026-12-29):
+- Seven authored passive Resources reproduce the legacy connected DAG and stat modifiers. `PassiveCatalog` validates references, roots, connectedness and acyclicity, and provides deterministic topological ordering/dependent lookup.
+- `CharacterProgression` implements XP thresholds, multi-level advancement, max-level clamping, two attribute points and one passive point per level, Might/Vitality/Agility allocation/refund, prerequisite-gated passive allocation, dependent-safe refunds and full respec.
+- `ProgressionRuntime` pays enemy XP once per stable spawn ID and persists paid IDs to prevent repeated death-event rewards.
+- `CharacterStatsRuntime` combines attributes, passives, equipped item modifiers and external effects into max health, strike damage, movement speed and action speed. Effective skill damage and action timing now consume the derived stats; player health maximum reconciles when stats change.
+- `ProgressionPersistence` maps the progression runtime to the typed M2 `SavedProgression` DTO and restores detached state with point-conservation, passive prerequisite and paid-ID validation. `InventoryPersistence` can capture/restore inventory, equipment, item ID generator and progression together.
+- Benchmark controls: C opens Character, P opens the Passive Path. Attribute allocation/refund, passive allocation/refund, respec and derived stat summaries are exposed in the UI.
+
+**Executed evidence so far:** M7 progression/stat suite passes 59 assertions, 0 failures. Integrated scene smoke verifies enemy XP payout exactly once, level-up, attribute allocation, passive allocation, derived max-health update and full typed save/restore. Authored passive Resource loading and Godot editor import pass.
+
+**Remaining M7 work:** native review of progression panel layout, attribute/passive interactions, point-state feedback and equipment/passive stat changes. Complete manual acceptance before closing M7.
 
 ### M8 — Campaign and world progression
 Port connected zones, transitions, objectives, encounter lifecycle, checkpoints, death recovery and idempotent rewards.
