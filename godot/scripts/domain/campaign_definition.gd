@@ -5,10 +5,12 @@ extends ContentDefinition
 @export var starting_checkpoint_id: String = ""
 @export var zone_ids: Array[String] = []
 @export var objective_ids: Array[String] = []
+@export var replay_seed_u64: String = "9e3779b97f4a7c15"
 
 func validate() -> PackedStringArray:
 	var issues: PackedStringArray = super.validate()
 	if not bool(ContentId.parse_for_namespace(starting_zone_id, "zone").get("ok", false)): issues.append("invalid_campaign_starting_zone:%s" % content_id)
+	if not bool(Unsigned64Codec.decode(replay_seed_u64).get("ok", false)): issues.append("invalid_campaign_replay_seed:%s" % content_id)
 	if not starting_checkpoint_id.is_empty() and not bool(ContentId.parse_for_namespace(starting_checkpoint_id, "chk").get("ok", false)): issues.append("invalid_campaign_starting_checkpoint:%s" % content_id)
 	if not zone_ids.has(starting_zone_id): issues.append("campaign_starting_zone_not_in_campaign:%s" % content_id)
 	var seen_zones: Dictionary = {}

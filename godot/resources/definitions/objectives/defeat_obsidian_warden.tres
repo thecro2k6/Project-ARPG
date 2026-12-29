@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ObjectiveDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/objective_definition.gd" id="1_objective"]
+
+[resource]
+script = ExtResource("1_objective")
+content_version = 1
+content_id = "obj.defeat_obsidian_warden"
+display_name = "Defeat the Obsidian Warden"
+description = "Defeat the Warden and claim the sanctum's first-clear reward."
+prerequisite_ids = Array[String](["obj.enter_obsidian_sanctum"])
+requirement_kind = "boss_defeated"
+target_id = "boss.obsidian_warden"

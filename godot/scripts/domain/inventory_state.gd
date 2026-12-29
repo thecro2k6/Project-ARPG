@@ -178,6 +178,18 @@ func _replace_slot_for_equipment(slot: int, item: ItemInstance) -> void:
 	if slot >= 0 and slot < _slots.size():
 		_slots[slot] = item.duplicate_instance() if item != null else null
 
+func replace_item_at(slot: int, expected_instance_id: String, replacement: ItemInstance, catalog: ItemCatalog) -> Dictionary:
+	if slot < 0 or slot >= _slots.size() or _slots[slot] == null: return {"ok": false, "error": "inventory_target_missing"}
+	if _slots[slot].instance_id_u64 != expected_instance_id or replacement == null or replacement.instance_id_u64 != expected_instance_id: return {"ok": false, "error": "inventory_target_identity_mismatch"}
+	var issues: PackedStringArray = catalog.validate_instance(replacement)
+	if not issues.is_empty(): return {"ok": false, "error": "replacement_item_invalid", "issues": issues}
+	_slots[slot] = replacement.duplicate_instance()
+	return {"ok": true}
+
+func copy_state_from(other: InventoryState) -> void:
+	if other == null: return
+	_slots = other.get_slots_snapshot()
+
 
 func to_saved_slots() -> Array[SavedInventorySlot]:
 	var saved: Array[SavedInventorySlot] = []

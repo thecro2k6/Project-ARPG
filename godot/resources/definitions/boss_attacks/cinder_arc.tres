@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BossAttackDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/boss_attack_definition.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+content_version = 1
+content_id = "boss_attack.cinder_arc"
+display_name = "Cinder Arc"
+phases = Array[String](["phase_one", "phase_two", "phase_three"])
+shape = 1
+range = 5.5
+half_angle_radians = 0.95
+damage = 34.0
+windup_seconds = 1.05
+active_seconds = 0.18
+recovery_seconds = 1.2
+cooldown_seconds = 2.2

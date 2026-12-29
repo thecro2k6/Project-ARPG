@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BossAttackDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/boss_attack_definition.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+content_version = 1
+content_id = "boss_attack.shardfall"
+display_name = "Shardfall"
+phases = Array[String](["phase_two", "phase_three"])
+shape = 0
+radius = 3.2
+damage = 26.0
+windup_seconds = 1.15
+active_seconds = 0.22
+recovery_seconds = 1.35
+cooldown_seconds = 3.2

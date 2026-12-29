@@ -12,6 +12,7 @@ var completed_objective_ids: PackedStringArray = []
 var cleared_encounter_ids: PackedStringArray = []
 var consumed_reward_ids: PackedStringArray = []
 var reached_location_ids: PackedStringArray = []
+var boss_cleared_ids: PackedStringArray = []
 
 func initialize(campaign_catalog: CampaignCatalog) -> Dictionary:
 	if campaign_catalog == null: return {"ok": false, "error": "campaign_catalog_missing"}
@@ -23,6 +24,7 @@ func initialize(campaign_catalog: CampaignCatalog) -> Dictionary:
 	completed_objective_ids.clear()
 	cleared_encounter_ids.clear()
 	consumed_reward_ids.clear()
+	boss_cleared_ids.clear()
 	_activate_ready_objectives()
 	var entered: Dictionary = apply_event("zone_entered", current_zone_id)
 	return {"ok": bool(entered.get("ok", false)), "outcome": entered}
@@ -30,7 +32,7 @@ func initialize(campaign_catalog: CampaignCatalog) -> Dictionary:
 func restore_from_saved_state(saved: SavedCampaignState, campaign_catalog: CampaignCatalog, paid_enemy_xp_ids: PackedStringArray = []) -> Dictionary:
 	if saved == null or campaign_catalog == null: return {"ok": false, "error": "campaign_save_or_catalog_missing"}
 	var issues: PackedStringArray = saved.validate()
-	for pair: Array in [["visited_zone_ids", saved.visited_zone_ids], ["active_objective_ids", saved.active_objective_ids], ["completed_objective_ids", saved.completed_objective_ids], ["cleared_encounter_ids", saved.cleared_encounter_ids], ["consumed_reward_ids", saved.consumed_reward_ids], ["reached_location_ids", saved.reached_location_ids]]:
+	for pair: Array in [["visited_zone_ids", saved.visited_zone_ids], ["active_objective_ids", saved.active_objective_ids], ["completed_objective_ids", saved.completed_objective_ids], ["cleared_encounter_ids", saved.cleared_encounter_ids], ["consumed_reward_ids", saved.consumed_reward_ids], ["reached_location_ids", saved.reached_location_ids], ["boss_cleared_ids", saved.boss_cleared_ids]]:
 		var sorted_values: PackedStringArray = pair[1].duplicate()
 		sorted_values.sort()
 		if sorted_values != pair[1]: issues.append("saved_campaign_%s_not_canonical_sorted" % pair[0])
@@ -66,6 +68,10 @@ func restore_from_saved_state(saved: SavedCampaignState, campaign_catalog: Campa
 		if not campaign_catalog.has_reward(reward_id): issues.append("saved_campaign_reward_unknown:%s" % reward_id)
 	for location_id: String in saved.reached_location_ids:
 		if campaign_catalog.get_location(location_id) == null: issues.append("saved_campaign_location_unknown:%s" % location_id)
+	for boss_id: String in saved.boss_cleared_ids:
+		var boss: BossDefinitionResource = campaign_catalog.get_boss(boss_id)
+		if boss == null: issues.append("saved_campaign_boss_unknown:%s" % boss_id)
+		elif not saved.visited_zone_ids.has(boss.zone_id): issues.append("saved_campaign_boss_zone_not_visited:%s" % boss_id)
 	issues.sort()
 	if not issues.is_empty(): return {"ok": false, "error": "saved_campaign_inconsistent", "issues": issues}
 	catalog = campaign_catalog
@@ -77,6 +83,7 @@ func restore_from_saved_state(saved: SavedCampaignState, campaign_catalog: Campa
 	cleared_encounter_ids = _sorted_ids(saved.cleared_encounter_ids)
 	consumed_reward_ids = _sorted_ids(saved.consumed_reward_ids)
 	reached_location_ids = _sorted_ids(saved.reached_location_ids)
+	boss_cleared_ids = _sorted_ids(saved.boss_cleared_ids)
 	_activate_ready_objectives()
 	var reconciliation: Dictionary = reconcile_paid_enemy_xp(paid_enemy_xp_ids)
 	return {"ok": true, "runtime": self, "reconciliation_outcome": reconciliation}
@@ -114,6 +121,8 @@ func validate() -> PackedStringArray:
 		if not catalog.has_reward(reward_id): issues.append("campaign_consumed_reward_unknown:%s" % reward_id)
 	for location_id: String in reached_location_ids:
 		if catalog.get_location(location_id) == null: issues.append("campaign_reached_location_unknown:%s" % location_id)
+	for boss_id: String in boss_cleared_ids:
+		if catalog.get_boss(boss_id) == null: issues.append("campaign_cleared_boss_unknown:%s" % boss_id)
 	var canonical: SavedCampaignState = to_saved_state()
 	if canonical.visited_zone_ids != visited_zone_ids: issues.append("campaign_visited_zones_not_canonical_sorted")
 	if canonical.active_objective_ids != active_objective_ids: issues.append("campaign_active_objectives_not_canonical_sorted")
@@ -121,6 +130,7 @@ func validate() -> PackedStringArray:
 	if canonical.cleared_encounter_ids != cleared_encounter_ids: issues.append("campaign_cleared_encounters_not_canonical_sorted")
 	if canonical.consumed_reward_ids != consumed_reward_ids: issues.append("campaign_consumed_rewards_not_canonical_sorted")
 	if canonical.reached_location_ids != reached_location_ids: issues.append("campaign_reached_locations_not_canonical_sorted")
+	if canonical.boss_cleared_ids != boss_cleared_ids: issues.append("campaign_boss_clears_not_canonical_sorted")
 	issues.sort()
 	return issues
 
@@ -191,7 +201,12 @@ func apply_event(event_type: String, target_id: String, paid_enemy_xp_ids: Packe
 		if not cleared_encounter_ids.has(target_id):
 			for required_spawn_id: String in catalog.spawn_ids_for_encounter(target_id):
 				if not paid_enemy_xp_ids.has(required_spawn_id): return _empty_outcome(false, "encounter_spawns_not_all_paid")
-	if event_type == "enemy_spawn_defeated":
+	if event_type == "boss_defeated":
+		var boss: BossDefinitionResource = catalog.get_boss(target_id)
+		if boss == null: return _empty_outcome(false, "unknown_boss")
+		if boss.zone_id != current_zone_id: return _empty_outcome(false, "boss_wrong_zone")
+		if boss_cleared_ids.has(target_id): return _empty_outcome(true, "already_cleared")
+	elif event_type == "enemy_spawn_defeated":
 		var encounter_id: String = catalog.encounter_for_spawn(target_id)
 		if encounter_id.is_empty(): return _empty_outcome(false, "unknown_enemy_spawn")
 		if not paid_enemy_xp_ids.has(target_id): return _empty_outcome(false, "enemy_spawn_xp_not_paid")
@@ -221,6 +236,11 @@ func apply_event(event_type: String, target_id: String, paid_enemy_xp_ids: Packe
 		if current_type == "location_reached" and not reached_location_ids.has(current_target):
 			reached_location_ids.append(current_target)
 			reached_location_ids.sort()
+		if current_type == "boss_defeated" and not boss_cleared_ids.has(current_target):
+			boss_cleared_ids.append(current_target)
+			boss_cleared_ids.sort()
+			var boss_definition: BossDefinitionResource = catalog.get_boss(current_target)
+			if boss_definition != null: _claim_reward(boss_definition.first_clear_reward_id, outcome)
 		if current_type == "encounter_cleared":
 			if not cleared_encounter_ids.has(current_target):
 				cleared_encounter_ids.append(current_target)
@@ -273,6 +293,7 @@ func to_saved_state() -> SavedCampaignState:
 	saved.cleared_encounter_ids = _sorted_ids(cleared_encounter_ids)
 	saved.consumed_reward_ids = _sorted_ids(consumed_reward_ids)
 	saved.reached_location_ids = _sorted_ids(reached_location_ids)
+	saved.boss_cleared_ids = _sorted_ids(boss_cleared_ids)
 	return saved
 
 func active_objectives() -> Array[ObjectiveDefinitionResource]:
@@ -291,6 +312,9 @@ func checkpoints_for_current_zone() -> Array[CheckpointDefinitionResource]:
 
 func locations_for_current_zone() -> Array[LocationTriggerDefinitionResource]:
 	return catalog.locations_for_zone(current_zone_id) if catalog != null else []
+
+func is_boss_cleared(boss_id: String) -> bool:
+	return boss_cleared_ids.has(boss_id)
 
 func encounters_for_current_zone() -> Array[EncounterDefinitionResource]:
 	return catalog.encounters_for_zone(current_zone_id) if catalog != null else []

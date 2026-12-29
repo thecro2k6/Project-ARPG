@@ -16,6 +16,9 @@ var _objectives: Dictionary = {}
 var _objective_order: PackedStringArray = []
 var _rewards: Dictionary = {}
 var _enemies: Dictionary = {}
+var _bosses: Dictionary = {}
+var _loot_tables: Dictionary = {}
+var _recipes: Dictionary = {}
 
 func build_from_registry(registry: ContentRegistry) -> Dictionary:
 	_clear()
@@ -25,7 +28,7 @@ func build_from_registry(registry: ContentRegistry) -> Dictionary:
 	_campaign = registry.get_definition(campaign_ids[0]) as CampaignDefinitionResource
 	if _campaign == null: return _failure(["campaign_manifest_invalid"])
 	var issues: PackedStringArray = []
-	for namespace_key: String in ["zone", "tr", "chk", "loc", "enc", "obj", "rew", "enemy"]:
+	for namespace_key: String in ["zone", "tr", "chk", "loc", "enc", "obj", "rew", "enemy", "boss", "loot", "recipe"]:
 		for content_id: String in registry.get_ids(namespace_key):
 			var definition: Resource = registry.get_definition(content_id)
 			match namespace_key:
@@ -37,6 +40,9 @@ func build_from_registry(registry: ContentRegistry) -> Dictionary:
 				"obj": _objectives[content_id] = definition as ObjectiveDefinitionResource
 				"rew": _rewards[content_id] = definition as RewardDefinitionResource
 				"enemy": _enemies[content_id] = definition as EnemyDefinitionResource
+				"boss": _bosses[content_id] = definition as BossDefinitionResource
+				"loot": _loot_tables[content_id] = definition as LootTableDefinitionResource
+				"recipe": _recipes[content_id] = definition as CraftingRecipeDefinitionResource
 	if _campaign.zone_ids.size() != _zones.size(): issues.append("campaign_zone_count_mismatch")
 	var campaign_zone_set: Dictionary = {}
 	for zone_id: String in _campaign.zone_ids:
@@ -83,6 +89,19 @@ func build_from_registry(registry: ContentRegistry) -> Dictionary:
 			if location.zone_id != zone_id: issues.append("campaign_location_zone_mismatch:%s" % location_id)
 			if not grid.is_world_point_clear(location.position): issues.append("campaign_location_unwalkable:%s" % location_id)
 			elif not bool(grid.find_path(zone.default_entry, location.position).get("ok", false)): issues.append("campaign_location_unreachable:%s" % location_id)
+		for boss_id: String in zone.boss_ids:
+			var boss: BossDefinitionResource = _bosses.get(boss_id) as BossDefinitionResource
+			if boss == null: continue
+			if boss.zone_id != zone_id: issues.append("campaign_boss_zone_mismatch:%s" % boss_id)
+			if not grid.is_world_point_clear(boss.spawn_position): issues.append("campaign_boss_spawn_unwalkable:%s" % boss_id)
+			elif not bool(grid.find_path(zone.default_entry, boss.spawn_position).get("ok", false)): issues.append("campaign_boss_spawn_unreachable:%s" % boss_id)
+			if boss.first_clear_reward_id.is_empty() or not _rewards.has(boss.first_clear_reward_id): issues.append("campaign_boss_reward_missing:%s" % boss_id)
+			if boss.echo_altar_location_id.is_empty() or not _locations.has(boss.echo_altar_location_id): issues.append("campaign_boss_echo_location_missing:%s" % boss_id)
+			elif not grid.is_world_point_clear((_locations[boss.echo_altar_location_id] as LocationTriggerDefinitionResource).position): issues.append("campaign_boss_echo_altar_unwalkable:%s" % boss_id)
+			if boss.echo_loot_table_id.is_empty() or not _loot_tables.has(boss.echo_loot_table_id): issues.append("campaign_boss_echo_loot_missing:%s" % boss_id)
+			for attack_id: String in boss.attack_ids:
+				var attack: BossAttackDefinitionResource = registry.get_definition(attack_id) as BossAttackDefinitionResource
+				if attack == null: issues.append("campaign_boss_attack_missing:%s:%s" % [boss_id, attack_id])
 		for encounter_id: String in zone.encounter_ids:
 			var encounter: EncounterDefinitionResource = _encounters.get(encounter_id) as EncounterDefinitionResource
 			if encounter == null: continue
@@ -250,6 +269,30 @@ func encounter_ids() -> PackedStringArray:
 func has_reward(reward_id: String) -> bool:
 	return _rewards.has(reward_id)
 
+func get_boss(boss_id: String) -> BossDefinitionResource:
+	var boss: BossDefinitionResource = _bosses.get(boss_id) as BossDefinitionResource
+	return boss.duplicate(true) if boss != null else null
+
+func bosses_for_zone(zone_id: String) -> Array[BossDefinitionResource]:
+	var result: Array[BossDefinitionResource] = []
+	var zone: ZoneDefinitionResource = _zones.get(zone_id) as ZoneDefinitionResource
+	if zone == null: return result
+	for boss_id: String in zone.boss_ids:
+		var boss: BossDefinitionResource = _bosses.get(boss_id) as BossDefinitionResource
+		if boss != null: result.append(boss.duplicate(true))
+	return result
+
+func get_loot_table(loot_id: String) -> LootTableDefinitionResource:
+	var loot: LootTableDefinitionResource = _loot_tables.get(loot_id) as LootTableDefinitionResource
+	return loot.duplicate(true) if loot != null else null
+
+func get_recipe(recipe_id: String) -> CraftingRecipeDefinitionResource:
+	var recipe: CraftingRecipeDefinitionResource = _recipes.get(recipe_id) as CraftingRecipeDefinitionResource
+	return recipe.duplicate(true) if recipe != null else null
+
+func replay_seed_u64() -> String:
+	return _campaign.replay_seed_u64 if _campaign != null else "0000000000000000"
+
 func _build_objective_order() -> Dictionary:
 	var indegree: Dictionary = {}
 	var dependents: Dictionary = {}
@@ -304,3 +347,6 @@ func _clear() -> void:
 	_objective_order.clear()
 	_rewards.clear()
 	_enemies.clear()
+	_bosses.clear()
+	_loot_tables.clear()
+	_recipes.clear()

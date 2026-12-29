@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BossDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/boss_definition.gd" id="1_boss"]
+
+[resource]
+script = ExtResource("1_boss")
+content_version = 1
+content_id = "boss.obsidian_warden"
+display_name = "The Obsidian Warden"
+max_health = 4200.0
+phase_two_threshold = 0.7
+phase_three_threshold = 0.35
+attack_ids = Array[String](["boss_attack.cinder_arc", "boss_attack.rupture", "boss_attack.shardfall"])
+zone_id = "zone.obsidian_sanctum"
+spawn_id = "spawn.obsidian_warden_01"
+spawn_position = Vector2(5, 0)
+spawn_facing_yaw = 3.14159265359
+first_clear_reward_id = "rew.obsidian_warden_first_clear"
+echo_altar_location_id = "loc.obsidian_echo_altar"
+echo_loot_table_id = "loot.obsidian_echo"
+replay_health_multiplier = 1.5
+replay_recovery_multiplier = 0.8
+echo_entry_cost = 1

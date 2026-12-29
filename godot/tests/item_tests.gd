@@ -31,7 +31,8 @@ func _test_authored_resource_catalog() -> void:
 	var registry: ContentRegistry = loaded.get("registry") as ContentRegistry
 	_check(registry.get_ids("item").size() == 6, "authored content should provide six item Resources")
 	_check(registry.get_ids("mod").size() == 5, "authored content should provide five modifier Resources")
-	_check(registry.get_ids("loot").size() == 2, "authored content should provide two loot table Resources")
+	_check(registry.get_ids("loot").size() == 3, "authored content should provide three loot table Resources, including Echo replay loot")
+	_check(registry.has_definition("loot.obsidian_echo"), "Echo replay should use its dedicated item-only loot table")
 	var catalog: ItemCatalog = ItemCatalog.new()
 	_check(bool(catalog.build_from_registry(registry).get("ok", false)), "runtime item catalog should build from validated authored Resource snapshots")
 	_check(catalog.get_item("item.iron_cleaver").implicit_modifiers.size() == 1, "authored weapon Resource should preserve its implicit modifier")

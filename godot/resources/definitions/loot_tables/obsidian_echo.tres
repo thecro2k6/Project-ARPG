@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="LootTableDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/loot_table_definition.gd" id="1_loot"]
+
+[resource]
+script = ExtResource("1_loot")
+content_version = 1
+content_id = "loot.obsidian_echo"
+display_name = "Obsidian Echo Rewards"
+no_drop_weight = 10
+minimum_rolls = 1
+maximum_rolls = 2
+item_ids = Array[String](["item.warden_hauberk", "item.ashen_band", "item.iron_cleaver", "item.ashen_shard"])
+weights = Array[int]([30, 25, 20, 25])
+minimum_quantities = Array[int]([1, 1, 1, 1])
+maximum_quantities = Array[int]([1, 1, 1, 2])
+normal_rarity_weights = Array[int]([20, 20, 20, 100])
+magic_rarity_weights = Array[int]([50, 50, 50, 0])
+rare_rarity_weights = Array[int]([30, 30, 30, 0])

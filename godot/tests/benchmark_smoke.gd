@@ -91,7 +91,7 @@ func _run() -> void:
 		var bonus_xp: Dictionary = world.get("_progression_runtime").award_enemy_xp("spawn.benchmark_bonus", 185)
 		_check(bool(bonus_xp.get("ok", false)) and world.get("_progression_runtime").progression.level == 3, "XP threshold should trigger a second level-up")
 		world.call("_toggle_character_panel")
-		_check(world.get("_character_panel").visible, "C-key character panel should be toggleable")
+		_check(world.get("_character_panel").visible, "H-key character panel should be toggleable")
 		world.call("_on_attribute_allocate_pressed", CharacterProgression.Attribute.MIGHT)
 		_check(world.get("_progression_runtime").progression.might == 6, "character panel should allocate earned attribute points")
 		world.call("_toggle_passive_panel")
@@ -181,12 +181,12 @@ func _run() -> void:
 		_check(world.get("_player_health").is_alive() and Vector2(world.get("_player").global_position.x, world.get("_player").global_position.z).distance_to(Vector2.ZERO) < 0.1, "R respawn should restore health at the active sanctuary checkpoint")
 		var save_path: String = ProjectSettings.globalize_path("user://saves/project_arpg_slot1.json")
 		if FileAccess.file_exists("user://saves/project_arpg_slot1.json"): DirAccess.remove_absolute(save_path)
-		print("M1/M3/M4/M5/M6/M7/M8 smoke: click movement %.2f; enemy health before death %.1f; campaign traversal/save/respawn passed" % [moved, enemy_health])
+		print("M1/M3/M4/M5/M6/M7/M8/M9 smoke: click movement %.2f; enemy health before death %.1f; campaign traversal/save/respawn passed" % [moved, enemy_health])
 
-	print("M1/M3/M4/M5/M6/M7/M8 benchmark smoke tests: %d failures" % _failures)
+	print("M1/M3/M4/M5/M6/M7/M8/M9 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
-		push_error("M1/M3/M4/M5/M6/M7/M8 smoke failure: " + message)
+		push_error("M1/M3/M4/M5/M6/M7/M8/M9 smoke failure: " + message)

@@ -9,6 +9,13 @@ godot --headless --path godot --script res://tests/run_tests.gd
 godot --headless --path godot --script res://tests/navigation_tests.gd
 godot --headless --path godot --script res://tests/combat_tests.gd
 godot --headless --path godot --script res://tests/action_tests.gd
+godot --headless --path godot --script res://tests/item_tests.gd
+godot --headless --path godot --script res://tests/progression_tests.gd
+godot --headless --path godot --script res://tests/campaign_tests.gd
+godot --headless --path godot --script res://tests/save_runtime_tests.gd
+godot --headless --path godot --script res://tests/m9_tests.gd
+godot --headless --path godot --script res://tests/benchmark_smoke.gd
+godot --headless --path godot --script res://tests/m9_scene_smoke.gd
 ```
 
 Tests inherit from `SceneTree` and return a non-zero process exit code on failure. Domain tests must not depend on scene-tree ordering, physics callback ordering, renderer output or wall-clock time.
@@ -38,3 +45,6 @@ The M6 item/inventory/loot runner passes 102 assertions, 0 failures, covering au
 The M7 progression/stat runner passes 59 assertions, 0 failures, covering authored passive DAG loading/validation, deterministic topological order, XP thresholds/multi-level clamping, attribute point conservation, passive prerequisite/dependent refund rules, respec, enemy XP idempotency, typed progression save/restore and combined item/equipment/progression stat aggregation.
 
 The M8 campaign/world runner passes 76 assertions, 0 failures, covering the three-zone Eldersong manifest, detached navigation grids, zone reachability, objective DAG, spawn-specific objectives, multi-spawn encounter completion, transition gates/ranges, checkpoints, location triggers, death recovery, idempotent rewards, paid-XP reconciliation and campaign DTO compatibility. The M8 complete save/runtime runner passes 23 assertions, 0 failures, covering integrated inventory/equipment/progression/campaign/player capture, versioned JSON envelope roundtrip, atomic SaveStore slot write/load and fail-closed detached restore.
+
+
+The M9 boss/crafting/replay suite passes 63 assertions, 0 failures. It covers authored boss/attack/recipe content, deterministic phase transitions and attack lifecycle, first-clear idempotency, station-gated crafting/material/rarity validation, deterministic affix/sequence behavior, Echo run identity/seed/entry cost, replay boss modifiers, completion/reward idempotency, no duplicate campaign XP/rewards, and legacy typed-save defaults. The M9 integrated scene smoke verifies boss engagement/selection/player skill damage/first clear, anvil tempering, Echo entry, active-run F5/F9 reconstruction and replay completion. The complete M1–M9 benchmark scene smoke passes with 0 failures.

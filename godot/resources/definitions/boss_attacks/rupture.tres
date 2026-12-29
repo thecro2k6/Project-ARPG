@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BossAttackDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/boss_attack_definition.gd" id="1_attack"]
+
+[resource]
+script = ExtResource("1_attack")
+content_version = 1
+content_id = "boss_attack.rupture"
+display_name = "Rupture"
+phases = Array[String](["phase_one", "phase_two", "phase_three"])
+shape = 2
+range = 7.0
+half_width = 1.25
+damage = 48.0
+windup_seconds = 1.45
+active_seconds = 0.2
+recovery_seconds = 1.55
+cooldown_seconds = 3.8

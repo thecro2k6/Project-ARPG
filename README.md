@@ -19,9 +19,9 @@ The project is built around responsive skill-led combat, meaningful character bu
 
 ## Migration state
 
-The former Rust/Bevy implementation is retained under /game as a historical reference during migration. It is not the target runtime and no new primary game features should be implemented there.
+The primary runtime is Godot 4.7.2 Standard + statically typed GDScript 2.0 under `godot/`. The former Rust/Bevy gameplay domain, authored-content behavior, application gameplay systems and Phase 0–7 feature set have been ported into the Godot runtime through the M9 boss/crafting/replay slice. The Rust workspace under `game/` is retained temporarily as a read-only migration reference; Rust RON persistence/import is explicitly out of scope. Do not implement new primary game features in Rust.
 
-The initial Godot project scaffold now exists under `godot/` on `migration/godot-gdscript-warm-fantasy`. The editor import, native launch and headless validation are still pending on the development PC. No Godot gameplay phase is currently accepted. The legacy Phase 0–7 gameplay contracts are being mapped for porting in docs/GODOT_MIGRATION_PLAN.md and docs/MIGRATION_LEDGER.md.
+Automated Godot verification currently passes: 225 core/persistence, 56 navigation, 56 combat, 66 action, 103 item, 59 progression, 78 campaign, 30 save/runtime and 63 boss/crafting/replay assertions; both integrated scene smoke tests, editor import, headless startup and `git diff --check` also pass. Native user acceptance, sustained GTX 970 performance certification and export-target persistence checks remain outstanding. See `docs/MIGRATION_LEDGER.md` for exact scope and gates.
 
 The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-term retention, integration or removal is not yet decided.
 
@@ -43,9 +43,9 @@ The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-ter
 
 - LICENSE
 - docs/ — product, design, architecture and migration source of truth
-- game/ — legacy Rust/Bevy reference; retained during migration
+- game/ — legacy Rust/Bevy source and RON content; temporary read-only parity reference pending explicit archival/removal approval
 - src/ — existing React/TypeScript/Three.js workbench; disposition open
-- godot/ — planned Godot 4.7.2 Standard GDScript project; created during M0
+- godot/ — primary Godot 4.7.2 Standard GDScript runtime, authored Resources, scenes and tests
 
 ## Licence
 
@@ -61,11 +61,11 @@ The root React/TypeScript/Vite/Three.js workbench remains separate. Its long-ter
 
 - Product, engine, language and art direction decisions are recorded in docs/DECISIONS.md.
 - Gameplay requirements are defined in the design baseline and phase specifications, translated to Godot before implementation.
-- The Rust source is historical reference material, not the new runtime architecture.
+- Godot is the sole primary runtime target. Rust source is temporary read-only reference material; Rust RON persistence/import is not required.
 - The workbench is not a runtime dependency.
 - Update affected documentation and the migration ledger with implementation changes.
 - Never claim validation passed unless the exact check was executed.
 
 ## Development
 
-Godot-specific editor, import, headless and test commands will be documented after M0 pins the installed 4.7 patch and validates its command-line interface. Do not use the old Cargo commands as the target game build workflow. The legacy Rust workspace may be inspected for reference, but its results do not establish Godot acceptance.
+Use the Godot editor and commands in `godot/README.md` and `godot/tests/README.md`. Do not use Cargo as the target game build workflow. Legacy Rust tests are not Godot acceptance evidence. Native interaction, target-hardware profiling and export verification remain separate acceptance gates.

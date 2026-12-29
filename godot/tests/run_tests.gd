@@ -282,16 +282,24 @@ func _build_test_content_registry() -> ContentRegistry:
 	objective.content_id = "obj.clear_wolf"; objective.display_name = "Clear the Den"; objective.description = "Defeat the wolf."; objective.target_id = encounter.content_id; objective.reward_id = reward.content_id
 	var campaign: CampaignDefinitionResource = CampaignDefinitionResource.new()
 	campaign.content_id = "campaign.main"; campaign.display_name = "Eldermere"; campaign.starting_zone_id = zone.content_id; campaign.starting_checkpoint_id = "chk.start"; campaign.zone_ids = [zone.content_id]; campaign.objective_ids = [objective.content_id]
+	var shard: ItemDefinitionResource = ItemDefinitionResource.new()
+	shard.content_id = "item.ashen_shard"; shard.display_name = "Ashen Shard"; shard.category = ItemDefinitionResource.Category.SUPPLY; shard.max_stack = 10
 	var loot: LootTableDefinitionResource = LootTableDefinitionResource.new()
 	loot.content_id = "loot.wolf"; loot.display_name = "Wolf Drops"; loot.item_ids = [item.content_id]; loot.weights = [100]
 	var recipe: CraftingRecipeDefinitionResource = CraftingRecipeDefinitionResource.new()
-	recipe.content_id = "recipe.forge"; recipe.display_name = "Forge"; recipe.material_item_id = item.content_id
+	recipe.content_id = "recipe.forge"; recipe.display_name = "Forge"; recipe.material_item_id = shard.content_id; recipe.allowed_categories = ["weapon"]
 	var checkpoint: CheckpointDefinitionResource = CheckpointDefinitionResource.new()
 	checkpoint.content_id = "chk.start"; checkpoint.display_name = "Starting Shrine"; checkpoint.zone_id = zone.content_id
 	var registry: ContentRegistry = ContentRegistry.new()
-	var result: Dictionary = registry.build([item], [modifier], [skill], [passive], [enemy], [zone], [encounter], [objective], [reward], [campaign], [loot], [recipe], [], [], [], [checkpoint], [])
+	var result: Dictionary = registry.build([item, shard], [modifier], [skill], [passive], [enemy], [zone], [encounter], [objective], [reward], [campaign], [loot], [recipe], [], [], [], [checkpoint], [])
 	_check(bool(result["ok"]), "complete valid authored content graph should build")
 	return registry
+
+
+func _test_shard_definition() -> ItemDefinitionResource:
+	var shard: ItemDefinitionResource = ItemDefinitionResource.new()
+	shard.content_id = "item.ashen_shard"; shard.display_name = "Ashen Shard"; shard.category = ItemDefinitionResource.Category.SUPPLY; shard.max_stack = 10
+	return shard
 
 func _test_content_graph_and_restore_candidate() -> void:
 	var registry: ContentRegistry = _build_test_content_registry()
@@ -426,7 +434,7 @@ func _test_content_resource_loader() -> void:
 	var loaded: Dictionary = loader.load_registry(root_path, PackedStringArray(["item", "zone", "campaign", "chk"]))
 	_check(bool(loaded["ok"]), "content loader should build a registry from authored Resource files")
 	var registry: ContentRegistry = loaded["registry"] as ContentRegistry
-	_check(registry.get_ids("item") == PackedStringArray(["item.iron_cleaver", "item.zeta_fixture"]), "content loader should produce deterministic stable-ID indexes")
+	_check(registry.get_ids("item") == PackedStringArray(["item.ashen_shard", "item.iron_cleaver", "item.zeta_fixture"]), "content loader should produce deterministic stable-ID indexes")
 	_check(registry.has_definition("chk.start") and registry.has_definition("enemy.wolf"), "content loader should include optional authored content families when present")
 	var missing_root: String = "user://m2_content_loader/empty"
 	_check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(missing_root)) == OK, "empty content root should be created")
@@ -481,7 +489,7 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 	source_zone.location_trigger_ids = [location.content_id]
 	var registry: ContentRegistry = ContentRegistry.new()
 	var build: Dictionary = registry.build(
-		[base.get_definition("item.iron_cleaver")], [base.get_definition("mod.sharpness")],
+		[base.get_definition("item.iron_cleaver"), _test_shard_definition()], [base.get_definition("mod.sharpness")],
 		[base.get_definition("skill.basic_strike")], [base.get_definition("passive.might")],
 		[base.get_definition("enemy.wolf")], [source_zone, destination],
 		[base.get_definition("enc.wolf")], [base.get_definition("obj.clear_wolf"), boss_objective, location_objective],
@@ -499,7 +507,7 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 	missing_attack_boss.attack_ids = ["boss_attack.missing"]
 	var invalid_registry: ContentRegistry = ContentRegistry.new()
 	var invalid_build: Dictionary = invalid_registry.build(
-		[base.get_definition("item.iron_cleaver")], [base.get_definition("mod.sharpness")],
+		[base.get_definition("item.iron_cleaver"), _test_shard_definition()], [base.get_definition("mod.sharpness")],
 		[base.get_definition("skill.basic_strike")], [base.get_definition("passive.might")],
 		[base.get_definition("enemy.wolf")], [source_zone, destination],
 		[base.get_definition("enc.wolf")], [base.get_definition("obj.clear_wolf"), boss_objective, location_objective],
@@ -511,7 +519,7 @@ func _test_m2_extended_resources_and_transactional_restore() -> void:
 	var disconnected_transition_registry: ContentRegistry = ContentRegistry.new()
 	source_zone.connected_zone_ids.clear()
 	var disconnected_build: Dictionary = disconnected_transition_registry.build(
-		[base.get_definition("item.iron_cleaver")], [base.get_definition("mod.sharpness")],
+		[base.get_definition("item.iron_cleaver"), _test_shard_definition()], [base.get_definition("mod.sharpness")],
 		[base.get_definition("skill.basic_strike")], [base.get_definition("passive.might")],
 		[base.get_definition("enemy.wolf")], [source_zone, destination],
 		[base.get_definition("enc.wolf")], [base.get_definition("obj.clear_wolf"), boss_objective, location_objective],

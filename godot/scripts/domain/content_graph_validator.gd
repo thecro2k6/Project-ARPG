@@ -55,6 +55,19 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 		var boss: BossDefinitionResource = boss_resource as BossDefinitionResource
 		for attack_id: String in boss.attack_ids:
 			if not maps["boss_attack"].has(attack_id): issues.append("boss_references_missing_attack:%s:%s" % [boss.content_id, attack_id])
+		if not boss.zone_id.is_empty():
+			if not maps["zone"].has(boss.zone_id): issues.append("boss_references_missing_zone:%s:%s" % [boss.content_id, boss.zone_id])
+			elif not (maps["zone"][boss.zone_id] as ZoneDefinitionResource).boss_ids.has(boss.content_id): issues.append("boss_not_registered_in_zone:%s" % boss.content_id)
+			var phase_coverage: Dictionary = {"phase_one": false, "phase_two": false, "phase_three": false}
+			for attack_id: String in boss.attack_ids:
+				var attack: BossAttackDefinitionResource = maps["boss_attack"].get(attack_id) as BossAttackDefinitionResource
+				if attack == null: continue
+				for phase: String in attack.phases: phase_coverage[phase] = true
+			for phase: String in phase_coverage:
+				if not phase_coverage[phase]: issues.append("boss_phase_without_attack:%s:%s" % [boss.content_id, phase])
+		if not boss.first_clear_reward_id.is_empty() and not maps["rew"].has(boss.first_clear_reward_id): issues.append("boss_references_missing_first_clear_reward:%s:%s" % [boss.content_id, boss.first_clear_reward_id])
+		if not boss.echo_altar_location_id.is_empty() and not maps["loc"].has(boss.echo_altar_location_id): issues.append("boss_references_missing_echo_altar:%s:%s" % [boss.content_id, boss.echo_altar_location_id])
+		if not boss.echo_loot_table_id.is_empty() and not maps["loot"].has(boss.echo_loot_table_id): issues.append("boss_references_missing_echo_loot:%s:%s" % [boss.content_id, boss.echo_loot_table_id])
 
 	for transition_resource: Resource in transitions:
 		if not transition_resource is ZoneTransitionDefinitionResource: continue
@@ -83,7 +96,7 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 	for zone_resource: Resource in zones:
 		if not zone_resource is ZoneDefinitionResource: continue
 		var zone: ZoneDefinitionResource = zone_resource as ZoneDefinitionResource
-		for pair: Array in [["zone", zone.connected_zone_ids], ["enemy", zone.enemy_ids], ["enc", zone.encounter_ids], ["obj", zone.objective_ids], ["tr", zone.transition_ids], ["chk", zone.checkpoint_ids], ["loc", zone.location_trigger_ids]]:
+		for pair: Array in [["zone", zone.connected_zone_ids], ["enemy", zone.enemy_ids], ["boss", zone.boss_ids], ["enc", zone.encounter_ids], ["obj", zone.objective_ids], ["tr", zone.transition_ids], ["chk", zone.checkpoint_ids], ["loc", zone.location_trigger_ids]]:
 			for reference_id: String in pair[1]:
 				if not maps[pair[0]].has(reference_id): issues.append("zone_references_missing_%s:%s:%s" % [pair[0], zone.content_id, reference_id])
 
@@ -142,6 +155,14 @@ static func validate(items: Array[Resource], modifiers: Array[Resource], skills:
 		if not recipe_resource is CraftingRecipeDefinitionResource: continue
 		var recipe: CraftingRecipeDefinitionResource = recipe_resource as CraftingRecipeDefinitionResource
 		if not maps["item"].has(recipe.material_item_id): issues.append("recipe_references_missing_material:%s:%s" % [recipe.content_id, recipe.material_item_id])
+		else:
+			var material: ItemDefinitionResource = maps["item"][recipe.material_item_id] as ItemDefinitionResource
+			if material.category != ItemDefinitionResource.Category.SUPPLY: issues.append("recipe_material_not_supply:%s" % recipe.content_id)
+		for category: String in recipe.allowed_categories:
+			var has_affix: bool = false
+			for modifier_resource: Resource in modifiers:
+				if modifier_resource is ModifierDefinition and (modifier_resource as ModifierDefinition).allowed_categories.has(category): has_affix = true
+			if not has_affix: issues.append("recipe_category_has_no_eligible_affix:%s:%s" % [recipe.content_id, category])
 
 	_validate_acyclic_objectives(objectives, maps.get("obj", {}), issues)
 	_validate_acyclic_passives(passives, maps.get("passive", {}), issues)

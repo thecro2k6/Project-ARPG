@@ -65,7 +65,7 @@ static func restore(state: SaveGameState, catalog: ItemCatalog, capacity: int = 
 		result["progression_runtime"] = progression_result["runtime"]
 	if campaign_catalog == null:
 		var saved_campaign: SavedCampaignState = state.campaign
-		var has_campaign_state: bool = saved_campaign.current_zone_id != "zone.starting_zone" or saved_campaign.visited_zone_ids != PackedStringArray(["zone.starting_zone"]) or not saved_campaign.active_checkpoint_id.is_empty() or not saved_campaign.active_objective_ids.is_empty() or not saved_campaign.completed_objective_ids.is_empty() or not saved_campaign.cleared_encounter_ids.is_empty() or not saved_campaign.consumed_reward_ids.is_empty() or not saved_campaign.reached_location_ids.is_empty()
+		var has_campaign_state: bool = saved_campaign.current_zone_id != "zone.starting_zone" or saved_campaign.visited_zone_ids != PackedStringArray(["zone.starting_zone"]) or not saved_campaign.active_checkpoint_id.is_empty() or not saved_campaign.active_objective_ids.is_empty() or not saved_campaign.completed_objective_ids.is_empty() or not saved_campaign.cleared_encounter_ids.is_empty() or not saved_campaign.consumed_reward_ids.is_empty() or not saved_campaign.reached_location_ids.is_empty() or not saved_campaign.boss_cleared_ids.is_empty()
 		if has_campaign_state: return {"ok": false, "error": "campaign_catalog_required_for_campaign_restore"}
 	else:
 		var campaign_result: Dictionary = CampaignPersistence.restore(state.campaign, campaign_catalog, state.paid_enemy_xp_ids)

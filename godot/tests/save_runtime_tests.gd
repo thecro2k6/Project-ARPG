@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_check(bool(_passive_catalog.build_from_registry(registry).get("ok", false)), "passive catalog should build")
 	_check(bool(_campaign_catalog.build_from_registry(registry).get("ok", false)), "campaign catalog should build")
 	_test_complete_projection_roundtrip()
+	_test_active_replay_save_resume()
 	_test_save_store_atomic_slot()
 	_test_restore_fail_closed()
 	print("Godot M8 complete save/runtime tests: %d assertions, %d failures" % [_assertions, _failures])
@@ -63,6 +64,35 @@ func _test_complete_projection_roundtrip() -> void:
 	_check(restored["campaign_runtime"].cleared_encounter_ids.has("enc.meadow_vanguard"), "paid enemy XP should reconcile encounter completion during restore")
 	_check(is_equal_approx(restored["player_health"].current, health_result["health"].current), "player current health should restore against derived maximum")
 	_check(restored["player_position"] == Vector2(1.0, 0.5), "player world position should restore")
+
+
+func _test_active_replay_save_resume() -> void:
+	var inventory: InventoryState = InventoryState.new()
+	inventory.initialize(SaveGameState.INVENTORY_CAPACITY)
+	var ids: ItemInstanceIdGenerator = ItemInstanceIdGenerator.new()
+	var shard: Dictionary = ItemInstance.create("0000000000000001", "item.ashen_shard", ItemInstance.Rarity.NORMAL, 2, [], _item_catalog)
+	inventory.add_item(shard["item"], _item_catalog)
+	var replay: ReplayRuntime = ReplayRuntime.new()
+	var start: Dictionary = replay.start_run(inventory, _item_catalog, "item.ashen_shard", 1, _campaign_catalog.replay_seed_u64())
+	_check(bool(start.get("ok", false)), "save fixture should start an Echo run")
+	var campaign: CampaignRuntime = CampaignRuntime.new()
+	campaign.initialize(_campaign_catalog)
+	campaign.current_zone_id = "zone.obsidian_sanctum"
+	campaign.visited_zone_ids.append("zone.obsidian_sanctum")
+	campaign.visited_zone_ids.sort()
+	var health: CombatHealth = CombatHealth.create(100.0)["health"]
+	var captured: Dictionary = GameSaveProjection.capture(inventory, EquipmentState.new(), ids, _item_catalog, ProgressionRuntime.new(), _passive_catalog, campaign, health, Vector2(-12, 0), "0000000000000007", replay)
+	_check(bool(captured.get("ok", false)), "active replay and crafting sequence should capture in the boss zone")
+	var state: SaveGameState = captured["state"]
+	var restored: Dictionary = GameSaveProjection.restore(state, _item_catalog, _passive_catalog, _campaign_catalog)
+	_check(bool(restored.get("ok", false)), "active replay should restore into a detached gameplay projection")
+	_check(restored["replay_runtime"].active_run.id_u64 == replay.active_run.id_u64 and restored["replay_runtime"].active_run.seed_u64 == replay.active_run.seed_u64, "active replay identity and seed should survive save/load unchanged")
+	_check(restored["replay_runtime"].active_run.entry_cost == 1 and restored["crafting_sequence_u64"] == "0000000000000007", "entry cost and deterministic crafting sequence should persist")
+	_check(restored["inventory"].quantity_of("item.ashen_shard") == 1, "load should not charge the replay entry material a second time")
+	var wrong_zone_campaign: CampaignRuntime = CampaignRuntime.new()
+	wrong_zone_campaign.initialize(_campaign_catalog)
+	var invalid_capture: Dictionary = GameSaveProjection.capture(inventory, EquipmentState.new(), ids, _item_catalog, ProgressionRuntime.new(), _passive_catalog, wrong_zone_campaign, health, Vector2.ZERO, "0000000000000007", replay)
+	_check(not bool(invalid_capture.get("ok", false)), "active replay save outside its boss zone should fail closed")
 
 func _test_save_store_atomic_slot() -> void:
 	var inventory: InventoryState = InventoryState.new()

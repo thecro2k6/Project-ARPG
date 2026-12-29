@@ -23,6 +23,9 @@ const CharacterStatsRuntime = preload("res://scripts/domain/character_stats_runt
 const CampaignCatalog = preload("res://scripts/domain/campaign_catalog.gd")
 const CampaignRuntime = preload("res://scripts/domain/campaign_runtime.gd")
 const GameSaveProjection = preload("res://scripts/domain/game_save_projection.gd")
+const BossRuntime = preload("res://scripts/domain/boss_runtime.gd")
+const CraftingRuntime = preload("res://scripts/domain/crafting_runtime.gd")
+const ReplayRuntime = preload("res://scripts/domain/replay_runtime.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
 const QUICK_SAVE_PATH: String = "user://saves/project_arpg_slot1.json"
@@ -55,6 +58,24 @@ var _equipment: EquipmentState
 var _item_id_generator: ItemInstanceIdGenerator
 var _pickup_runtime: PickupRuntime
 var _loot_tables: Array[Resource] = []
+var _content_registry: ContentRegistry
+var _recipe: CraftingRecipeDefinitionResource
+var _crafting_sequence_u64: String = "0000000000000001"
+var _replay_runtime: ReplayRuntime
+var _crafting_panel: PanelContainer
+var _crafting_info_label: Label
+var _crafting_status_label: Label
+var _crafting_buttons: Array[Button] = []
+var _boss_definition: BossDefinitionResource
+var _boss_runtime: BossRuntime
+var _boss_node: Node3D
+var _boss_telegraph: MeshInstance3D
+var _boss_selection_ring: MeshInstance3D
+var _boss_hud_label: Label
+var _boss_attack_elapsed: float = 0.0
+var _boss_phase_timer: float = 0.0
+var _boss_attack_resolved: bool = false
+var _is_echo_run: bool = false
 var _pickup_visuals: Dictionary = {}
 var _inventory_panel: PanelContainer
 var _inventory_grid: GridContainer
@@ -113,11 +134,12 @@ func _ready() -> void:
 		_skill_catalog = skill_result["skills"]
 	_action_runtime = ActionRuntime.new()
 	_setup_enemy()
+	_setup_boss()
 	_setup_camera()
 	_setup_hud()
 	_sync_campaign_markers()
 	_refresh_campaign_hud()
-	print("M1–M8 warm-fantasy migration benchmark ready")
+	print("M1–M9 warm-fantasy migration benchmark ready")
 
 func _setup_meadow_environment() -> void:
 	_runtime_obstacles.clear()
@@ -137,7 +159,8 @@ func _setup_input() -> void:
 	_bind_key("evade", KEY_SPACE)
 	_bind_key("pickup", KEY_F)
 	_bind_key("inventory_toggle", KEY_I)
-	_bind_key("character_toggle", KEY_C)
+	_bind_key("character_toggle", KEY_H)
+	_bind_key("crafting_toggle", KEY_C)
 	_bind_key("passive_toggle", KEY_P)
 	_bind_key("world_interact", KEY_E)
 	_bind_key("respawn", KEY_R)
@@ -596,9 +619,19 @@ func _setup_hud() -> void:
 	layer.add_child(_campaign_label)
 	_setup_inventory_panel(layer)
 	_setup_progression_panels(layer)
+	_setup_crafting_panel(layer)
+	_boss_hud_label = Label.new()
+	_boss_hud_label.position = Vector2(420, 18)
+	_boss_hud_label.size = Vector2(520, 52)
+	_boss_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_hud_label.add_theme_font_size_override("font_size", 17)
+	_boss_hud_label.add_theme_color_override("font_color", Color("#f5d89b"))
+	_boss_hud_label.visible = false
+	layer.add_child(_boss_hud_label)
 
 func _process(delta: float) -> void:
 	_update_enemy(delta)
+	_update_boss(delta)
 	_update_camera(delta)
 	_samples.append(delta)
 	if _samples.size() > 120:
@@ -607,18 +640,26 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M8 WORLD PROGRESSION\nLMB Move / Select / Pickup    RMB/1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory    C Character    P Passives    E Interact    R Respawn"
+	_hud.text = "PROJECT ARPG  |  GODOT MIGRATION\nLMB Move / Select / Pickup    RMB/1 Basic    Q Heavy    W Burst    SPACE Evade    F Pickup    I Inventory    H Character    P Passives    C Craft (at Anvil)    E Interact    R Respawn"
 	var player_hp: float = _player_health.current if _player_health != null else 0.0
 	var player_max: float = _player_health.maximum if _player_health != null else 100.0
 	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
 	var enemy_max: float = _enemy_health.maximum if _enemy_health != null else 0.0
 	var enemy_name: String = _enemy_definition.display_name if _enemy_definition != null else "No active encounter"
+	if _boss_runtime != null and _boss_definition != null:
+		enemy_name = _boss_definition.display_name
+		enemy_hp = _boss_runtime.current_health
+		enemy_max = _boss_runtime.definition.max_health
 	_status.text = "Player  %d / %d     %s  %d / %d     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(player_max), enemy_name, roundi(enemy_hp), roundi(enemy_max), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
 	if _enemy_health != null and _enemy_health.is_dead() and not _enemy_death_started and _current_encounter_spawn_index >= _current_encounter_spawn_ids.size() - 1:
 		_status.text += "\nEncounter cleared."
 	if _player_health != null and _player_health.is_dead():
 		_status.text += "\nYou have fallen. Press R to return to checkpoint."
 	_refresh_campaign_hud()
+
+
+func _has_modal_ui() -> bool:
+	return (_inventory_panel != null and _inventory_panel.visible) or (_character_panel != null and _character_panel.visible) or (_passive_panel != null and _passive_panel.visible) or (_crafting_panel != null and _crafting_panel.visible)
 
 func _setup_navigation() -> void:
 	_nav_grid = NavGrid2D.new()
@@ -680,6 +721,9 @@ func _request_world_click() -> bool:
 			if pickup_request.get("status", "") == "approaching":
 				_movement.retarget(_nav_grid, pickup_request["destination"], false)
 			return true
+	if _boss_runtime != null and _boss_node != null and _boss_runtime.phase != BossRuntime.Phase.DEFEATED and world_point.distance_to(Vector2(_boss_node.global_position.x, _boss_node.global_position.z)) <= 1.8:
+		_select_boss()
+		return true
 	if _enemy_health != null and _enemy_health.is_alive() and world_point.distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
 		_select_enemy()
 		return true
@@ -693,8 +737,16 @@ func _select_enemy() -> bool:
 	if _enemy_health == null or _target_selection == null or _current_enemy_spawn_id.is_empty():
 		return false
 	var selected: bool = _target_selection.select(_enemy_definition.content_id, _enemy_health.is_alive(), _enemy.visible)
-	if _selection_ring != null:
-		_selection_ring.visible = selected
+	if _selection_ring != null: _selection_ring.visible = selected
+	if selected and _boss_selection_ring != null: _boss_selection_ring.visible = false
+	return selected
+
+func _select_boss() -> bool:
+	if _boss_runtime == null or _boss_node == null or _boss_definition == null or _target_selection == null or _boss_runtime.phase == BossRuntime.Phase.DEFEATED:
+		return false
+	var selected: bool = _target_selection.select(_boss_definition.content_id, true, _boss_node.visible)
+	if _boss_selection_ring != null: _boss_selection_ring.visible = selected
+	if selected and _selection_ring != null: _selection_ring.visible = false
 	return selected
 
 func _request_mouse_move(held: bool) -> void:
@@ -762,6 +814,8 @@ func _physics_process(delta: float) -> void:
 		_toggle_inventory_panel()
 	if Input.is_action_just_pressed("character_toggle"):
 		_toggle_character_panel()
+	if Input.is_action_just_pressed("crafting_toggle"):
+		_toggle_crafting_panel()
 	if Input.is_action_just_pressed("passive_toggle"):
 		_toggle_passive_panel()
 	if Input.is_action_just_pressed("world_interact") and _player_health != null and _player_health.is_alive():
@@ -772,6 +826,9 @@ func _physics_process(delta: float) -> void:
 		_load_game()
 	if Input.is_action_just_pressed("respawn") and _player_health != null and _player_health.is_dead():
 		_respawn_player()
+	if _has_modal_ui():
+		_movement.stop()
+		return
 	if _player_health != null and _player_health.is_dead():
 		_action_runtime.reset_all()
 		_active_evade = null
@@ -822,7 +879,9 @@ func _begin_skill(skill_id: String, aim_override: Variant = null) -> bool:
 	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
 	var cursor: Variant = aim_override if aim_override is Vector2 else _mouse_ground_point()
 	var selected_position: Variant = null
-	if _target_selection != null and _target_selection.is_selected(_enemy_definition.content_id) and _enemy_health != null and _enemy_health.is_alive():
+	if _target_selection != null and _boss_definition != null and _target_selection.is_selected(_boss_definition.content_id) and _boss_runtime != null and _boss_runtime.phase != BossRuntime.Phase.DEFEATED and _boss_node != null:
+		selected_position = Vector2(_boss_node.global_position.x, _boss_node.global_position.z)
+	elif _target_selection != null and _enemy_definition != null and _target_selection.is_selected(_enemy_definition.content_id) and _enemy_health != null and _enemy_health.is_alive():
 		selected_position = Vector2(_enemy.global_position.x, _enemy.global_position.z)
 	var target_point: Vector2
 	var aim_direction: Vector2
@@ -853,19 +912,26 @@ func _current_skill() -> SkillDefinitionResource:
 	return _skill_catalog.get(_action_runtime.active_skill_id) as SkillDefinitionResource
 
 func _resolve_skill_active(skill: SkillDefinitionResource) -> void:
-	if skill == null or _enemy_health == null or _enemy_health.is_dead():
-		return
+	if skill == null: return
 	var committed: Dictionary = _action_runtime.committed_target
 	var origin: Vector2 = committed.get("origin", Vector2(_player.global_position.x, _player.global_position.z))
 	var facing_yaw: float = float(committed.get("facing_yaw", _player.rotation.y))
 	var strike_origin: Vector2 = committed.get("target_point", origin) if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED else origin
-	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
-	var hit: bool = CombatTargeting.shape_hits_target(strike_origin, facing_yaw, enemy_position, 0.35, skill.shape, skill.shape_range, skill.shape_secondary)
-	if hit:
-		var effective_damage: float = CharacterStatsRuntime.compute_effective_skill_damage(skill.damage, _character_stats)
-		_apply_enemy_damage(effective_damage)
+	var hit: bool = false
+	var target_label: String = ""
+	if _boss_definition != null and _boss_runtime != null and _boss_node != null and _boss_runtime.phase != BossRuntime.Phase.DEFEATED and _target_selection != null and _target_selection.is_selected(_boss_definition.content_id):
+		var boss_position: Vector2 = Vector2(_boss_node.global_position.x, _boss_node.global_position.z)
+		hit = CombatTargeting.shape_hits_target(strike_origin, facing_yaw, boss_position, 0.8, skill.shape, skill.shape_range, skill.shape_secondary)
+		target_label = _boss_definition.display_name
+		if hit: _apply_boss_damage(CharacterStatsRuntime.compute_effective_skill_damage(skill.damage, _character_stats))
+	elif _enemy_health != null and _enemy_health.is_alive() and _enemy != null:
+		var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+		hit = CombatTargeting.shape_hits_target(strike_origin, facing_yaw, enemy_position, 0.35, skill.shape, skill.shape_range, skill.shape_secondary)
+		target_label = _enemy_definition.display_name if _enemy_definition != null else "Enemy"
+		if hit: _apply_enemy_damage(CharacterStatsRuntime.compute_effective_skill_damage(skill.damage, _character_stats))
 	else:
-		_status.text = "%s missed." % skill.display_name
+		return
+	if not hit: _status.text = "%s missed." % skill.display_name
 	var cue_material: Material = _m["magic"] if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED else _m["gold"]
 	var cue: MeshInstance3D = _instance(_torus(maxf(skill.shape_range, 0.25), maxf(skill.shape_range - 0.08, 0.17)), cue_material)
 	cue.position = _ground_point(strike_origin.x, strike_origin.y) + Vector3(0, 0.045, 0)
@@ -875,13 +941,288 @@ func _resolve_skill_active(skill: SkillDefinitionResource) -> void:
 	tween.tween_property(cue, "scale", Vector3(1.2, 1.0, 1.2), 0.16)
 	tween.tween_callback(cue.queue_free)
 
+func _setup_boss() -> void:
+	_clear_boss()
+	if _campaign_catalog == null or _campaign_runtime == null: return
+	var bosses: Array[BossDefinitionResource] = _campaign_catalog.bosses_for_zone(_campaign_runtime.current_zone_id)
+	if bosses.is_empty():
+		if _boss_hud_label != null: _boss_hud_label.visible = false
+		return
+	_boss_definition = bosses[0]
+	if _replay_runtime != null and _replay_runtime.active_run != null:
+		var replay_boss: Dictionary = ReplayRuntime.build_active_boss(_boss_definition, _replay_runtime.active_run, _boss_definition.replay_health_multiplier, _boss_definition.replay_recovery_multiplier, _content_registry)
+		if not bool(replay_boss.get("ok", false)):
+			push_error("M9 active Echo boss reconstruction failed: %s" % str(replay_boss))
+			return
+		_boss_runtime = replay_boss["boss"] as BossRuntime
+		_is_echo_run = true
+	elif not _campaign_runtime.is_boss_cleared(_boss_definition.content_id):
+		_boss_runtime = BossRuntime.new()
+		var initialized: Dictionary = _boss_runtime.initialize(_boss_definition)
+		if not bool(initialized.get("ok", false)):
+			push_error("M9 boss runtime initialization failed: %s" % str(initialized))
+			_boss_runtime = null
+			return
+		_is_echo_run = false
+	else:
+		_is_echo_run = false
+		if _boss_hud_label != null:
+			_boss_hud_label.text = "OBSIDIAN WARDEN DEFEATED  ·  ECHO ALTAR ACTIVE"
+			_boss_hud_label.visible = true
+			return
+	_boss_node = Node3D.new()
+	_boss_node.name = "Boss_%s" % _boss_definition.content_id.get_file()
+	_boss_node.position = _ground_point(_boss_definition.spawn_position.x, _boss_definition.spawn_position.y)
+	add_child(_boss_node)
+	var body: MeshInstance3D = _instance(_capsule(0.86, 2.35), _m["stone_dark"])
+	body.position.y = 1.2
+	_boss_node.add_child(body)
+	var mantle: MeshInstance3D = _instance(_sphere(1.08, 10, 6), _m["stone"])
+	mantle.position = Vector3(0, 1.72, 0)
+	mantle.scale = Vector3(1.08, 0.62, 0.92)
+	_boss_node.add_child(mantle)
+	var core: MeshInstance3D = _instance(_sphere(0.38, 9, 5), _m["danger"])
+	core.position = Vector3(0, 1.25, -0.78)
+	_boss_node.add_child(core)
+	for side: float in [-0.48, 0.48]:
+		var horn: MeshInstance3D = _instance(_cylinder(0.06, 1.0, 6), _m["stone2"])
+		horn.position = Vector3(side, 2.45, 0.0)
+		horn.rotation_degrees.z = -28.0 if side < 0.0 else 28.0
+		_boss_node.add_child(horn)
+		var eye: MeshInstance3D = _instance(_sphere(0.1, 7, 4), _m["glow"])
+		eye.position = Vector3(side * 0.36, 2.0, -0.7)
+		_boss_node.add_child(eye)
+	_boss_selection_ring = _instance(_torus(1.25, 1.12), _m["gold"])
+	_boss_selection_ring.position.y = 0.035
+	_boss_selection_ring.visible = false
+	_boss_node.add_child(_boss_selection_ring)
+	if _boss_hud_label != null: _boss_hud_label.visible = true
+	_refresh_boss_hud()
+
+func _clear_boss(clear_definition: bool = true) -> void:
+	if is_instance_valid(_boss_telegraph): _boss_telegraph.queue_free()
+	if is_instance_valid(_boss_node): _boss_node.queue_free()
+	_boss_telegraph = null
+	_boss_node = null
+	_boss_selection_ring = null
+	_boss_runtime = null
+	_boss_attack_elapsed = 0.0
+	_boss_phase_timer = 0.0
+	_boss_attack_resolved = false
+	_is_echo_run = false
+	if clear_definition: _boss_definition = null
+	if _target_selection != null and _boss_definition != null and _target_selection.is_selected(_boss_definition.content_id): _target_selection.clear()
+	if _boss_hud_label != null and clear_definition: _boss_hud_label.visible = false
+
+func _update_boss(delta: float) -> void:
+	if _boss_runtime == null or _boss_node == null or not _boss_node.visible: return
+	if _boss_runtime.phase == BossRuntime.Phase.DEFEATED:
+		_finalize_boss_defeat()
+		return
+	if _boss_runtime.phase == BossRuntime.Phase.DORMANT:
+		if _player_health == null or _player_health.is_dead(): return
+		var distance_to_player: float = Vector2(_boss_node.global_position.x, _boss_node.global_position.z).distance_to(Vector2(_player.global_position.x, _player.global_position.z))
+		if distance_to_player > 9.0: return
+		_boss_runtime.engage()
+		_status.text = "The Obsidian Warden stirs."
+	if _boss_runtime.phase == BossRuntime.Phase.PHASE_TRANSITION:
+		if is_instance_valid(_boss_telegraph): _boss_telegraph.visible = false
+		_boss_phase_timer += minf(maxf(delta, 0.0), 0.05)
+		if _boss_phase_timer >= 1.2:
+			var transition: Dictionary = _boss_runtime.complete_phase_transition()
+			_boss_phase_timer = 0.0
+			if not bool(transition.get("ok", false)):
+				push_error("M9 boss phase transition failed: %s" % str(transition))
+			elif _boss_runtime.phase == BossRuntime.Phase.PHASE_TRANSITION:
+				_status.text = "The Warden's form fractures again."
+			elif _boss_runtime.phase == BossRuntime.Phase.DEFEATED:
+				_finalize_boss_defeat()
+			else:
+				_status.text = "The Warden enters phase %d." % int(_boss_runtime.phase)
+			_refresh_boss_hud()
+		return
+	if _player_health == null or _player_health.is_dead(): return
+	_boss_runtime.tick_cooldowns(minf(maxf(delta, 0.0), 0.05))
+	if _boss_runtime.committed_attack.is_empty():
+		var attack_id: String = _boss_runtime.select_next_attack(_content_registry)
+		if attack_id.is_empty(): return
+		var boss_position: Vector2 = Vector2(_boss_node.global_position.x, _boss_node.global_position.z)
+		var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+		var facing: float = CombatTargeting.direction_to_yaw(player_position - boss_position, _boss_definition.spawn_facing_yaw)
+		var committed: Dictionary = _boss_runtime.commit_attack(_content_registry, attack_id, boss_position, facing)
+		if not bool(committed.get("ok", false)): return
+		_boss_attack_elapsed = 0.0
+		_boss_attack_resolved = false
+		_spawn_boss_telegraph(committed["attack"])
+		return
+	_boss_attack_elapsed += minf(maxf(delta, 0.0), 0.05)
+	var attack: Dictionary = _boss_runtime.committed_attack
+	var windup: float = float(attack.get("windup_seconds", 0.0))
+	if not _boss_attack_resolved and _boss_attack_elapsed >= windup:
+		var resolution: Dictionary = _boss_runtime.resolve_committed_attack()
+		if bool(resolution.get("ok", false)) and not bool(resolution.get("already_resolved", false)):
+			var snapshot: Dictionary = resolution["attack"]
+			var shape: Dictionary = snapshot["shape"]
+			var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+			var hit: bool = CombatTargeting.shape_hits_target(snapshot["origin"], float(snapshot["facing_yaw"]), player_position, 0.38, int(shape["shape"]), float(shape["range"]), float(shape["half_angle_radians"] if int(shape["shape"]) == 1 else shape["half_width"] if int(shape["shape"]) == 2 else shape["radius"]))
+			if hit: _player_health.apply_damage(float(snapshot["damage"]))
+			if is_instance_valid(_boss_telegraph): _boss_telegraph.visible = false
+		_boss_attack_resolved = true
+	var total_duration: float = windup + float(attack.get("active_seconds", 0.0)) + float(attack.get("recovery_seconds", 0.0))
+	if _boss_attack_elapsed >= total_duration:
+		_boss_runtime.finish_attack()
+		if is_instance_valid(_boss_telegraph): _boss_telegraph.queue_free()
+		_boss_telegraph = null
+		_boss_attack_elapsed = 0.0
+		_boss_attack_resolved = false
+	_refresh_boss_hud()
+
+func _spawn_boss_telegraph(snapshot: Dictionary) -> void:
+	if is_instance_valid(_boss_telegraph): _boss_telegraph.queue_free()
+	var shape: Dictionary = snapshot.get("shape", {})
+	var shape_kind: int = int(shape.get("shape", 0))
+	var range_value: float = float(shape.get("range", 1.0))
+	var secondary: float = float(shape.get("half_angle_radians", 0.8) if shape_kind == 1 else shape.get("half_width", 0.5) if shape_kind == 2 else shape.get("radius", 1.0))
+	var mesh: Mesh
+	if shape_kind == 0:
+		var disc: CylinderMesh = CylinderMesh.new()
+		disc.top_radius = float(shape.get("radius", 1.0)); disc.bottom_radius = disc.top_radius; disc.height = 0.045; disc.radial_segments = 28
+		mesh = disc
+	elif shape_kind == 1:
+		var surface: SurfaceTool = SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segments: int = 24
+		for index: int in range(segments):
+			var a0: float = -secondary + 2.0 * secondary * float(index) / segments
+			var a1: float = -secondary + 2.0 * secondary * float(index + 1) / segments
+			var p0: Vector3 = Vector3(sin(a0) * range_value, 0, -cos(a0) * range_value)
+			var p1: Vector3 = Vector3(sin(a1) * range_value, 0, -cos(a1) * range_value)
+			surface.add_vertex(Vector3.ZERO); surface.add_vertex(p1); surface.add_vertex(p0)
+		surface.generate_normals()
+		mesh = surface.commit()
+	else:
+		var capsule: CapsuleMesh = CapsuleMesh.new()
+		capsule.radius = secondary; capsule.height = range_value + secondary * 2.0; capsule.radial_segments = 16; capsule.rings = 4
+		mesh = capsule
+	_boss_telegraph = MeshInstance3D.new()
+	_boss_telegraph.name = "BossAttackTelegraph"
+	_boss_telegraph.mesh = mesh
+	_boss_telegraph.material_override = _material("#d95d42", 0.25, false, true, true)
+	_boss_telegraph.position = _ground_point(float(snapshot["origin"].x), float(snapshot["origin"].y)) + Vector3(0, 0.065, 0)
+	_boss_telegraph.rotation.y = float(snapshot["facing_yaw"])
+	if shape_kind == 2: _boss_telegraph.rotation.x = PI * 0.5; _boss_telegraph.position.z -= range_value * 0.5
+	add_child(_boss_telegraph)
+
+func _apply_boss_damage(amount: float) -> void:
+	if _boss_runtime == null or _boss_definition == null: return
+	if _boss_runtime.phase == BossRuntime.Phase.DORMANT: _boss_runtime.engage()
+	var result: Dictionary = _boss_runtime.apply_damage(amount)
+	if not bool(result.get("ok", false)): return
+	if bool(result.get("phase_transition", false)):
+		_boss_phase_timer = 0.0
+		if is_instance_valid(_boss_telegraph): _boss_telegraph.visible = false
+		_status.text = "The Warden's armour fractures. Prepare for its next form."
+	if bool(result.get("defeated", false)):
+		_finalize_boss_defeat()
+	_refresh_boss_hud()
+
+func _finalize_boss_defeat() -> void:
+	if _boss_definition == null or _boss_runtime == null: return
+	if _is_echo_run:
+		_complete_echo_run()
+		return
+	if not _campaign_runtime.is_boss_cleared(_boss_definition.content_id):
+		var outcome: Dictionary = _campaign_runtime.apply_event("boss_defeated", _boss_definition.content_id)
+		_apply_campaign_outcome(outcome)
+		_status.text = "The Obsidian Warden is defeated. The Echo altar awakens."
+	if _boss_node != null: _boss_node.visible = false
+	_boss_runtime = null
+	if _boss_hud_label != null:
+		_boss_hud_label.text = "OBSIDIAN WARDEN DEFEATED  ·  ECHO ALTAR ACTIVE"
+		_boss_hud_label.visible = true
+	_sync_campaign_markers()
+
+func _start_echo_run() -> void:
+	if _boss_definition == null or _campaign_runtime == null or _replay_runtime == null: return
+	if not _campaign_runtime.is_boss_cleared(_boss_definition.content_id):
+		_status.text = "The Echo altar is sealed. Defeat the Warden first."
+		return
+	if _replay_runtime.active_run != null:
+		_status.text = "An Echo challenge is already active."
+		return
+	var started: Dictionary = _replay_runtime.start_run(_inventory, _item_catalog, "item.ashen_shard", _boss_definition.echo_entry_cost, _campaign_catalog.replay_seed_u64())
+	if not bool(started.get("ok", false)):
+		_status.text = "Echo entry unavailable: %s" % str(started.get("error", "unknown"))
+		return
+	_setup_boss()
+	if _boss_runtime == null:
+		_replay_runtime.fail_run(_replay_runtime.active_run.id_u64)
+		_status.text = "Echo challenge failed to initialize; entry cost was not refunded."
+		return
+	_status.text = "Echo challenge entered. The Warden returns stronger."
+	_refresh_inventory_panel()
+
+func _complete_echo_run() -> void:
+	if _replay_runtime == null or _replay_runtime.active_run == null or _boss_definition == null or _pickup_runtime == null: return
+	var run: SavedReplayRun = _replay_runtime.active_run
+	var loot_table: LootTableDefinitionResource = _campaign_catalog.get_loot_table(_boss_definition.echo_loot_table_id)
+	if loot_table == null:
+		_status.text = "Echo reward unavailable: authored loot table missing."
+		return
+	var staged_ids: ItemInstanceIdGenerator = ItemInstanceIdGenerator.new()
+	if not staged_ids.initialize(_item_id_generator.next_id_u64):
+		_status.text = "Echo reward unavailable: item identity sequence invalid."
+		return
+	var seed_result: Dictionary = Unsigned64Codec.decode(run.seed_u64)
+	if not bool(seed_result.get("ok", false)): return
+	var rolled: Dictionary = LootRuntime.roll_table(loot_table, _item_catalog, staged_ids, int(seed_result["value"]))
+	if not bool(rolled.get("ok", false)):
+		_status.text = "Echo reward preparation failed: %s" % str(rolled.get("error", "unknown"))
+		return
+	var reward_drops: Array = rolled.get("drops", [])
+	var origin: Vector2 = Vector2(_boss_node.global_position.x, _boss_node.global_position.z) if _boss_node != null else _boss_definition.spawn_position
+	for item: ItemInstance in reward_drops:
+		if item == null or not _item_catalog.validate_instance(item).is_empty() or _pickup_runtime.get_drop(item.instance_id_u64) != null or not _nav_grid.resolve_destination(origin, origin).get("ok", false):
+			_status.text = "Echo reward preparation rejected an invalid drop."
+			return
+	var reward_plan: Dictionary = {"drops": reward_drops, "next_item_id_u64": staged_ids.next_id_u64}
+	var completion: Dictionary = _replay_runtime.complete_run_transactionally(run.id_u64, func() -> Dictionary: return {"ok": true, "reward_plan": reward_plan})
+	if not bool(completion.get("ok", false)) or not bool(completion.get("granted", false)):
+		_status.text = "Echo completion failed: %s" % str(completion.get("error", "unknown"))
+		return
+	_item_id_generator.initialize(str(reward_plan["next_item_id_u64"]))
+	for index: int in range(reward_drops.size()):
+		var spawned: Dictionary = _pickup_runtime.spawn_drop(reward_drops[index], origin, _nav_grid, _item_catalog, index, _campaign_runtime.current_zone_id)
+		if not bool(spawned.get("ok", false)): push_error("Committed Echo drop failed to materialize: %s" % str(spawned))
+	_is_echo_run = false
+	if _boss_node != null: _boss_node.visible = false
+	_boss_runtime = null
+	if is_instance_valid(_boss_telegraph): _boss_telegraph.queue_free()
+	_boss_telegraph = null
+	_status.text = "Echo challenge complete. %d loot item(s) dropped; no campaign XP or first-clear rewards." % reward_drops.size()
+	_sync_pickup_visuals()
+	_refresh_inventory_panel()
+	if _boss_hud_label != null: _boss_hud_label.visible = false
+
+func _refresh_boss_hud() -> void:
+	if _boss_hud_label == null: return
+	if _boss_runtime == null or _boss_definition == null:
+		if _boss_definition == null: _boss_hud_label.visible = false
+		return
+	var phase_name: String = ["Dormant", "Engaging", "Phase I", "Transition", "Phase II", "Phase III", "Defeated"][_boss_runtime.phase]
+	var replay_text: String = "  ·  ECHO" if _is_echo_run else ""
+	_boss_hud_label.text = "%s%s  ·  %s  ·  %d / %d HP" % [_boss_definition.display_name, replay_text, phase_name, roundi(_boss_runtime.current_health), roundi(_boss_runtime.definition.max_health)]
+	_boss_hud_label.visible = true
+
 func _setup_inventory_runtime() -> void:
 	var loader: ContentResourceLoader = ContentResourceLoader.new()
-	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["item", "mod", "loot"]))
+	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["item", "mod", "loot", "recipe", "boss", "boss_attack"]))
 	if not bool(loaded.get("ok", false)):
 		push_error("M6 authored item content failed to load: %s" % str(loaded.get("issues", [])))
 		return
 	var registry: ContentRegistry = loaded["registry"] as ContentRegistry
+	_recipe = registry.get_definition("recipe.temper_equipment") as CraftingRecipeDefinitionResource
+	_replay_runtime = ReplayRuntime.new()
 	_item_catalog = ItemCatalog.new()
 	var catalog_result: Dictionary = _item_catalog.build_from_registry(registry)
 	if not bool(catalog_result.get("ok", false)):
@@ -915,12 +1256,13 @@ func _setup_progression_runtime() -> void:
 
 func _setup_campaign_runtime() -> void:
 	var loader: ContentResourceLoader = ContentResourceLoader.new()
-	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["campaign"]))
+	var loaded: Dictionary = loader.load_registry("res://resources/definitions", PackedStringArray(["campaign", "boss", "boss_attack", "recipe", "loot"]))
 	if not bool(loaded.get("ok", false)):
 		push_error("M8 authored campaign content failed to load: %s" % str(loaded.get("issues", [])))
 		return
+	_content_registry = loaded["registry"] as ContentRegistry
 	_campaign_catalog = CampaignCatalog.new()
-	var catalog_result: Dictionary = _campaign_catalog.build_from_registry(loaded["registry"] as ContentRegistry)
+	var catalog_result: Dictionary = _campaign_catalog.build_from_registry(_content_registry)
 	if not bool(catalog_result.get("ok", false)):
 		push_error("M8 campaign topology failed validation: %s" % str(catalog_result.get("issues", [])))
 		return
@@ -951,7 +1293,13 @@ func _apply_campaign_outcome(outcome: Dictionary) -> void:
 			if bool(created.get("ok", false)):
 				var inserted: Dictionary = _inventory.add_item(created["item"], _item_catalog)
 				if not bool(inserted.get("ok", false)):
-					_inventory_status.text = "Campaign item reward could not fit in inventory."
+					var drop_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+					var dropped: Dictionary = _pickup_runtime.spawn_drop(created["item"], drop_position, _nav_grid, _item_catalog, _pickup_runtime.get_drops_snapshot().size(), _campaign_runtime.current_zone_id)
+					if bool(dropped.get("ok", false)):
+						_inventory_status.text = "Campaign reward dropped nearby because inventory is full."
+						_sync_pickup_visuals()
+					else:
+						_inventory_status.text = "Campaign reward could not fit or drop into the world."
 	_refresh_progression_panels()
 	_refresh_inventory_panel()
 	_refresh_campaign_hud()
@@ -990,6 +1338,26 @@ func _interact_with_world() -> void:
 		else:
 			_status.text = "Checkpoint unavailable: %s" % str(checkpoint_result.get("error", "unknown"))
 		return
+	var nearest_location: LocationTriggerDefinitionResource
+	var location_distance: float = INF
+	for location: LocationTriggerDefinitionResource in _campaign_runtime.locations_for_current_zone():
+		var distance: float = player_position.distance_to(location.position)
+		if distance <= maxf(location.trigger_radius, 2.0) and distance < location_distance:
+			nearest_location = location
+			location_distance = distance
+	if nearest_location != null:
+		if nearest_location.content_id == "loc.crafting_anvil":
+			if not _campaign_runtime.completed_objective_ids.has("obj.clear_meadow_vanguard"):
+				_status.text = "The Wayfarer's Anvil awakens after the first campaign objective."
+			else:
+				_status.text = "Wayfarer's Anvil ready. Press C to temper equipment."
+				_toggle_crafting_panel(true)
+			return
+		if nearest_location.content_id == "loc.obsidian_echo_altar":
+			_start_echo_run()
+			return
+		_status.text = "Discovered: %s" % nearest_location.display_name
+		return
 	_status.text = "Nothing to interact with nearby."
 
 func _check_location_triggers() -> void:
@@ -1006,6 +1374,10 @@ func _check_location_triggers() -> void:
 
 func _load_campaign_zone(zone_id: String, arrival_point: Vector2) -> void:
 	if _campaign_catalog == null or _player == null or _movement == null: return
+	if _replay_runtime != null and _replay_runtime.active_run != null and _campaign_runtime.current_zone_id != zone_id:
+		_replay_runtime.abandon_run(_replay_runtime.active_run.id_u64)
+		_is_echo_run = false
+	_clear_boss()
 	var zone: ZoneDefinitionResource = _campaign_catalog.get_zone(zone_id)
 	if zone == null or zone.navigation == null:
 		push_error("M8 cannot load zone without validated navigation: %s" % zone_id)
@@ -1027,6 +1399,7 @@ func _load_campaign_zone(zone_id: String, arrival_point: Vector2) -> void:
 	_sync_navigation_visuals()
 	_sync_pickup_visuals()
 	_setup_enemy()
+	_setup_boss()
 	_sync_campaign_markers()
 	_update_camera(0.0)
 	_refresh_campaign_hud()
@@ -1087,6 +1460,34 @@ func _build_zone_visuals(zone_id: String) -> void:
 			slab.position = Vector3(-7.0 + float(index) * 1.25, 0.25, 11.0 if index % 2 == 0 else -11.0)
 			slab.rotation_degrees.y = 12.0 if index % 2 == 0 else -9.0
 			root.add_child(slab)
+	elif zone_id == "zone.obsidian_sanctum":
+		ground.material_override = _material("#4b403d")
+		var basalt: StandardMaterial3D = _material("#292a30", 0.62, false, true)
+		var ember: StandardMaterial3D = _material("#c75d3d", 0.32, true, false, true)
+		for index: int in range(10):
+			var angle: float = TAU * float(index) / 10.0
+			var pillar: MeshInstance3D = _instance(_box(Vector3(1.1, 3.2 + float(index % 3) * 0.45, 1.1)), basalt)
+			pillar.position = Vector3(cos(angle) * 12.0, pillar.mesh.size.y * 0.5, sin(angle) * 12.0)
+			pillar.rotation_degrees.y = float(index) * 13.0
+			root.add_child(pillar)
+		var dais: MeshInstance3D = _instance(_cylinder(3.1, 0.5, 10), _m["stone_dark"])
+		dais.position = Vector3(5, 0.25, 0)
+		root.add_child(dais)
+		var core: MeshInstance3D = _instance(_sphere(0.8, 9, 5), ember)
+		core.position = Vector3(5, 1.15, 0)
+		root.add_child(core)
+		var anvil_base: MeshInstance3D = _instance(_box(Vector3(1.6, 0.7, 1.2)), basalt)
+		anvil_base.position = Vector3(-8, 0.35, 8)
+		root.add_child(anvil_base)
+		var anvil_top: MeshInstance3D = _instance(_box(Vector3(1.9, 0.28, 1.35)), _m["stone2"])
+		anvil_top.position = Vector3(-8, 0.82, 8)
+		root.add_child(anvil_top)
+		var echo_pedestal: MeshInstance3D = _instance(_cylinder(1.5, 0.7, 8), basalt)
+		echo_pedestal.position = Vector3(10, 0.35, 10)
+		root.add_child(echo_pedestal)
+		var echo_orb: MeshInstance3D = _instance(_sphere(0.42, 8, 5), _m["glow"])
+		echo_orb.position = Vector3(10, 1.05, 10)
+		root.add_child(echo_orb)
 	else:
 		var floor_material: StandardMaterial3D = _material("#879c7b")
 		ground.material_override = floor_material
@@ -1123,8 +1524,12 @@ func _sync_campaign_markers() -> void:
 		add_child(marker)
 		_campaign_markers.append(marker)
 	for location: LocationTriggerDefinitionResource in _campaign_runtime.locations_for_current_zone():
-		if _campaign_runtime.reached_location_ids.has(location.content_id): continue
-		var marker: MeshInstance3D = _instance(_sphere(0.24, 8, 5), _m["magic"])
+		var persistent_station: bool = location.content_id in ["loc.crafting_anvil", "loc.obsidian_echo_altar"]
+		if _campaign_runtime.reached_location_ids.has(location.content_id) and not persistent_station: continue
+		var marker_material: Material = _m["magic"]
+		if location.content_id == "loc.crafting_anvil": marker_material = _m["gold"] if _campaign_runtime.completed_objective_ids.has("obj.clear_meadow_vanguard") else _m["stone2"]
+		elif location.content_id == "loc.obsidian_echo_altar": marker_material = _m["glow"] if _campaign_runtime.is_boss_cleared("boss.obsidian_warden") else _m["danger"]
+		var marker: MeshInstance3D = _instance(_torus(0.5, 0.42) if persistent_station else _sphere(0.24, 8, 5), marker_material)
 		marker.name = "Location_%s" % location.content_id
 		marker.position = _ground_point(location.position.x, location.position.y) + Vector3(0, 0.35, 0)
 		add_child(marker)
@@ -1140,6 +1545,11 @@ func _refresh_campaign_hud() -> void:
 
 func _respawn_player() -> void:
 	if _player_health == null or not _player_health.is_dead() or _campaign_runtime == null: return
+	if _replay_runtime != null and _replay_runtime.active_run != null:
+		_replay_runtime.fail_run(_replay_runtime.active_run.id_u64)
+		_is_echo_run = false
+		_clear_boss(false)
+		if _boss_hud_label != null: _boss_hud_label.visible = false
 	var recovery: Dictionary = _campaign_runtime.compute_death_recovery()
 	if not bool(recovery.get("ok", false)):
 		_status.text = "Respawn unavailable: %s" % str(recovery.get("error", "unknown"))
@@ -1149,6 +1559,9 @@ func _respawn_player() -> void:
 	_active_evade = null
 	if str(recovery["zone_id"]) != _campaign_runtime.current_zone_id:
 		_campaign_runtime.current_zone_id = str(recovery["zone_id"])
+		if _replay_runtime != null and _replay_runtime.active_run != null:
+			_replay_runtime.fail_run(_replay_runtime.active_run.id_u64)
+			_is_echo_run = false
 		_load_campaign_zone(str(recovery["zone_id"]), recovery["position"])
 	else:
 		_movement.initialize(recovery["position"])
@@ -1161,7 +1574,7 @@ func _respawn_player() -> void:
 func _save_game() -> void:
 	if _campaign_runtime == null or _progression_runtime == null or _player_health == null: return
 	var position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
-	var captured: Dictionary = GameSaveProjection.capture(_inventory, _equipment, _item_id_generator, _item_catalog, _progression_runtime, _passive_catalog, _campaign_runtime, _player_health, position)
+	var captured: Dictionary = GameSaveProjection.capture(_inventory, _equipment, _item_id_generator, _item_catalog, _progression_runtime, _passive_catalog, _campaign_runtime, _player_health, position, _crafting_sequence_u64, _replay_runtime)
 	if not bool(captured.get("ok", false)):
 		_status.text = "Save failed: %s" % str(captured.get("issues", captured.get("error", "unknown")))
 		return
@@ -1183,6 +1596,8 @@ func _load_game() -> void:
 	_progression_runtime = restored["progression_runtime"]
 	_campaign_runtime = restored["campaign_runtime"]
 	_player_health = restored["player_health"]
+	_crafting_sequence_u64 = str(restored.get("crafting_sequence_u64", "0000000000000001"))
+	_replay_runtime = restored["replay_runtime"] as ReplayRuntime
 	_recompute_character_stats()
 	_load_campaign_zone(_campaign_runtime.current_zone_id, restored["player_position"])
 	_refresh_inventory_panel()
@@ -1221,7 +1636,7 @@ func _setup_progression_panels(layer: CanvasLayer) -> void:
 	var character_layout: VBoxContainer = VBoxContainer.new()
 	_character_panel.add_child(character_layout)
 	var character_title: Label = Label.new()
-	character_title.text = "CHARACTER  [C]"
+	character_title.text = "CHARACTER  [H]"
 	character_title.add_theme_font_size_override("font_size", 18)
 	character_layout.add_child(character_title)
 	_character_info_label = Label.new()
@@ -1282,6 +1697,7 @@ func _toggle_character_panel() -> void:
 	if _character_panel.visible:
 		_inventory_panel.visible = false
 		_passive_panel.visible = false
+		if _crafting_panel != null: _crafting_panel.visible = false
 		_refresh_progression_panels()
 
 func _toggle_passive_panel() -> void:
@@ -1290,6 +1706,7 @@ func _toggle_passive_panel() -> void:
 	if _passive_panel.visible:
 		_inventory_panel.visible = false
 		_character_panel.visible = false
+		if _crafting_panel != null: _crafting_panel.visible = false
 		_refresh_progression_panels()
 
 func _on_attribute_allocate_pressed(attribute: int) -> void:
@@ -1381,12 +1798,118 @@ func _setup_inventory_panel(layer: CanvasLayer) -> void:
 	layout.add_child(_inventory_status)
 	_refresh_inventory_panel()
 
+func _setup_crafting_panel(layer: CanvasLayer) -> void:
+	_crafting_panel = PanelContainer.new()
+	_crafting_panel.name = "CraftingPanel"
+	_crafting_panel.position = Vector2(930, 82)
+	_crafting_panel.custom_minimum_size = Vector2(330, 360)
+	_crafting_panel.visible = false
+	_crafting_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(_crafting_panel)
+	var layout: VBoxContainer = VBoxContainer.new()
+	_crafting_panel.add_child(layout)
+	var title: Label = Label.new()
+	title.text = "WAYFARER'S ANVIL  [C]"
+	title.add_theme_font_size_override("font_size", 18)
+	layout.add_child(title)
+	_crafting_info_label = Label.new()
+	_crafting_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(_crafting_info_label)
+	var inventory_button: Button = Button.new()
+	inventory_button.text = "Temper selected inventory item"
+	inventory_button.pressed.connect(_temper_selected_inventory_item)
+	layout.add_child(inventory_button)
+	_crafting_buttons.append(inventory_button)
+	for pair: Array in [["Temper equipped weapon", 0], ["Temper equipped armor", 1], ["Temper equipped trinket", 2]]:
+		var button: Button = Button.new()
+		button.text = str(pair[0])
+		button.pressed.connect(_temper_equipped_item.bind(int(pair[1])))
+		layout.add_child(button)
+		_crafting_buttons.append(button)
+	_crafting_status_label = Label.new()
+	_crafting_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(_crafting_status_label)
+	var close_button: Button = Button.new()
+	close_button.text = "Close"
+	close_button.pressed.connect(func() -> void: _crafting_panel.visible = false)
+	layout.add_child(close_button)
+	_refresh_crafting_panel()
+
+func _toggle_crafting_panel(force_open: bool = false) -> void:
+	if _crafting_panel == null: return
+	if _crafting_panel.visible and not force_open:
+		_crafting_panel.visible = false
+		return
+	if _campaign_runtime == null or _campaign_runtime.current_zone_id != "zone.obsidian_sanctum":
+		_status.text = "Crafting requires the Wayfarer's Anvil in the Obsidian Sanctum."
+		return
+	if not _campaign_runtime.completed_objective_ids.has("obj.clear_meadow_vanguard"):
+		_status.text = "The Wayfarer's Anvil unlocks after the first campaign objective."
+		return
+	var anvil: LocationTriggerDefinitionResource = _campaign_catalog.get_location("loc.crafting_anvil")
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	if anvil == null or player_position.distance_to(anvil.position) > 3.0:
+		_status.text = "Move closer to the Wayfarer's Anvil to temper equipment."
+		return
+	_crafting_panel.visible = true
+	_inventory_panel.visible = false
+	_character_panel.visible = false
+	_passive_panel.visible = false
+	_refresh_crafting_panel()
+
+func _refresh_crafting_panel() -> void:
+	if _crafting_info_label == null or _inventory == null: return
+	var shards: int = _inventory.quantity_of("item.ashen_shard")
+	var selected_text: String = "No inventory item selected."
+	if _selected_inventory_slot >= 0:
+		var selected: ItemInstance = _inventory.get_item(_selected_inventory_slot)
+		if selected != null:
+			var item_definition: ItemDefinitionResource = _item_catalog.get_item(selected.definition_id)
+			selected_text = "%s · %s · %d affix(es)" % [item_definition.display_name, ItemInstance.Rarity.keys()[selected.rarity], selected.rolled_modifiers.size()]
+	_crafting_info_label.text = "Ashen Shards: %d\nNormal → Magic: 2 shards\nMagic → Rare: 3 shards\nSelected: %s\nCraft sequence: %s" % [shards, selected_text, _crafting_sequence_u64]
+	if _crafting_status_label != null and _crafting_status_label.text.is_empty(): _crafting_status_label.text = "Each temper adds one deterministic, non-duplicate affix."
+	for button: Button in _crafting_buttons: button.disabled = shards < 2
+
+func _temper_selected_inventory_item() -> void:
+	if _selected_inventory_slot < 0:
+		if _crafting_status_label != null: _crafting_status_label.text = "Select an inventory item in the Inventory panel first."
+		return
+	var target: ItemInstance = _inventory.get_item(_selected_inventory_slot)
+	if target == null:
+		if _crafting_status_label != null: _crafting_status_label.text = "Selected inventory slot is empty."
+		return
+	_perform_temper("inventory", _selected_inventory_slot, target.instance_id_u64)
+
+func _temper_equipped_item(slot_index: int) -> void:
+	var slot_key: String = ["weapon", "armor", "trinket"][slot_index]
+	var target: ItemInstance = _equipment.get_item(slot_key)
+	if target == null:
+		if _crafting_status_label != null: _crafting_status_label.text = "No %s is equipped." % slot_key
+		return
+	_perform_temper("equipment", slot_index, target.instance_id_u64)
+
+func _perform_temper(target_kind: String, slot_index: int, instance_id: String) -> void:
+	var next_sequence: String = ItemInstanceIdGenerator._increment_hex(_crafting_sequence_u64)
+	if next_sequence.is_empty():
+		if _crafting_status_label != null: _crafting_status_label.text = "Crafting sequence exhausted; refusing a non-deterministic temper."
+		return
+	var result: Dictionary = CraftingRuntime.temper_equipment(_inventory, _equipment, _item_catalog, _recipe, target_kind, slot_index, instance_id, _crafting_sequence_u64)
+	if not bool(result.get("ok", false)):
+		if _crafting_status_label != null: _crafting_status_label.text = "Temper failed: %s" % str(result.get("error", "unknown"))
+		return
+	_crafting_sequence_u64 = next_sequence
+	if _crafting_status_label != null: _crafting_status_label.text = "Tempered to %s. Added %s (+%.2f)." % [ItemInstance.Rarity.keys()[int(result["new_rarity"])], str(result["added_modifier"]["modifier_id"]), float(result["added_modifier"]["value"])]
+	_recompute_character_stats()
+	_refresh_inventory_panel()
+	_refresh_crafting_panel()
+
 func _toggle_inventory_panel() -> void:
 	_inventory_visible = not _inventory_visible
 	if _inventory_panel != null: _inventory_panel.visible = _inventory_visible
 	if _inventory_visible:
 		if _character_panel != null: _character_panel.visible = false
 		if _passive_panel != null: _passive_panel.visible = false
+		if _crafting_panel != null: _crafting_panel.visible = false
 		_refresh_inventory_panel()
 
 func _on_inventory_slot_pressed(slot: int) -> void:

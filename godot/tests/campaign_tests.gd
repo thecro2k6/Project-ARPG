@@ -25,7 +25,7 @@ func _initialize() -> void:
 
 func _test_catalog_and_zone_topology() -> void:
 	_check(_campaign_catalog.get_campaign().content_id == "campaign.eldersong_chapter_one", "catalog should expose the authored Eldersong campaign manifest")
-	_check(_campaign_catalog.get_all_zone_ids().size() == 3, "campaign should include three independently navigable zones")
+	_check(_campaign_catalog.get_all_zone_ids().size() == 4, "campaign should include four independently navigable zones")
 	_check(_campaign_catalog.starting_zone_id() == "zone.benchmark_meadow", "new campaign should start in Verdant Meadow")
 	_check(_campaign_catalog.starting_checkpoint_id() == "chk.meadow_waygate", "new campaign should start with the Waygate checkpoint active")
 	for zone_id: String in _campaign_catalog.get_all_zone_ids():

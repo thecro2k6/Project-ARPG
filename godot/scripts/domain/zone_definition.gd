@@ -6,6 +6,7 @@ extends ContentDefinition
 @export var navigation: ZoneNavigationDefinitionResource
 @export var connected_zone_ids: Array[String] = []
 @export var enemy_ids: Array[String] = []
+@export var boss_ids: Array[String] = []
 @export var encounter_ids: Array[String] = []
 @export var objective_ids: Array[String] = []
 @export var checkpoint_ids: Array[String] = []
@@ -19,6 +20,7 @@ func validate() -> PackedStringArray:
 	if navigation != null: issues.append_array(navigation.validate())
 	_validate_refs(connected_zone_ids, "zone", "connected_zone", issues)
 	_validate_refs(enemy_ids, "enemy", "enemy", issues)
+	_validate_refs(boss_ids, "boss", "boss", issues)
 	_validate_refs(encounter_ids, "enc", "encounter", issues)
 	_validate_refs(objective_ids, "obj", "objective", issues)
 	_validate_refs(checkpoint_ids, "chk", "checkpoint", issues)

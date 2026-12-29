@@ -6,7 +6,8 @@ extends RefCounted
 var selected_target_id: String = ""
 
 func select(target_id: String, target_alive: bool, targetable: bool = true) -> bool:
-	if not target_alive or not targetable or not bool(ContentId.parse_for_namespace(target_id, "enemy").get("ok", false)):
+	var valid_target: bool = bool(ContentId.parse_for_namespace(target_id, "enemy").get("ok", false)) or bool(ContentId.parse_for_namespace(target_id, "boss").get("ok", false)) or bool(ContentId.parse_for_namespace(target_id, "spawn").get("ok", false))
+	if not target_alive or not targetable or not valid_target:
 		return false
 	selected_target_id = target_id
 	return true

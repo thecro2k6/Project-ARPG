@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CraftingRecipeDefinitionResource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/domain/crafting_recipe_definition.gd" id="1_recipe"]
+
+[resource]
+script = ExtResource("1_recipe")
+content_version = 1
+content_id = "recipe.temper_equipment"
+display_name = "Temper Equipment"
+material_item_id = "item.ashen_shard"
+normal_to_magic_cost = 2
+magic_to_rare_cost = 3
+allowed_categories = Array[String](["weapon", "armor", "trinket"])

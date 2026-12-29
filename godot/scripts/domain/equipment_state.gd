@@ -10,6 +10,22 @@ func get_item(slot: String) -> ItemInstance:
 	if not _slots.has(slot) or _slots[slot] == null: return null
 	return (_slots[slot] as ItemInstance).duplicate_instance()
 
+func replace_item(slot: String, expected_instance_id: String, replacement: ItemInstance, catalog: ItemCatalog) -> Dictionary:
+	if not SLOT_KEYS.has(slot) or _slots[slot] == null: return {"ok": false, "error": "equipment_target_missing"}
+	if (_slots[slot] as ItemInstance).instance_id_u64 != expected_instance_id or replacement == null or replacement.instance_id_u64 != expected_instance_id: return {"ok": false, "error": "equipment_target_identity_mismatch"}
+	var issues: PackedStringArray = catalog.validate_instance(replacement)
+	if not issues.is_empty(): return {"ok": false, "error": "replacement_item_invalid", "issues": issues}
+	var definition: ItemDefinitionResource = catalog.get_item(replacement.definition_id)
+	if replacement.quantity != 1 or _slot_for_category(definition.category) != slot: return {"ok": false, "error": "replacement_equipment_slot_invalid"}
+	_slots[slot] = replacement.duplicate_instance()
+	return {"ok": true}
+
+func copy_state_from(other: EquipmentState) -> void:
+	if other == null: return
+	for slot: String in SLOT_KEYS:
+		var item: ItemInstance = other.get_item(slot)
+		_slots[slot] = item.duplicate_instance() if item != null else null
+
 func contains_instance_id(instance_id: String) -> bool:
 	for slot: String in SLOT_KEYS:
 		var item: ItemInstance = _slots[slot]
