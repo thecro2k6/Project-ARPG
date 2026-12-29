@@ -61,14 +61,25 @@ func _run() -> void:
 
 		_check(bool(world.call("_select_enemy")), "living enemy should be explicitly selectable")
 		_check(is_equal_approx(float(world.get("_enemy_health").current), 100.0), "selecting a target must not automatically attack")
-		_key(KEY_SPACE, true)
-		_key(KEY_SPACE, false)
-		_key(KEY_Q, true)
-		await process_frame
-		_key(KEY_Q, false)
+		var enemy_position: Vector2 = Vector2(enemy.global_position.x, enemy.global_position.z)
+		_check(bool(world.call("_begin_skill", "skill.basic_strike", enemy_position)), "Basic Strike should enter its authored action lifecycle")
+		_check(world.get("_movement").phase == world.get("_movement").Phase.IDLE, "committed Basic Strike should stop ground movement during windup")
+		await create_timer(0.35).timeout
+		_check(is_equal_approx(float(world.get("_enemy_health").current), 88.0), "Basic Strike should resolve its 12 damage active window once")
+		_check(bool(world.call("_begin_skill", "skill.heavy_strike", enemy_position)), "Heavy Strike should begin after Basic Strike recovery")
+		await create_timer(0.95).timeout
+		_check(is_equal_approx(float(world.get("_enemy_health").current), 60.0), "Heavy Strike should resolve its committed capsule damage")
+		_check(bool(world.call("_begin_skill", "skill.area_burst", enemy_position)), "Area Burst should begin with a ground-targeted committed point")
 		await create_timer(0.4).timeout
 		var enemy_health: float = float(world.get("_enemy_health").current)
-		_check(enemy_health <= 50.0, "explicit melee and arcane actions should damage the selected enemy")
+		_check(is_equal_approx(enemy_health, 38.0), "Area Burst should resolve its circular ground-targeted damage")
+		var evade_start: Vector3 = player.global_position
+		var evade_target: Vector2 = Vector2(player.global_position.x + 4.2, player.global_position.z)
+		_check(bool(world.call("_begin_skill", "skill.evade", evade_target)), "Defensive Evade should begin through the action lifecycle")
+		await create_timer(0.05).timeout
+		_check(world.get("_active_evade") != null and not world.get("_active_evade").grants_invulnerability, "baseline Evade should use a grid-validated dash without automatic invulnerability")
+		await create_timer(0.45).timeout
+		_check(player.global_position.distance_to(evade_start) > 1.0, "Evade should displace the player along its committed grid-safe plan")
 		world.call("_apply_enemy_damage", 100.0)
 		_check(world.get("_enemy_health").is_dead(), "lethal combat damage should defeat the enemy")
 		_check(world.get("_enemy_runtime").state == EnemyCombatRuntime.State.DEAD, "lethal combat damage should terminate the enemy lifecycle")
@@ -76,15 +87,15 @@ func _run() -> void:
 		await create_timer(0.7).timeout
 		_check(not enemy.visible, "death presentation should hide the enemy after its authored duration")
 		if camera != null:
-			var expected_camera: Vector3 = Vector3(12.5, player.global_position.y + 26.5, 10.0)
+			var expected_camera: Vector3 = Vector3(player.global_position.x + 10.0, player.global_position.y + 26.5, player.global_position.z + 10.0)
 			_check(camera.global_position.distance_to(expected_camera) < 0.8, "camera should smoothly follow the player ground position")
 			player.global_position.x = 20.0
 			for _edge_frame: int in range(30):
 				world.call("_update_camera", 0.05)
 			_check(absf(camera.global_position.x - 18.0) < 0.1, "camera focus should clamp to the authored zone edge margin")
-		print("M1/M3/M4 smoke: click movement distance %.2f; enemy health before death %.1f" % [moved, enemy_health])
+		print("M1/M3/M4/M5 smoke: click movement %.2f; enemy health before death %.1f" % [moved, enemy_health])
 
-	print("M1/M3/M4 benchmark smoke tests: %d failures" % _failures)
+	print("M1/M3/M4/M5 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 func _check(condition: bool, message: String) -> void:

@@ -64,7 +64,10 @@ func retarget(grid: NavGrid2D, requested: Vector2, held: bool) -> String:
 	var path_result: Dictionary = grid.find_path(position, destination)
 	if not bool(path_result.get("ok", false)):
 		return "ignored"
-	var path: Array[Vector2] = path_result["path"]
+	var path: Array[Vector2] = []
+	for waypoint: Variant in path_result["path"]:
+		if waypoint is Vector2:
+			path.append(waypoint as Vector2)
 	if path.is_empty():
 		stop()
 		return "arrived"

@@ -7,6 +7,8 @@ const CombatHealth = preload("res://scripts/domain/combat_health.gd")
 const CombatTargeting = preload("res://scripts/domain/combat_targeting.gd")
 const EnemyCombatRuntime = preload("res://scripts/domain/enemy_combat_runtime.gd")
 const CombatTargetSelection = preload("res://scripts/domain/combat_target_selection.gd")
+const ActionRuntime = preload("res://scripts/domain/action_runtime.gd")
+const EvadeRuntime = preload("res://scripts/domain/evade_runtime.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
 
@@ -29,8 +31,9 @@ var _enemy_definition: EnemyDefinitionResource
 var _enemy_runtime: EnemyCombatRuntime
 var _enemy_movement: PlanarMovementState
 var _target_selection: CombatTargetSelection
-var _attack_cd: float = 0.0
-var _spell_cd: float = 0.0
+var _skill_catalog: Dictionary = {}
+var _action_runtime: ActionRuntime
+var _active_evade: EvadeRuntime
 var _enemy_death_time: float = 0.0
 var _enemy_death_started: bool = false
 var _selection_ring: MeshInstance3D
@@ -58,13 +61,21 @@ func _ready() -> void:
 	_setup_navigation()
 	_setup_enemy()
 	_target_selection = CombatTargetSelection.new()
+	var skill_result: Dictionary = SkillCatalog.build_baseline()
+	if not bool(skill_result.get("ok", false)):
+		push_error("M5 baseline skill catalog failed: %s" % str(skill_result.get("issues", [])))
+	else:
+		_skill_catalog = skill_result["skills"]
+	_action_runtime = ActionRuntime.new()
 	_setup_camera()
 	_setup_hud()
 	print("M1 procedural warm-fantasy benchmark ready")
 
 func _setup_input() -> void:
 	_bind_key("primary_attack", KEY_SPACE)
-	_bind_key("arcane_bolt", KEY_Q)
+	_bind_key("heavy_strike", KEY_1)
+	_bind_key("area_burst", KEY_Q)
+	_bind_key("evade", KEY_SHIFT)
 
 func _bind_key(action: String, keycode: Key) -> void:
 	if not InputMap.has_action(action):
@@ -471,8 +482,6 @@ func _setup_hud() -> void:
 	layer.add_child(_status)
 
 func _process(delta: float) -> void:
-	_attack_cd = maxf(0, _attack_cd - delta)
-	_spell_cd = maxf(0, _spell_cd - delta)
 	_update_enemy(delta)
 	_update_camera(delta)
 	_samples.append(delta)
@@ -482,7 +491,7 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M4 COMBAT + M3 NAVIGATION\nLMB Move / Hold to retarget    RMB Select    SPACE Strike    Q Arcane Bolt"
+	_hud.text = "PROJECT ARPG  |  M5 ACTIONS + M3 NAVIGATION\nLMB Move    RMB Select    SPACE Strike    1 Heavy    Q Area Burst    SHIFT Evade"
 	var player_hp: float = _player_health.current if _player_health != null else 0.0
 	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
 	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(enemy_hp), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
@@ -539,6 +548,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
 			_request_target_selection()
 
+func _request_target_selection() -> void:
+	if _enemy == null or _enemy_health == null or _target_selection == null:
+		return
+	var point: Variant = _mouse_ground_point()
+	if point is Vector2 and (point as Vector2).distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
+		_select_enemy()
+	else:
+		_target_selection.clear()
+		if _selection_ring != null:
+			_selection_ring.visible = false
+
+func _select_enemy() -> bool:
+	if _enemy_health == null or _target_selection == null:
+		return false
+	var selected: bool = _target_selection.select("enemy.moss_guardian", _enemy_health.is_alive(), _enemy.visible)
+	if _selection_ring != null:
+		_selection_ring.visible = selected
+	return selected
+
 func _request_mouse_move(held: bool) -> void:
 	if _movement == null or _nav_grid == null:
 		return
@@ -550,6 +578,11 @@ func _request_mouse_move(held: bool) -> void:
 func _request_move_to(point: Vector2, held: bool = false) -> void:
 	if _movement == null or _nav_grid == null:
 		return
+	if _action_runtime != null and _action_runtime.is_busy():
+		var active_spec: SkillDefinitionResource = _current_skill()
+		if not _action_runtime.try_interrupt(active_spec, ActionRuntime.InterruptReason.PLAYER_MOVE):
+			return
+		_active_evade = null
 	var outcome: String = _movement.retarget(_nav_grid, point, held)
 	_last_navigation_result = outcome.capitalize()
 	_sync_navigation_visuals()
@@ -581,84 +614,117 @@ func _sync_navigation_visuals() -> void:
 			_move_marker.global_position = _ground_point(_movement.final_destination.x, _movement.final_destination.y) + Vector3(0, 0.04, 0)
 
 func _physics_process(delta: float) -> void:
-	if _player == null:
+	if _player == null or _movement == null or _nav_grid == null or _action_runtime == null:
 		return
 	if _move_button_held:
 		_request_mouse_move(true)
-	if _movement != null and _nav_grid != null:
-		var outcome: String = _movement.step(delta, _nav_grid)
-		if outcome == "blocked":
+	if Input.is_action_just_pressed("primary_attack"):
+		_begin_skill("skill.basic_strike")
+	if Input.is_action_just_pressed("heavy_strike"):
+		_begin_skill("skill.heavy_strike")
+	if Input.is_action_just_pressed("area_burst"):
+		_begin_skill("skill.area_burst")
+	if Input.is_action_just_pressed("evade"):
+		_begin_skill("skill.evade")
+	if _player_health != null and _player_health.is_dead():
+		_action_runtime.reset_all()
+		_active_evade = null
+		_movement.stop()
+		return
+	var active_spec: SkillDefinitionResource = _current_skill()
+	var outcome: Dictionary = _action_runtime.tick(delta, 1.0, active_spec)
+	if bool(outcome.get("resolve_strike_window", false)):
+		_resolve_skill_active(active_spec)
+	if bool(outcome.get("entered_active", false)) and active_spec != null and active_spec.produces_evade_movement:
+		var origin: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+		var committed_yaw: float = float(_action_runtime.committed_target.get("facing_yaw", _player.rotation.y))
+		var plan: Dictionary = EvadeRuntime.compute_plan(_nav_grid, origin, CombatTargeting.yaw_to_direction(committed_yaw), active_spec.evade_distance)
+		_active_evade = EvadeRuntime.new()
+		if not _active_evade.initialize(plan, active_spec.active_seconds, active_spec.evade_grants_invulnerability):
+			_active_evade = null
+	if _action_runtime.phase == ActionRuntime.Phase.ACTIVE and _active_evade != null:
+		_movement.position = _active_evade.step(_movement.position, delta, _nav_grid)
+		_sync_navigation_visuals()
+	elif _action_runtime.phase == ActionRuntime.Phase.RECOVERY or _action_runtime.phase == ActionRuntime.Phase.COMPLETED or _action_runtime.phase == ActionRuntime.Phase.IDLE:
+		if _active_evade != null and _active_evade.elapsed < _active_evade.active_duration:
+			var remaining_evade_time: float = _active_evade.active_duration - _active_evade.elapsed
+			_movement.position = _active_evade.step(_movement.position, remaining_evade_time, _nav_grid)
+			_sync_navigation_visuals()
+		_active_evade = null
+		var policy: Dictionary = _action_runtime.movement_policy_for_phase(active_spec)
+		var movement_policy: int = int(policy["policy"])
+		if movement_policy == SkillDefinitionResource.MovementPolicy.STATIONARY_COMMITTED or movement_policy == SkillDefinitionResource.MovementPolicy.MOVEMENT_PRODUCING:
+			_movement.stop()
+			_movement.action_speed_multiplier = 1.0
+		elif movement_policy == SkillDefinitionResource.MovementPolicy.MOVEMENT_REDUCED:
+			_movement.action_speed_multiplier = float(policy["speed_multiplier"])
+		else:
+			_movement.action_speed_multiplier = 1.0
+		var move_outcome: String = _movement.step(delta, _nav_grid)
+		if move_outcome == "blocked":
 			_last_navigation_result = "Route blocked — awaiting new input"
 		_sync_navigation_visuals()
-	if Input.is_action_just_pressed("primary_attack"):
-		_basic_attack()
-	if Input.is_action_just_pressed("arcane_bolt"):
-		_cast_spell()
 
-func _request_target_selection() -> void:
-	if _enemy == null or _enemy_health == null or _target_selection == null:
-		return
-	var point: Variant = _mouse_ground_point()
-	if point is Vector2 and (point as Vector2).distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
-		_select_enemy()
-	else:
-		_target_selection.clear()
-		if _selection_ring != null:
-			_selection_ring.visible = false
-
-func _select_enemy() -> bool:
-	if _enemy_health == null or _target_selection == null:
+func _begin_skill(skill_id: String, aim_override: Variant = null) -> bool:
+	if _action_runtime == null or not _skill_catalog.has(skill_id):
 		return false
-	var selected: bool = _target_selection.select("enemy.moss_guardian", _enemy_health.is_alive(), _enemy.visible)
-	if _selection_ring != null:
-		_selection_ring.visible = selected
-	return selected
-
-func _basic_attack() -> void:
-	if _attack_cd > 0.0 or _enemy_health == null or _enemy_health.is_dead():
-		return
-	if _target_selection == null or not _target_selection.is_selected("enemy.moss_guardian"):
-		_status.text = "Select the Guardian with right-click before attacking."
-		return
-	_attack_cd = 0.55
+	var skill: SkillDefinitionResource = _skill_catalog[skill_id] as SkillDefinitionResource
+	var active_spec: SkillDefinitionResource = _current_skill()
+	var reason: ActionRuntime.InterruptReason = ActionRuntime.InterruptReason.EVADE if skill.produces_evade_movement else ActionRuntime.InterruptReason.SKILL_REPLACE
 	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
-	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
-	_player.rotation.y = CombatTargeting.yaw_toward_point(player_position, enemy_position, _player.rotation.y)
-	var hit: bool = CombatTargeting.shape_hits_target(
-		player_position,
-		_player.rotation.y,
-		enemy_position,
-		0.35,
-		CombatTargeting.Shape.MELEE_SECTOR,
-		2.1,
-		deg_to_rad(55.0)
-	)
-	if hit:
-		_apply_enemy_damage(18.0)
+	var cursor: Variant = aim_override if aim_override is Vector2 else _mouse_ground_point()
+	var selected_position: Variant = null
+	if _target_selection != null and _target_selection.is_selected("enemy.moss_guardian") and _enemy_health != null and _enemy_health.is_alive():
+		selected_position = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+	var target_point: Vector2
+	var aim_direction: Vector2
+	if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED:
+		target_point = CombatTargeting.resolve_ground_target(player_position, cursor, skill.max_cast_range, _player.rotation.y)
+		aim_direction = CombatTargeting.normalize_planar(target_point - player_position)
+		if aim_direction == Vector2.ZERO:
+			aim_direction = CombatTargeting.yaw_to_direction(_player.rotation.y)
 	else:
-		_status.text = "Strike missed — face the target and move closer."
+		aim_direction = CombatTargeting.resolve_aim_direction(player_position, cursor, selected_position, _player.rotation.y)
+		target_point = player_position + aim_direction * skill.max_cast_range
+	var facing_yaw: float = CombatTargeting.direction_to_yaw(aim_direction, _player.rotation.y)
+	var committed: Dictionary = {"origin": player_position, "facing_yaw": facing_yaw, "target_point": target_point, "target_id": _target_selection.selected_target_id if _target_selection != null else ""}
+	var started: Dictionary = _action_runtime.try_begin_action(skill, active_spec, reason, committed)
+	if not bool(started.get("ok", false)):
+		_last_navigation_result = "Action unavailable: %s" % str(started.get("error", "unknown"))
+		return false
+	_player.rotation.y = facing_yaw
+	_movement.facing_yaw = facing_yaw
+	var policy: Dictionary = _action_runtime.movement_policy_for_phase(skill)
+	if int(policy["policy"]) == SkillDefinitionResource.MovementPolicy.STATIONARY_COMMITTED or int(policy["policy"]) == SkillDefinitionResource.MovementPolicy.MOVEMENT_PRODUCING:
+		_movement.stop()
+	return true
 
-func _cast_spell() -> void:
-	if _spell_cd > 0.0 or _enemy_health == null or _enemy_health.is_dead():
+func _current_skill() -> SkillDefinitionResource:
+	if _action_runtime == null or _action_runtime.active_skill_id.is_empty():
+		return null
+	return _skill_catalog.get(_action_runtime.active_skill_id) as SkillDefinitionResource
+
+func _resolve_skill_active(skill: SkillDefinitionResource) -> void:
+	if skill == null or _enemy_health == null or _enemy_health.is_dead():
 		return
-	if _target_selection == null or not _target_selection.is_selected("enemy.moss_guardian"):
-		_status.text = "Select a target before casting Arcane Bolt."
-		return
-	if _player.global_position.distance_to(_enemy.global_position) > 7.5:
-		_status.text = "Arcane Bolt target is out of range."
-		return
-	_spell_cd = 1.6
-	var orb: MeshInstance3D = _instance(_sphere(0.24, 9, 5), _m["magic"])
-	orb.position = _player.global_position + Vector3(0, 1.15, 0)
-	add_child(orb)
+	var committed: Dictionary = _action_runtime.committed_target
+	var origin: Vector2 = committed.get("origin", Vector2(_player.global_position.x, _player.global_position.z))
+	var facing_yaw: float = float(committed.get("facing_yaw", _player.rotation.y))
+	var strike_origin: Vector2 = committed.get("target_point", origin) if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED else origin
+	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+	var hit: bool = CombatTargeting.shape_hits_target(strike_origin, facing_yaw, enemy_position, 0.35, skill.shape, skill.shape_range, skill.shape_secondary)
+	if hit:
+		_apply_enemy_damage(skill.damage)
+	else:
+		_status.text = "%s missed." % skill.display_name
+	var cue_material: Material = _m["magic"] if skill.targeting == SkillDefinitionResource.Targeting.GROUND_TARGETED else _m["gold"]
+	var cue: MeshInstance3D = _instance(_torus(maxf(skill.shape_range, 0.25), maxf(skill.shape_range - 0.08, 0.17)), cue_material)
+	cue.position = _ground_point(strike_origin.x, strike_origin.y) + Vector3(0, 0.045, 0)
+	cue.rotation.y = facing_yaw
+	add_child(cue)
 	var tween: Tween = create_tween()
-	tween.tween_property(orb, "global_position", _enemy.global_position + Vector3(0, 1.25, 0), 0.28)
-	tween.tween_callback(_spell_hit)
-	tween.tween_callback(orb.queue_free)
-
-func _spell_hit() -> void:
-	if _enemy_health != null and _enemy_health.is_alive() and _target_selection.is_selected("enemy.moss_guardian"):
-		_apply_enemy_damage(32.0)
+	tween.tween_property(cue, "scale", Vector3(1.2, 1.0, 1.2), 0.16)
+	tween.tween_callback(cue.queue_free)
 
 func _apply_enemy_damage(amount: float) -> void:
 	if _enemy_health == null:

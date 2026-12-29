@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_obstacle_inflation_and_deterministic_path()
 	_test_click_clamping_and_unreachable_regions()
 	_test_movement_arrival_and_invalid_retarget()
+	_test_same_cell_path_uses_typed_waypoints()
 	_test_retarget_throttling_and_reversal()
 	print("M3 navigation tests: %d assertions, %d failures" % [_assertions, _failures])
 	quit(1 if _failures > 0 else 0)
@@ -98,6 +99,15 @@ func _test_movement_arrival_and_invalid_retarget() -> void:
 	_check(outcome == "arrived", "movement should complete within the bounded simulation")
 	_check(movement.phase == PlanarMovementState.Phase.IDLE and movement.position.is_equal_approx(Vector2(3, 0)), "arrival should snap exactly to destination and become idle")
 	_check(movement.current_speed == 0.0 and not movement.has_destination, "arrival should clear speed and destination state")
+
+
+func _test_same_cell_path_uses_typed_waypoints() -> void:
+	var grid: NavGrid2D = _grid()
+	var movement: PlanarMovementState = PlanarMovementState.new()
+	movement.initialize(Vector2.ZERO)
+	var result: String = movement.retarget(grid, Vector2(0.2, 0.2), false)
+	_check(result == "replanned", "same-cell click farther than arrival tolerance should produce a direct route")
+	_check(movement.waypoints.size() == 1 and movement.waypoints[0] == Vector2(0.2, 0.2), "same-cell direct path should be converted into typed Vector2 waypoints")
 
 func _test_retarget_throttling_and_reversal() -> void:
 	var grid := _grid()

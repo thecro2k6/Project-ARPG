@@ -1,7 +1,7 @@
 # Godot Migration Plan
 
 **Status:** Approved direction; M0, M1 and M2 accepted. M3 navigation and world traversal is in progress on `migration/godot-gdscript-warm-fantasy`.
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-29
 
 ## 1. Objective
 
@@ -106,9 +106,9 @@ Delivered in the first M3 implementation slice (2026-12-17):
 - `ZoneNavigationDefinitionResource` and `zone.benchmark_meadow` author the 32 m × 32 m test-zone bounds, 0.5 m cells, 0.45 m agent radius, 4 m click-clamp radius, tree footprints and waygate pillars. Deterministically generated benchmark rocks are added to the runtime bake.
 - The M1 scene now uses left-click point movement and hold-to-retarget; release preserves the last valid destination. Invalid/out-of-bounds samples do not replace a valid route. The amber destination marker is visible while moving and hidden on arrival.
 - Camera follow uses exponential smoothing, tracks the player's ground position and clamps the focus point to the zone's 8 m edge margin. Player movement is constrained by the authored navigation bounds.
-- M1 regression smoke now drives the click-movement runtime rather than the temporary WASD benchmark movement. M1 melee/spell demonstration remains local benchmark behavior and is not the M4 combat port.
+- M1 regression smoke now drives the click-movement runtime rather than the temporary WASD benchmark movement. M4/M5 action systems now drive the benchmark combat loop.
 
-**Executed evidence so far:** M3 navigation suite passes 53 assertions, 0 failures; combined M2 domain/persistence suite passes 224 assertions, 0 failures; M1/M3 scene smoke passes 0 failures, including movement, arrival, marker lifecycle and melee/spell regression. Godot 4.7.2 editor import and headless main-scene startup pass. Native mouse-driven playtest, held-cursor retarget feel, narrow-passage/obstacle traversal review and user acceptance are still pending.
+**Executed evidence so far:** M3 navigation suite passes 56 assertions, 0 failures; combined M2 domain/persistence suite passes 224 assertions, 0 failures; M1/M3/M4/M5 integrated scene smoke passes 0 failures, including movement, arrival, marker lifecycle, skill actions and combat regression. Godot 4.7.2 editor import and headless main-scene startup pass. Native mouse-driven playtest, held-cursor retarget feel, narrow-passage/obstacle traversal review and user acceptance are still pending.
 
 **Remaining M3 work:** verify the live native mouse ray projection and cursor-held retargeting on the GTX 970, inspect camera framing and marker readability, tune obstacle footprints against actual player clearance, and complete manual acceptance. Production UI input capture is not present yet; when UI is added, world movement clicks must be suppressed while the pointer is over interactive UI. Multi-zone transition lifecycle, checkpoint activation and scene swap remain in the campaign/world-progression milestone (M8); M3 provides zone bounds and navigation primitives, not a premature campaign transition runtime.
 
@@ -121,14 +121,26 @@ Delivered in the first M4 implementation slice (2026-12-29):
 - `CombatTargetSelection`: stable enemy ID selection with alive/targetable checks; selection itself cannot dispatch attacks.
 - `EnemyCombatRuntime`: idle/chase/telegraph/attack/recovery/return/dead lifecycle, bounded delta, leash handling, player-death handling and locked attack origin/yaw/shape at telegraph commitment; a strike can resolve only once and respects invulnerability.
 - `EnemyDefinitionResource` now authors retarget threshold and attack shape/range parameters with strict validation.
-- M1 benchmark uses explicit RMB target selection, Space directional melee and Q Arcane Bolt. Selection does not auto-attack. Enemy AI uses the navigation grid, committed non-homing telegraph, spatial hit validation, damage and delayed death presentation. Player/enemy health is no longer represented by ad-hoc float counters.
+- Benchmark uses explicit RMB target selection; selection does not auto-attack. The player action system (M5) now owns Basic Strike, Heavy Strike, Area Burst and Evade. Enemy AI uses the navigation grid, committed non-homing telegraph, spatial hit validation, damage and delayed death presentation. Player/enemy health is no longer represented by ad-hoc float counters.
 
-**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4 scene smoke passes, including explicit selection without damage, melee/spell damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 53 assertions remain passing. Editor import scan and headless main-scene startup pass.
+**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4/M5 scene smoke passes, including explicit selection without damage, skill damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 56 assertions remain passing. Editor import scan and headless main-scene startup pass.
 
 **Remaining M4 work:** native right-click selection, enemy chase/leash behavior and telegraph readability require a live GTX 970 playtest; convert the benchmark-only actor setup into reusable player/enemy scenes and connect authoritative combatant state to the wider runtime. Do not accept M4 until manual verification is recorded.
 
 ### M5 — Skills and combat identity
-Port skill data, spatial targeting, action phases, evade, interruption/cancellation policies, enemy telegraphs and combat readability.
+**State:** In Progress — baseline skill catalog, explicit action phases, per-phase movement policies, cancellation matrix, independent cooldowns, committed targeting and grid-validated Evade are implemented and integrated into the benchmark scene. Native action-feel acceptance remains pending.
+
+Delivered in the first M5 implementation slice (2026-12-29):
+- `SkillDefinitionResource` now authors target mode, circle/sector/capsule hit geometry, damage/range/resource cost, windup/active/recovery/cooldown, per-phase movement policies and speed multipliers, cooldown start semantics, explicit interruption matrix and Evade displacement/invulnerability policy.
+- `SkillCatalog` builds four validated Rust-parity baseline skills: Basic Strike, Heavy Strike, Area Burst and Evade.
+- `ActionRuntime` implements Idle/Windup/Active/Recovery/Interrupted/Completed, single-resolution Active entry, committed target snapshots, per-skill cooldowns, action-speed scaling, real-time cooldown progression, active-definition invalidation and per-phase cancellation rules.
+- `EvadeRuntime` plans continuous grid-safe displacement, stops before obstacles/bounds, validates every step, and keeps invulnerability explicit. Baseline Evade grants no automatic invulnerability.
+- Benchmark input: Space Basic Strike, 1 Heavy Strike, Q Area Burst, Shift Evade. Actions commit aim at initiation, stop/restrict movement by phase, resolve damage only on Active entry, and obey cooldown/interruption rules. Ground-targeted Area Burst uses a range-clamped committed point.
+- Fixed a typed-waypoint edge case in M3 movement: same-cell direct routes now convert untyped path results into `Array[Vector2]` safely.
+
+**Executed evidence so far:** M5 action/skill/evade suite passes 66 assertions, 0 failures; integrated scene smoke verifies all four skills, damage windows, movement lock during committed attacks, grid-safe Evade without automatic invulnerability, target selection without auto-attack and death lifecycle. M3 suite now includes same-cell path regression; M2/M3/M4 suites remain passing. Native keyboard/mouse combat feel and telegraph readability still require a GTX 970 playtest.
+
+**Remaining M5 work:** complete native review of action timings, movement cancellation, area targeting and Evade responsiveness; add production skill/effect presentation and broader multi-target combat coverage. Do not accept M5 before native review.
 
 ### M6 — Equipment, inventory and loot
 Port item identity, inventory/equipment transactions, affixes, deterministic weighted loot, pickup interaction and save/load behavior.

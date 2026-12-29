@@ -22,3 +22,7 @@ Place deterministic gameplay rules, value models, transactions and validation he
 - `CombatTargeting` resolves planar cursor/target aim and deterministic circle, sector and capsule hit geometry. Yaw zero faces Godot negative Z.
 - `EnemyCombatRuntime` owns deterministic idle/chase/telegraph/attack/recovery/return/dead transitions. Attack origin, yaw and geometry are committed when telegraphing begins and do not home after commitment.
 - `CombatTargetSelection` stores an explicit stable enemy ID only; selection does not dispatch attacks.
+
+- `ActionRuntime` owns the explicit skill phase machine, committed action target, per-phase cancellation rules and independent real-time cooldowns. It is scene-tree independent.
+- `SkillCatalog` provides the validated baseline Basic Strike, Heavy Strike, Area Burst and Evade definitions.
+- `EvadeRuntime` computes a continuous grid-validated displacement plan and advances it only through clear world segments; invulnerability is explicit and disabled in the baseline skill.
