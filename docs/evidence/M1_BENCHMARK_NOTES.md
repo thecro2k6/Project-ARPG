@@ -93,3 +93,10 @@ Acceptance evidence:
 - User acceptance: refined low-poly procedural benchmark accepted as the migration test runtime on 2026-12-15.
 
 **Explicitly outside M1 acceptance:** production-quality hand-painted art, final renderer selection, sustained performance certification, 1% low/frametime analysis, and 1080p/60 FPS certification. The 100 FPS capture is a short observation and must not be represented as a sustained result. These items remain deferred; they do not leave M1 in progress.
+
+
+## Follow-up native performance observation (2026-12-29)
+
+The user-reported native gameplay screenshot showed the on-screen FPS reading pegged at **100 FPS**. This is consistent with both recorded M1 GTX 970 / Vulkan Forward+ captures, which also reported 100 FPS at 1280×720 before and after the procedural refinement. The evidence therefore supports the statement that the benchmark reached its apparent 100 FPS ceiling on the GTX 970; performance should not be described as wholly unverified.
+
+This screenshot observation does not establish how long the frame rate remained at the ceiling, nor does it provide a frametime distribution, 1% lows, GPU utilization, or a 1080p result. Extended profiling in representative multi-zone gameplay remains a separate performance-certification task. Renderer selection also remains open; the existing 100 FPS observations are for Vulkan 1.4 / Forward+ only.

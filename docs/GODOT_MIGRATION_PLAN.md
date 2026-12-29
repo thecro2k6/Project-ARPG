@@ -1,13 +1,13 @@
 # Godot Migration Plan
 
-**Status:** Approved direction; M0, M1 and M2 accepted. M3 navigation and world traversal is in progress on `migration/godot-gdscript-warm-fantasy`.
+**Status:** Approved direction; M0–M2 accepted; M3–M9 feature implementation delivered and automated-test verified. M10 native acceptance/stabilization is in progress on `migration/godot-gdscript-warm-fantasy`.
 **Last updated:** 2026-12-29
 
 ## 1. Objective
 
 Replace the Rust/Bevy game runtime with a Godot 4.7.2 Standard project implemented in statically typed GDScript 2.0, while preserving approved gameplay contracts, deterministic rules, data integrity and save semantics. Establish the warm-fantasy hand-painted 3D visual benchmark before large-scale asset production or broad runtime porting.
 
-This is a staged migration, not a claim that the existing Rust phases are complete in Godot.
+The gameplay feature port is implemented through M9. This does not yet establish full native functional parity or formal migration acceptance; M10 is reserved for native defect correction and acceptance.
 
 ## 2. Source-of-truth hierarchy
 
@@ -34,7 +34,7 @@ If the Rust implementation conflicts with an approved decision or phase contract
 - Do not rely on APIs or behavior introduced after Godot 4.7.2.
 - Godot **4.8 Standard** may be evaluated near project completion. Evaluate it on a separate branch, record the exact version, verify project import and all scenes/scripts, run the complete regression suite, and compare rendering/performance before approving the upgrade.
 - Do not upgrade the project baseline mid-migration merely because a newer patch or minor release is available.
-- Renderer selection remains deferred until a representative production-quality scene can be benchmarked on the GTX 970.
+- Native M1 benchmark evidence on GTX 970 / Vulkan Forward+ recorded 100 FPS at 1280×720 in both initial and refined captures; the latest user-reported runtime screenshot also showed FPS pegged at 100. Treat this as demonstrated benchmark performance at the observed ceiling, not sustained frametime/1% low or 1080p certification. Renderer selection remains open pending a representative scene and visual/performance comparison.
 
 ## 5. Porting principles
 
@@ -86,7 +86,7 @@ The accepted M1 benchmark established a rolling meadow base with 90 coloured Mul
 
 Acceptance boundary and deferred work: the user accepted the refined low-poly scene as adequate for the migration test runtime. This is not approval of final hand-painted production art. Directional shadows remain disabled pending quality tuning; terrain/water/material treatment, production character silhouettes, animation, authoritative combat integration and navigation remain future work. Enemy timing and damage are benchmark-only local behavior, not the migrated combat domain.
 
-The GTX 970 captures provide preliminary short-run observations only (100 FPS at capture); they are not sustained performance certification, 1% low measurements, or proof of a 1080p/60 FPS target. Renderer selection and sustained profiling are deferred engineering decisions, not outstanding M1 acceptance criteria. M1 is complete within its explicitly limited benchmark scope.
+The GTX 970 captures provide positive native short-run benchmark evidence (100 FPS at capture), reinforced by the latest user-reported runtime screenshot showing the FPS pegged at 100. This demonstrates the benchmark reaching its apparent 100 FPS ceiling; it is not a sustained frametime/1% low study or proof of 1080p/60 FPS in representative production scenes. Renderer selection and extended profiling are deferred engineering decisions, not outstanding M1 acceptance criteria. M1 is complete within its explicitly limited benchmark scope.
 
 ### M2 — Domain, content and persistence foundation
 **State:** Accepted — user accepted the verified M2 foundation on 2026-12-16. The foundation implements stable ID parsing, common Resource headers, deterministic validation, fail-closed stable-ID catalog lookup, bit-compatible SplitMix64/encounter seed derivation, typed gameplay payload v1, typed SaveStore read/write, 17 authored Resource families, deterministic `.tres`/`.res` discovery, cross-catalog validation, detached catalog-validated restore candidates and a revision-checked all-or-nothing domain restore commit.
@@ -223,3 +223,16 @@ Project ARPG uses Blender and GLB/glTF for engine-ready 3D assets. ComfyUI may g
 - Integrate the domain restore commit with scene/runtime projection without partial Node mutation; port remaining gameplay domain primitives; and verify persistence on export/platform targets. Rust RON import is explicitly excluded.
 - Exact camera projection/angle and sustained performance budgets during later production profiling; M1 benchmark acceptance does not certify them.
 - Godot 4.8 upgrade evaluation near completion; no upgrade is authorized or assumed before the compatibility gate.
+
+
+## M10 — Native gameplay acceptance and stabilization (2026-12-29)
+
+**State:** In progress — native playtesting confirms a working initial-area gameplay loop but exposed blocking zone-transition and post-transition persistence failures.
+
+Confirmed native behavior: game launches and runs; initial-area enemy combat/defeat works; quick save/load works in the initial area; inventory, equipment equip/unequip, loot collection, Character and Passive panels, passive allocation and zone-transition activation work.
+
+Blocking findings: player movement stops after a zone transition; a save/load attempt after transition hangs and eventually crashes/exits the debug game session while the editor remains open. Their relationship is unknown and must be established by tracing evidence. Character attribute `+` control is clipped, Passive panel text overflows, top control instructions are clipped, and no anvil is placed in the playable environment for crafting acceptance. Boss and Echo replay native acceptance remain outstanding.
+
+**Performance evidence:** M1 native GTX 970 / Vulkan Forward+ captures at 1280×720 both recorded 100 FPS; the latest user-reported native screenshot also showed 100 FPS pegged. This is demonstrated benchmark performance, not wholly unverified performance. Sustained frametime/1% low analysis, representative larger-scene profiling, renderer comparison and 1080p certification remain open.
+
+**M10 exit:** correct the blocking defects, provide a playable anvil/crafting test, complete the native M3–M9 acceptance matrix, verify cross-zone/session persistence and record the evidence.

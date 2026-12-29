@@ -10,3 +10,6 @@ coverage/
 # Rust / Cargo game workspace
 /game/target/
 **/*.rs.bk
+
+# Local Godot debugger screenshots; promote curated captures to docs/evidence/
+/Errors/

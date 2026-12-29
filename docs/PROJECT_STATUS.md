@@ -2,9 +2,9 @@
 
 **As of:** 2026-12-29
 
-**Current milestone:** M9 — Boss, crafting and Echo replay (**automated implementation verified; native acceptance pending**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**.
+**Current milestone:** M10 — Native Gameplay Acceptance and Stabilization (**in progress; blocking defects identified**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**. M3–M9 implementation is complete through the current migration scope and automated-test verified; native acceptance is not complete.
 
-> **Migration status notice:** Historical Rust/Bevy implementation and verification notes below describe the former runtime and are not current Godot acceptance evidence. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. The M0–M9 gameplay and domain port is implemented and automated-test verified. M0–M2 are accepted; M3–M9 await native interaction/visual acceptance. Rust RON persistence/import is excluded.
+> **Migration status notice:** Historical Rust/Bevy implementation and verification notes below describe the former runtime and are not current Godot acceptance evidence. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. Gameplay feature ports M0–M9 are implemented; this is not yet full functional parity or migration acceptance. Native playtesting has found a zone-transition movement failure, a save/load crash after transition and UI layout defects. Rust RON persistence/import is excluded.
 
 ## M3–M9 implementation update — 2026-12-29
 
@@ -16,25 +16,30 @@
 - M8 campaign: Eldersong multi-zone campaign, zone navigation/transitions, objective DAG, encounter spawn IDs/sequential waves, checkpoints/location triggers, idempotent rewards, death recovery, and integrated save/restore projection.
 - M9: Obsidian Warden boss phases and authored attacks, first-clear reward, Wayfarer’s Anvil tempering recipe/station, Echo altar replay entry economy, deterministic run IDs/seeds, replay boss modifiers, active-run save/resume, exactly-once replay rewards and replay loot.
 - Verification: core/persistence 225, navigation 56, combat 56, action 66, items 103, progression 59, campaign 78, save/runtime 30, M9 63 assertions; all 0 failures. M1–M9 benchmark smoke and M9 scene integration smoke pass; Godot editor import, headless startup and `git diff --check` pass.
-- Native user playtest, sustained GTX 970 performance certification, renderer selection and export-target persistence verification remain pending. Legacy Rust source remains temporarily for reference and content-parity audit; it is approximately 2 MB and is not a practical disk-space recovery target.
+- Native user playtest (M10) has confirmed initial-area combat, quick save/load, inventory/equipment, loot, Character and Passive panels, passive allocation and zone-transition activation. After transition, player movement fails; a subsequent save/load attempt hangs and eventually crashes the debug game session. Character attribute controls are clipped, Passive panel text overflows, top control instructions are clipped, and no anvil is present in the playable environment for crafting acceptance. These defects require diagnosis/correction before acceptance.
+- **GTX 970 performance evidence:** native M1 captures at 1280×720 recorded 100 FPS on Vulkan 1.4 / Forward+, both before and after refinement. The refined capture recorded ~91.8 MiB Godot-reported video memory, 275 draw calls, 481 render objects and 36,236 primitives. The latest user-reported native screenshot also showed the FPS pegged at 100, consistent with the benchmark captures and an apparent 100 FPS ceiling. This is demonstrated benchmark performance, not an unverified result. Extended-duration frametime/1% low and representative larger-scene profiling remain outstanding; renderer selection and 1080p/60 FPS certification are separate open gates.
+- Legacy Rust source remains temporarily for reference and content-parity audit; it is approximately 2 MB and is not a practical disk-space recovery target.
 
 ## Current project direction
 
-- Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
+- Engine/language: Godot 4.7.2 Standard + statically typed GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- Migration state: M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are accepted. M3–M9 implementation is automated-test verified; native acceptance remains pending. M3 includes: deterministic 2D grid A*, obstacle inflation, connected-component reachability, click clamping, path smoothing, scalar-speed click-to-move, held retarget throttling, authored benchmark-zone bounds/obstacles and camera edge-clamped follow are implemented. M3 navigation tests pass 56 assertions, 0 failures; native mouse interaction and user acceptance remain pending. M4 is in progress: validated health/damage, explicit stable-ID target selection, planar circle/sector/capsule targeting, committed enemy telegraph lifecycle, leash/return behavior and benchmark scene combat integration are implemented. M4 combat tests pass 56 assertions, 0 failures; integrated scene smoke verifies target selection does not auto-attack, committed melee/area damage, lethal death transition and death presentation. M5 adds four validated baseline skills, action phases, per-phase movement policies, interruption matrix, independent cooldowns and grid-safe Evade; M5 tests pass 66 assertions, 0 failures. M6–M8 are detailed in the implementation update above. Native mouse/keyboard timings, inventory/equipment, progression panels, three-zone traversal, checkpoint recovery and save/load behavior remain pending. M2's combined domain/persistence runner continues to pass 224 assertions, 0 failures. M2 includes stable-ID/catalog validation, Rust-compatible deterministic RNG, typed gameplay save DTOs and a versioned Godot JSON save foundation; Rust RON import is explicitly out of scope. `GameSaveProjection` now covers migrated inventory/equipment/progression/campaign/player state; M9 boss/crafting/replay projection is implemented and covered by the M9 scene integration smoke; export/platform persistence verification remains outstanding.
-- Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
+- Migration: gameplay feature implementation is delivered through M9. M0–M2 are accepted; M3–M9 automated verification passes, but M10 native acceptance is in progress and blocked by post-transition movement/save-load defects and UI issues.
+- Performance: native GTX 970 / Vulkan Forward+ benchmark captures at 1280×720 recorded 100 FPS, and the latest user-reported runtime screenshot showed the FPS pegged at 100. This is demonstrated benchmark performance; extended frametime/1% low profiling, representative-scene profiling, renderer selection and 1080p certification remain separate gates.
+- Legacy Rust/Bevy source under `/game`: temporary read-only reference pending parity review and explicit archival/removal approval. Rust RON import is excluded.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
-- Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
-- Hardware constraint: GTX 970 4 GB VRAM / 16 GB system RAM; 1080p/60 FPS is a provisional target requiring measurement.
-- Existing gameplay phase specifications remain migration requirements, but engine-specific Rust/Bevy instructions must be translated before use.
+- Asset production: Blender + GLB/glTF and free/local ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency.
+- Hardware reference: GTX 970 4 GB VRAM / 16 GB RAM.
+- Content parity: legacy authored content was adapted to Eldermere/Eldersong; strict one-to-one legacy content-ID parity is not the target.
 
 ## Immediate next steps
 
-1. Complete M3–M8 native GTX 970 playtests: click movement/retarget/obstacles/camera, target selection, enemy telegraphs, action timing/cancellation, Evade, inventory UI, equipment swaps, loot pickup, full-inventory behavior, progression panels, passive allocation, three-zone transitions, checkpoint respawn and F5/F9 save/load. Resolve findings and record acceptance.
-2. Complete M8 native acceptance and export-target persistence verification.
-3. Begin M9 boss, crafting and replay ports using the accepted M2 typed save foundation and current `GameSaveProjection`.
-4. Keep the root workbench separate; defer sustained GTX 970 profiling, renderer selection and production-art refinement to later gates.
+1. Diagnose and fix player movement after zone transition.
+2. Diagnose and fix the post-transition save/load hang/crash; establish whether it shares a cause with movement failure.
+3. Correct Character attribute control clipping, Passive panel text overflow and clipped control instructions.
+4. Place an anvil in a playable test zone and complete native crafting acceptance.
+5. Complete native acceptance of navigation, combat, skills, inventory/equipment/loot, progression, campaign/checkpoints, boss, crafting and Echo replay.
+6. Verify export-target persistence and extend GTX 970 performance profiling; retain the observed 100 FPS benchmark result as evidence.
 
 # Project Status
 

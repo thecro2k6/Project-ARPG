@@ -1,61 +1,37 @@
 # Development Roadmap
 
-**Status:** Rebased for Godot migration  
-**Last updated:** 2026-12-14
+**Status:** Godot migration feature implementation complete through M9; M10 native acceptance and stabilization in progress
+**Last updated:** 2026-12-29
 
 ## Current execution state
 
-**Current milestone: Godot migration bootstrap and visual benchmark — Not started.**
+**Current milestone: M10 — Native Gameplay Acceptance and Stabilization.** M0, M1 and M2 are accepted. M3–M9 gameplay feature implementations are present and automated-test verified, but native functional acceptance is not complete.
 
-The previous Rust/Bevy Phase 0–7 implementation is retained as a reference snapshot. It is not the active target runtime and its phase status does not transfer to Godot. No Godot phase is accepted until its own source, tests and required runtime evidence exist.
+The native GTX 970 benchmark has demonstrated approximately 100 FPS: both M1 Vulkan Forward+ captures at 1280×720 recorded 100 FPS, and the latest user-reported runtime screenshot showed the FPS pegged at 100. This is a positive observed benchmark result, likely at the current 100 FPS ceiling. It is not a sustained frametime/1% low study or a 1080p certification.
 
-See [Godot Migration Plan](GODOT_MIGRATION_PLAN.md), [Project Status](PROJECT_STATUS.md) and [Decision Log](DECISIONS.md).
+The current native acceptance blockers are player movement failing after a zone transition and a save/load attempt after transition hanging and eventually crashing the debug game session. Character attribute controls and other UI text are clipped/overflowing, and the playable environment has no anvil for native crafting acceptance. Resolve these before adding more gameplay features.
+
+See [Godot Migration Plan](GODOT_MIGRATION_PLAN.md), [Project Status](PROJECT_STATUS.md) and [Migration Ledger](MIGRATION_LEDGER.md).
 
 ## Migration workstream
 
-### M0 — Repository and Godot bootstrap
-- Inspect current repository and available disk/tooling before creating project files.
-- Establish a clean Godot 4.7 GDScript project (not .NET/C#).
-- Pin/document the exact compatible Godot 4.7 patch.
-- Establish project settings, input map, scene conventions, typed GDScript standards and headless validation.
-- Keep /game Rust and root workbench untouched.
-- Add a migration status ledger mapping every existing gameplay requirement to Godot implementation and evidence.
+M0–M9 implementation scope is delivered in Godot 4.7.2 Standard/GDScript 2.0. Rust RON import is excluded; the legacy Rust workspace remains a temporary reference pending parity review and explicit archival/removal approval. The former Rust campaign/content has been adapted to the approved Eldermere warm-fantasy direction, so strict legacy content-ID parity is not the acceptance target.
 
-### M1 — Visual benchmark and art foundation
-- Build a small isometric forest clearing with terrain, trees, rocks, flowers and ancient stonework.
-- Add one playable character placeholder, one enemy placeholder, one basic attack and one magical ability.
-- Establish camera projection/angle/zoom, lighting, shadows, material response, texture import settings and colour grading.
-- Use original or legally usable temporary assets; do not block the scene on final production assets.
-- Measure performance on the GTX 970 target where possible.
-- Obtain visual approval before expanding environment and character production.
+### M10 — Native Gameplay Acceptance and Stabilization (current)
+1. Diagnose and fix movement loss after zone transition.
+2. Diagnose and fix save/load hang/crash after transition; test save/restore across zones and sessions.
+3. Correct Character panel attribute control clipping, Passive panel text overflow and clipped control instructions.
+4. Add an anvil to a playable environment and exercise the crafting flow.
+5. Complete native acceptance for navigation, combat, skills, inventory/equipment/loot, progression, campaign/checkpoints, boss, crafting and Echo replay.
+6. Record acceptance evidence and regressions; do not mark features accepted based on automated tests alone.
 
-### M2 — Domain, content and persistence foundation
-Port stable IDs, typed domain models, validation and deterministic primitives. Establish Godot Resource schemas/catalog loading and fail-closed validation. Establish versioned save DTOs, atomic writes and explicit migrations; test before connecting UI/runtime.
+### Subsequent production gates
+- **Rendering/performance:** retain the demonstrated 100 FPS GTX 970 benchmark observation; collect extended frametime/1% low data in representative scenes, certify the 1080p/60 FPS target, and compare Forward+, Mobile and Compatibility only against agreed visual criteria.
+- **Vertical slice:** production-quality forest/settlement or ruin, animated hero, multiple enemies, complete encounter/quest/loot loop, polished UI, audio and atmosphere.
+- **Asset pipeline:** repeatable free asset specification, generation, validation, licensing/provenance, GLB/glTF integration, optimization and acceptance.
+- **World/content production:** resolve Eldermere geography and build regions/zones, quests, enemies, equipment, dungeons and bosses.
+- **Release preparation:** export-target persistence, save integrity, performance, accessibility, packaging, license audit and QA.
 
-### M3 — Player, camera and navigation
-Port click-to-move, deterministic grid A*, obstacle handling, path smoothing/waypoint following and camera follow/clamping. Preserve retargeting, walkability, no-corner-cutting and deterministic tie-break contracts. Validate scene collision and ground picking.
+## Migration completion rule
 
-### M4 — Combat and enemy foundation
-Port explicit action requests, health/damage, enemy lifecycle and readable feedback. Target selection must not auto-attack. Preserve movement/action coexistence and active evade semantics.
-
-### M5 — Skills and combat identity
-Port skill definitions, spatial targeting, action phases, interruption/cancellation policies, cooldowns/resources as specified, and enemy telegraphs. Validate readable combat at the isometric camera scale.
-
-### M6 — Equipment, inventory and loot
-Port item identity, inventory/equipment transactions, affix rules, deterministic weighted loot and pickup interactions. Verify atomic failure behavior and no item duplication/loss.
-
-### M7 — Character progression
-Port XP/leveling, attributes, passive graph, stat aggregation, respec constraints and persistence.
-
-### M8 — Campaign and world progression
-Port zone topology/transitions, encounters, objectives, checkpoints, death recovery and idempotent rewards.
-
-### M9 — Boss, crafting and replay
-Port boss phase/attack state machine, committed telegraphs, first-clear reward, station-gated crafting and Echo replay economy. Implement durable replay state/reconstruction or retain explicit save restrictions until safe reconstruction is proven.
-
-### M10 — Polish, optimization and release
-Complete visual/audio/UI polish, accessibility, performance profiling, asset/license audit, save integrity, packaging and release validation.
-
-## Phase exit rule
-
-A migration milestone is complete only when its Godot implementation exists, automated tests and content validation pass, required native/manual acceptance checks are executed, and documentation records evidence and limitations. Do not mark former Rust phases as Godot-complete. PC-only checks may remain pending while source work continues, but must be labelled not run/not verified.
+The feature port is implemented through M9. The Rust-to-Godot migration is not formally accepted until M10 defects are corrected and required native gameplay scenarios pass. Production-art, expanded-content and release gates are subsequent game-production work, not evidence that the gameplay feature port was never implemented.
