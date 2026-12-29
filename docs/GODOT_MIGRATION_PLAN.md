@@ -113,7 +113,19 @@ Delivered in the first M3 implementation slice (2026-12-17):
 **Remaining M3 work:** verify the live native mouse ray projection and cursor-held retargeting on the GTX 970, inspect camera framing and marker readability, tune obstacle footprints against actual player clearance, and complete manual acceptance. Production UI input capture is not present yet; when UI is added, world movement clicks must be suppressed while the pointer is over interactive UI. Multi-zone transition lifecycle, checkpoint activation and scene swap remain in the campaign/world-progression milestone (M8); M3 provides zone bounds and navigation primitives, not a premature campaign transition runtime.
 
 ### M4 — Combat and enemy foundation
-Port health, damage, explicit player actions, target selection, enemy lifecycle, feedback and baseline enemy behavior. Selection must never auto-attack.
+**State:** In Progress — core health/damage, planar target geometry, explicit target selection and committed enemy telegraph lifecycle are ported; benchmark scene integration and automated regression are implemented. Broader production combatant scenes, richer hit/death presentation and native user acceptance remain.
+
+Delivered in the first M4 implementation slice (2026-12-29):
+- `CombatHealth`: validated finite positive maximum/current bounds, explicit invalid/zero/applied/already-dead damage outcomes, exactly one alive-to-dead edge, no implicit healing when maximum health changes, explicit full restore.
+- `CombatTargeting`: cursor/selected-target aim priority, ground-target range clamp, Godot -Z yaw convention and deterministic circle/sector/capsule hit geometry.
+- `CombatTargetSelection`: stable enemy ID selection with alive/targetable checks; selection itself cannot dispatch attacks.
+- `EnemyCombatRuntime`: idle/chase/telegraph/attack/recovery/return/dead lifecycle, bounded delta, leash handling, player-death handling and locked attack origin/yaw/shape at telegraph commitment; a strike can resolve only once and respects invulnerability.
+- `EnemyDefinitionResource` now authors retarget threshold and attack shape/range parameters with strict validation.
+- M1 benchmark uses explicit RMB target selection, Space directional melee and Q Arcane Bolt. Selection does not auto-attack. Enemy AI uses the navigation grid, committed non-homing telegraph, spatial hit validation, damage and delayed death presentation. Player/enemy health is no longer represented by ad-hoc float counters.
+
+**Executed evidence so far:** M4 combat domain suite passes 56 assertions, 0 failures; integrated M1/M3/M4 scene smoke passes, including explicit selection without damage, melee/spell damage, lethal damage, dead-state transition, target clearing and death presentation. M2 224 assertions and M3 53 assertions remain passing. Editor import scan and headless main-scene startup pass.
+
+**Remaining M4 work:** native right-click selection, enemy chase/leash behavior and telegraph readability require a live GTX 970 playtest; convert the benchmark-only actor setup into reusable player/enemy scenes and connect authoritative combatant state to the wider runtime. Do not accept M4 until manual verification is recorded.
 
 ### M5 — Skills and combat identity
 Port skill data, spatial targeting, action phases, evade, interruption/cancellation policies, enemy telegraphs and combat readability.

@@ -3,6 +3,10 @@ extends Node3D
 
 const NavGrid2D = preload("res://scripts/domain/nav_grid_2d.gd")
 const PlanarMovementState = preload("res://scripts/domain/planar_movement_state.gd")
+const CombatHealth = preload("res://scripts/domain/combat_health.gd")
+const CombatTargeting = preload("res://scripts/domain/combat_targeting.gd")
+const EnemyCombatRuntime = preload("res://scripts/domain/enemy_combat_runtime.gd")
+const CombatTargetSelection = preload("res://scripts/domain/combat_target_selection.gd")
 const BENCHMARK_ZONE: ZoneDefinitionResource = preload("res://resources/zones/benchmark_meadow_zone.tres")
 const CAMERA_EDGE_MARGIN: float = 8.0
 
@@ -19,13 +23,17 @@ var _camera: Camera3D
 var _telegraph: MeshInstance3D
 var _hud: Label
 var _status: Label
-var _player_hp: float = 100.0
-var _enemy_hp: float = 100.0
+var _player_health: CombatHealth
+var _enemy_health: CombatHealth
+var _enemy_definition: EnemyDefinitionResource
+var _enemy_runtime: EnemyCombatRuntime
+var _enemy_movement: PlanarMovementState
+var _target_selection: CombatTargetSelection
 var _attack_cd: float = 0.0
 var _spell_cd: float = 0.0
-var _enemy_cd: float = 2.0
-var _telegraph_time: float = 0.0
-var _telegraph_active: bool = false
+var _enemy_death_time: float = 0.0
+var _enemy_death_started: bool = false
+var _selection_ring: MeshInstance3D
 var _samples: Array[float] = []
 var _nav_grid: NavGrid2D
 var _movement: PlanarMovementState
@@ -49,6 +57,7 @@ func _ready() -> void:
 	_setup_player()
 	_setup_navigation()
 	_setup_enemy()
+	_target_selection = CombatTargetSelection.new()
 	_setup_camera()
 	_setup_hud()
 	print("M1 procedural warm-fantasy benchmark ready")
@@ -325,6 +334,11 @@ func _setup_ruins_and_stones() -> void:
 		_runtime_obstacles.append({"kind": "circle", "center": Vector2(p.x, p.z), "radius": maxf(rock.scale.x, rock.scale.z) * 0.5})
 
 func _setup_player() -> void:
+	var health_result: Dictionary = CombatHealth.create(100.0)
+	if not bool(health_result.get("ok", false)):
+		push_error("M4 player health configuration is invalid")
+		return
+	_player_health = health_result["health"] as CombatHealth
 	_player = CharacterBody3D.new()
 	_player.name = "Player"
 	_player.position = Vector3(-2, 0, 0)
@@ -355,6 +369,37 @@ func _setup_player() -> void:
 	_player.add_child(sword)
 
 func _setup_enemy() -> void:
+	_enemy_definition = EnemyDefinitionResource.new()
+	_enemy_definition.content_id = "enemy.moss_guardian"
+	_enemy_definition.display_name = "Moss Guardian"
+	_enemy_definition.max_health = 100.0
+	_enemy_definition.move_speed = 2.4
+	_enemy_definition.aggro_radius = 9.0
+	_enemy_definition.leash_radius = 18.0
+	_enemy_definition.retarget_threshold = 0.75
+	_enemy_definition.trigger_range = 2.0
+	_enemy_definition.damage = 12.0
+	_enemy_definition.telegraph_seconds = 0.9
+	_enemy_definition.active_seconds = 0.12
+	_enemy_definition.recovery_seconds = 0.45
+	_enemy_definition.cooldown_seconds = 1.4
+	_enemy_definition.attack_shape = CombatTargeting.Shape.MELEE_SECTOR
+	_enemy_definition.attack_range = 2.7
+	_enemy_definition.attack_secondary = deg_to_rad(55.0)
+	_enemy_definition.xp_reward = 60
+	if not _enemy_definition.validate().is_empty():
+		push_error("M4 enemy definition failed validation: %s" % str(_enemy_definition.validate()))
+		return
+	var health_result: Dictionary = CombatHealth.create(_enemy_definition.max_health)
+	if not bool(health_result.get("ok", false)):
+		push_error("M4 enemy health configuration is invalid")
+		return
+	_enemy_health = health_result["health"] as CombatHealth
+	_enemy_runtime = EnemyCombatRuntime.new()
+	_enemy_runtime.initialize(Vector2(3.5, 0.0), _enemy_definition.attack_shape, _enemy_definition.attack_range, _enemy_definition.attack_secondary)
+	_enemy_movement = PlanarMovementState.new()
+	_enemy_movement.initialize(Vector2(3.5, 0.0))
+	_enemy_movement.movement_speed_multiplier = _enemy_definition.move_speed / PlanarMovementState.BASE_SPEED
 	_enemy = Node3D.new()
 	_enemy.name = "MossGuardian"
 	_enemy.position = Vector3(3.5, 0, 0)
@@ -378,6 +423,10 @@ func _setup_enemy() -> void:
 	_telegraph.rotation_degrees.x = 0
 	_telegraph.visible = false
 	_enemy.add_child(_telegraph)
+	_selection_ring = _instance(_torus(0.78, 0.70), _m["gold"])
+	_selection_ring.position.y = 0.025
+	_selection_ring.visible = false
+	_enemy.add_child(_selection_ring)
 
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
@@ -424,7 +473,6 @@ func _setup_hud() -> void:
 func _process(delta: float) -> void:
 	_attack_cd = maxf(0, _attack_cd - delta)
 	_spell_cd = maxf(0, _spell_cd - delta)
-	_enemy_cd = maxf(0, _enemy_cd - delta)
 	_update_enemy(delta)
 	_update_camera(delta)
 	_samples.append(delta)
@@ -434,10 +482,14 @@ func _process(delta: float) -> void:
 	for sample: float in _samples:
 		average += sample
 	average /= maxf(1.0, float(_samples.size()))
-	_hud.text = "PROJECT ARPG  |  M3 NAVIGATION\nLMB Move / Hold to retarget    SPACE Strike    Q Arcane Bolt"
-	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nNavigation: %s" % [roundi(_player_hp), roundi(_enemy_hp), 1.0 / maxf(average, 0.0001), _last_navigation_result]
-	if _enemy_hp <= 0:
+	_hud.text = "PROJECT ARPG  |  M4 COMBAT + M3 NAVIGATION\nLMB Move / Hold to retarget    RMB Select    SPACE Strike    Q Arcane Bolt"
+	var player_hp: float = _player_health.current if _player_health != null else 0.0
+	var enemy_hp: float = _enemy_health.current if _enemy_health != null else 0.0
+	_status.text = "Player  %d / 100     Guardian  %d / 100     %.0f FPS\nTarget: %s   Navigation: %s" % [roundi(player_hp), roundi(enemy_hp), 1.0 / maxf(average, 0.0001), _target_selection.selected_target_id if _target_selection != null and _target_selection.has_selection() else "None", _last_navigation_result]
+	if _enemy_health != null and _enemy_health.is_dead():
 		_status.text += "\nGuardian defeated — encounter complete."
+	if _player_health != null and _player_health.is_dead():
+		_status.text += "\nYou have fallen."
 
 func _setup_navigation() -> void:
 	_nav_grid = NavGrid2D.new()
@@ -478,11 +530,14 @@ func _notification(what: int) -> void:
 		_move_button_held = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
-		_move_button_held = mouse_event.pressed
-		if mouse_event.pressed:
-			_request_mouse_move(false)
+		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			_move_button_held = mouse_event.pressed
+			if mouse_event.pressed:
+				_request_mouse_move(false)
+		elif mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
+			_request_target_selection()
 
 func _request_mouse_move(held: bool) -> void:
 	if _movement == null or _nav_grid == null:
@@ -540,18 +595,57 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("arcane_bolt"):
 		_cast_spell()
 
+func _request_target_selection() -> void:
+	if _enemy == null or _enemy_health == null or _target_selection == null:
+		return
+	var point: Variant = _mouse_ground_point()
+	if point is Vector2 and (point as Vector2).distance_to(Vector2(_enemy.global_position.x, _enemy.global_position.z)) <= 1.2:
+		_select_enemy()
+	else:
+		_target_selection.clear()
+		if _selection_ring != null:
+			_selection_ring.visible = false
+
+func _select_enemy() -> bool:
+	if _enemy_health == null or _target_selection == null:
+		return false
+	var selected: bool = _target_selection.select("enemy.moss_guardian", _enemy_health.is_alive(), _enemy.visible)
+	if _selection_ring != null:
+		_selection_ring.visible = selected
+	return selected
+
 func _basic_attack() -> void:
-	if _attack_cd > 0 or _enemy_hp <= 0:
+	if _attack_cd > 0.0 or _enemy_health == null or _enemy_health.is_dead():
+		return
+	if _target_selection == null or not _target_selection.is_selected("enemy.moss_guardian"):
+		_status.text = "Select the Guardian with right-click before attacking."
 		return
 	_attack_cd = 0.55
-	if _player.global_position.distance_to(_enemy.global_position) <= 2.7:
-		_enemy_hp = maxf(0, _enemy_hp - 18)
-		_hit_flash()
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+	_player.rotation.y = CombatTargeting.yaw_toward_point(player_position, enemy_position, _player.rotation.y)
+	var hit: bool = CombatTargeting.shape_hits_target(
+		player_position,
+		_player.rotation.y,
+		enemy_position,
+		0.35,
+		CombatTargeting.Shape.MELEE_SECTOR,
+		2.1,
+		deg_to_rad(55.0)
+	)
+	if hit:
+		_apply_enemy_damage(18.0)
 	else:
-		_status.text = "Strike missed — move closer."
+		_status.text = "Strike missed — face the target and move closer."
 
 func _cast_spell() -> void:
-	if _spell_cd > 0 or _enemy_hp <= 0:
+	if _spell_cd > 0.0 or _enemy_health == null or _enemy_health.is_dead():
+		return
+	if _target_selection == null or not _target_selection.is_selected("enemy.moss_guardian"):
+		_status.text = "Select a target before casting Arcane Bolt."
+		return
+	if _player.global_position.distance_to(_enemy.global_position) > 7.5:
+		_status.text = "Arcane Bolt target is out of range."
 		return
 	_spell_cd = 1.6
 	var orb: MeshInstance3D = _instance(_sphere(0.24, 9, 5), _m["magic"])
@@ -563,13 +657,28 @@ func _cast_spell() -> void:
 	tween.tween_callback(orb.queue_free)
 
 func _spell_hit() -> void:
-	if _enemy_hp > 0:
-		_enemy_hp = maxf(0, _enemy_hp - 32)
-		_hit_flash()
+	if _enemy_health != null and _enemy_health.is_alive() and _target_selection.is_selected("enemy.moss_guardian"):
+		_apply_enemy_damage(32.0)
+
+func _apply_enemy_damage(amount: float) -> void:
+	if _enemy_health == null:
+		return
+	var outcome: Dictionary = _enemy_health.apply_damage(amount)
+	if outcome["status"] != CombatHealth.STATUS_APPLIED:
+		return
+	_hit_flash()
+	if bool(outcome["became_dead"]):
+		_enemy_runtime.mark_dead()
+		_enemy_movement.stop()
+		_telegraph.visible = false
+		_enemy_death_started = true
+		_enemy_death_time = 0.0
+		_target_selection.clear()
+		if _selection_ring != null:
+			_selection_ring.visible = false
 
 func _hit_flash() -> void:
-	if _enemy_hp <= 0:
-		_enemy.visible = false
+	if _enemy_health == null or _enemy_health.is_dead():
 		return
 	var flash: MeshInstance3D = _instance(_sphere(0.82, 8, 5), _m["glow"])
 	flash.position = _enemy.position + Vector3(0, 1.1, 0)
@@ -579,22 +688,36 @@ func _hit_flash() -> void:
 	tween.tween_callback(flash.queue_free)
 
 func _update_enemy(delta: float) -> void:
-	if _enemy == null or _enemy_hp <= 0:
+	if _enemy == null or _enemy_health == null or _enemy_runtime == null or _enemy_definition == null or _player_health == null:
 		return
-	if _telegraph_active:
-		_telegraph_time += delta
-		if _telegraph_time >= 0.9:
-			_telegraph_active = false
-			_telegraph.visible = false
-			_telegraph_time = 0
-			if _player.global_position.distance_to(_enemy.global_position) < 2.7:
-				_player_hp = maxf(0, _player_hp - 12)
-	elif _enemy_cd <= 0:
-		_telegraph_active = true
-		_telegraph_time = 0
-		_enemy_cd = 3.2
+	if _enemy_health.is_dead():
+		if _enemy_death_started:
+			_enemy_death_time += minf(maxf(delta, 0.0), 0.05)
+			if _enemy_death_time >= 0.6:
+				_enemy.visible = false
+				_enemy_death_started = false
+		return
+	var enemy_position: Vector2 = Vector2(_enemy.global_position.x, _enemy.global_position.z)
+	var player_position: Vector2 = Vector2(_player.global_position.x, _player.global_position.z)
+	var outcome: Dictionary = _enemy_runtime.step_lifecycle(delta, _enemy_health.is_alive(), enemy_position, _enemy.rotation.y, _player_health.is_alive(), player_position, _enemy_definition)
+	if bool(outcome.get("entered_telegraph", false)):
 		_telegraph.visible = true
-	_enemy.rotation.y = atan2(_player.global_position.x - _enemy.global_position.x, _player.global_position.z - _enemy.global_position.z)
+		_telegraph.global_position = _ground_point(_enemy_runtime.committed_origin.x, _enemy_runtime.committed_origin.y) + Vector3(0, 0.06, 0)
+		_telegraph.global_rotation.y = _enemy_runtime.committed_yaw
+	if bool(outcome.get("resolve_strike", false)):
+		_telegraph.visible = false
+		if _enemy_runtime.committed_strike_hits_target(player_position, 0.35, false):
+			_player_health.apply_damage(_enemy_definition.damage)
+	if _enemy_runtime.state != EnemyCombatRuntime.State.TELEGRAPHING:
+		_telegraph.visible = false
+	if _enemy_runtime.state == EnemyCombatRuntime.State.CHASING or _enemy_runtime.state == EnemyCombatRuntime.State.RETURNING:
+		var destination: Vector2 = player_position if _enemy_runtime.state == EnemyCombatRuntime.State.CHASING else _enemy_runtime.home_position
+		_enemy_movement.retarget(_nav_grid, destination, true)
+		_enemy_movement.step(delta, _nav_grid)
+		_enemy.global_position = _ground_point(_enemy_movement.position.x, _enemy_movement.position.y)
+		_enemy.rotation.y = _enemy_movement.facing_yaw
+	else:
+		_enemy_movement.stop()
 
 func _random_position() -> Vector3:
 	var p: Vector3 = Vector3(_rng.randf_range(-16.5, 16.5), 0, _rng.randf_range(-15.5, 15.5))

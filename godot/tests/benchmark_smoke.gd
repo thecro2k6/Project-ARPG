@@ -1,5 +1,7 @@
 extends SceneTree
 
+const EnemyCombatRuntime = preload("res://scripts/domain/enemy_combat_runtime.gd")
+
 ## M1/M3 regression smoke: scene composition, click movement, melee and spell damage.
 ## Run: godot --headless --path godot --script res://tests/benchmark_smoke.gd
 
@@ -57,15 +59,22 @@ func _run() -> void:
 		_check(world.get_node_or_null("ClickMarker") is MeshInstance3D, "active movement should expose the destination marker")
 		_check(player.global_position.distance_to(Vector3(2.5, 0.0, 0.0)) < 0.2, "click-to-move should arrive near the requested destination")
 
+		_check(bool(world.call("_select_enemy")), "living enemy should be explicitly selectable")
+		_check(is_equal_approx(float(world.get("_enemy_health").current), 100.0), "selecting a target must not automatically attack")
 		_key(KEY_SPACE, true)
-		await process_frame
 		_key(KEY_SPACE, false)
 		_key(KEY_Q, true)
 		await process_frame
 		_key(KEY_Q, false)
 		await create_timer(0.4).timeout
-		var enemy_health: float = float(world.get("_enemy_hp"))
-		_check(enemy_health < 100.0, "melee and arcane attacks should damage the enemy")
+		var enemy_health: float = float(world.get("_enemy_health").current)
+		_check(enemy_health <= 50.0, "explicit melee and arcane actions should damage the selected enemy")
+		world.call("_apply_enemy_damage", 100.0)
+		_check(world.get("_enemy_health").is_dead(), "lethal combat damage should defeat the enemy")
+		_check(world.get("_enemy_runtime").state == EnemyCombatRuntime.State.DEAD, "lethal combat damage should terminate the enemy lifecycle")
+		_check(not world.get("_target_selection").has_selection(), "defeated enemy should be removed from target selection")
+		await create_timer(0.7).timeout
+		_check(not enemy.visible, "death presentation should hide the enemy after its authored duration")
 		if camera != null:
 			var expected_camera: Vector3 = Vector3(12.5, player.global_position.y + 26.5, 10.0)
 			_check(camera.global_position.distance_to(expected_camera) < 0.8, "camera should smoothly follow the player ground position")
@@ -73,12 +82,12 @@ func _run() -> void:
 			for _edge_frame: int in range(30):
 				world.call("_update_camera", 0.05)
 			_check(absf(camera.global_position.x - 18.0) < 0.1, "camera focus should clamp to the authored zone edge margin")
-		print("M1/M3 smoke: click movement distance %.2f; enemy health %.1f" % [moved, enemy_health])
+		print("M1/M3/M4 smoke: click movement distance %.2f; enemy health before death %.1f" % [moved, enemy_health])
 
-	print("M1 benchmark smoke tests: %d failures" % _failures)
+	print("M1/M3/M4 benchmark smoke tests: %d failures" % _failures)
 	quit(1 if _failures > 0 else 0)
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
-		push_error("M1 smoke failure: " + message)
+		push_error("M1/M3/M4 smoke failure: " + message)

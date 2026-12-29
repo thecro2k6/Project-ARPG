@@ -17,3 +17,8 @@ Place deterministic gameplay rules, value models, transactions and validation he
 - `NavGrid2D` is a deterministic planar grid domain service: authored zone bounds/cell size, obstacle inflation, connected components, stable integer-cost A*, no diagonal corner cutting, click clamping, supercover line-of-sight and path smoothing. It has no SceneTree or physics dependency.
 - `PlanarMovementState` owns cursor-directed movement intent and scalar-speed kinematics. Its active speed is aligned to the current route segment; direction reversals discard opposing momentum, frame delta is bounded, and every candidate segment is checked against the grid.
 - `ZoneNavigationDefinitionResource` carries authored X/Z bounds, grid resolution, agent clearance, click-clamp radius and validated static obstacle footprints. `ZoneDefinitionResource.navigation` is optional for existing M2 content until a zone is given a concrete navigation layout.
+
+- `CombatHealth` is a validated health pool with explicit damage outcome statuses, non-finite/negative damage rejection, bounded current/max health, no implicit healing on max-health reconciliation, and a single alive-to-dead transition.
+- `CombatTargeting` resolves planar cursor/target aim and deterministic circle, sector and capsule hit geometry. Yaw zero faces Godot negative Z.
+- `EnemyCombatRuntime` owns deterministic idle/chase/telegraph/attack/recovery/return/dead transitions. Attack origin, yaw and geometry are committed when telegraphing begins and do not home after commitment.
+- `CombatTargetSelection` stores an explicit stable enemy ID only; selection does not dispatch attacks.

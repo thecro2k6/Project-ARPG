@@ -4,7 +4,7 @@
 
 **Current milestone:** M3 — Navigation and world traversal (**In progress**). M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are **Accepted**.
 
-> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0, M1 and M2 are accepted within their documented scopes; M3 navigation implementation is underway and manual/native acceptance remains incomplete.
+> **Migration status notice:** The remainder of this file contains historical Rust/Bevy implementation and verification notes, primarily from 2026-12-11. Those notes describe the former runtime and must not be interpreted as current Godot implementation status. The approved target is Godot 4.7.2 Standard + statically typed GDScript 2.0. M0, M1 and M2 are accepted within their documented scopes; M3 navigation and M4 combat implementation are underway; both require manual/native acceptance.
 
 ## M3 implementation update — 2026-12-17
 
@@ -18,7 +18,7 @@
 
 - Engine/language: Godot 4.7.2 Standard + GDScript 2.0; Godot .NET/C# is not the target.
 - Art direction: warm fantasy, stylized hand-painted 3D, fixed-angle isometric presentation.
-- Migration state: M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are accepted. M3 is in progress: deterministic 2D grid A*, obstacle inflation, connected-component reachability, click clamping, path smoothing, scalar-speed click-to-move, held retarget throttling, authored benchmark-zone bounds/obstacles and camera edge-clamped follow are implemented. M3 navigation tests pass 53 assertions, 0 failures; M1/M3 scene smoke passes. Native mouse interaction and user acceptance remain pending. M2's combined domain/persistence runner continues to pass 224 assertions, 0 failures. M2 includes stable-ID/catalog validation, Rust-compatible deterministic RNG, typed gameplay save DTOs and a versioned Godot JSON save foundation; Rust RON import is explicitly out of scope. Scene-tree save projection and export/platform persistence verification remain outstanding.
+- Migration state: M0 bootstrap, M1 playable migration benchmark and M2 domain/content/persistence foundation are accepted. M3 is in progress: deterministic 2D grid A*, obstacle inflation, connected-component reachability, click clamping, path smoothing, scalar-speed click-to-move, held retarget throttling, authored benchmark-zone bounds/obstacles and camera edge-clamped follow are implemented. M3 navigation tests pass 53 assertions, 0 failures; native mouse interaction and user acceptance remain pending. M4 is in progress: validated health/damage, explicit stable-ID target selection, planar circle/sector/capsule targeting, committed enemy telegraph lifecycle, leash/return behavior and benchmark scene combat integration are implemented. M4 combat tests pass 56 assertions, 0 failures; integrated scene smoke verifies target selection does not auto-attack, explicit melee/spell damage, lethal death transition and death presentation. Native RMB selection, chase/leash and telegraph readability review remain pending. M2's combined domain/persistence runner continues to pass 224 assertions, 0 failures. M2 includes stable-ID/catalog validation, Rust-compatible deterministic RNG, typed gameplay save DTOs and a versioned Godot JSON save foundation; Rust RON import is explicitly out of scope. Scene-tree save projection and export/platform persistence verification remain outstanding.
 - Legacy Rust/Bevy implementation under /game: retained as a reference during migration; no longer the primary implementation target.
 - Root React/TypeScript/Three.js workbench: remains separate; its long-term disposition is undecided.
 - Asset production: Blender + GLB/glTF and ComfyUI-assisted work where useful; AssetGen remains an independent engine-neutral tool, not a game runtime dependency. No paid asset service is assumed.
@@ -27,7 +27,7 @@
 
 ## Immediate next steps
 
-1. Complete M3 native mouse-input, held-retarget, obstacle-clearance and camera-framing playtests on the GTX 970; resolve findings and record user acceptance before advancing.
+1. Complete M3 and M4 native GTX 970 playtests: click movement/retarget/obstacles/camera, RMB target selection, enemy chase/leash, committed telegraphs and hit/death feedback. Resolve findings and record acceptance.
 2. Continue the feature-by-feature port using `docs/GODOT_MIGRATION_PLAN.md` and `docs/MIGRATION_LEDGER.md`, preserving Rust source as behavioral reference.
 3. Integrate scene/runtime save projection when the player/world runtime and validated content registry are ready; retain export/platform persistence verification as a release gate.
 4. Keep the root workbench separate; defer sustained GTX 970 profiling, renderer selection and production-art refinement to later gates.

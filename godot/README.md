@@ -6,6 +6,7 @@ Godot 4.7.2 Standard / statically typed GDScript 2.0. Godot .NET/C# is excluded.
 
 - M0 bootstrap accepted: native editor/runtime, GTX 970 Vulkan viewport capture, headless import and 50 domain assertions verified.
 - M1 accepted as the playable procedural migration test runtime; the user approved the refined scene on 2026-12-15. It generates its geometry locally with no paid assets or external generation services. This is not production-art approval or sustained performance certification.
+- M4 in progress: validated combat health/damage, explicit target selection, planar attack geometry, committed enemy telegraph lifecycle, chase/leash and benchmark combat integration are implemented; native playtest remains pending.
 - M3 in progress: deterministic 2D grid A*, obstacle inflation, click clamping, path smoothing, click-to-move/held retargeting, scalar movement kinematics, authored zone bounds/obstacles and camera edge-clamped follow are implemented. Native mouse playtest and user acceptance remain pending.
 - M2 domain foundation: stable content IDs, common Resource headers, deterministic validation, fail-closed catalog lookup and Rust-compatible SplitMix64 RNG. Initial persistence infrastructure adds a versioned JSON envelope, strict codec, sequential migration runner, staged save replacement and full-width u64 hex encoding. The combined domain runner passes 224 assertions, 0 failures. Typed gameplay payload v1 and SaveStore typed read/write are implemented; Rust RON import is explicitly out of scope. Seventeen authored Resource families—including boss/attack and transition/checkpoint/location-trigger definitions—are discovered by `ContentResourceLoader` and validated through a cross-catalog graph. Detached restore candidates and revision-checked all-or-nothing domain restore commit are implemented; typed nested DTOs now cover inventory, equipment, campaign and replay; scene/runtime projection remains outstanding.
 - Authoritative navigation, full combat, inventory/progression/campaign runtime systems and scene-tree save/restore projection remain unported; the current M2 persistence layer is a validated domain foundation, not a completed gameplay save/load loop.
@@ -14,7 +15,7 @@ Godot 4.7.2 Standard / statically typed GDScript 2.0. Godot .NET/C# is excluded.
 
 From the repository root: `godot --path godot`
 
-Controls: left mouse button moves; hold and drag to retarget; release continues toward the last valid destination. Space demonstrates the M1 basic strike; Q demonstrates the M1 arcane bolt. These combat actions remain benchmark-only, not the M4 combat port.
+Controls: left mouse button moves; hold and drag to retarget; release continues toward the last valid destination. Right mouse button selects the Guardian without attacking. Space performs a directional melee strike; Q casts Arcane Bolt at the selected target. M4 domain behavior is integrated into the benchmark scene; reusable production combatant scenes and M5 skill lifecycle remain outstanding.
 
 ## Validation
 
