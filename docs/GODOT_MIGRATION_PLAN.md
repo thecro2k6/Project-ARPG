@@ -154,7 +154,7 @@ Delivered in the first M6 implementation slice (2026-12-29):
 - `InventoryPersistence` projects inventory/equipment/next-item-ID into the existing typed M2 `SaveGameState` DTO and restores detached candidates with cross-inventory/equipment ownership validation.
 - Benchmark scene spawns rarity-coded loot after enemy death; LMB selects enemies or clicks drops, F picks the nearest item, I opens the inventory panel, and equip/unequip controls use transactional domain APIs.
 
-**Executed evidence so far:** M6 item/inventory/loot/pickup/save suite passes 99 assertions, 0 failures. Integrated scene smoke verifies encounter drops, rarity-coded visuals, pickup collection, inventory/equipment controls, XP payout, progression panels and typed save/restore alongside M1–M7 behavior. Authored Resource loading and Godot editor import pass.
+**Executed evidence so far:** M6 item/inventory/loot/pickup/save suite passes 102 assertions, 0 failures. Integrated scene smoke verifies encounter drops, rarity-coded visuals, pickup collection, inventory/equipment controls, XP payout, progression panels and typed save/restore alongside M1–M8 behavior. Authored Resource loading and Godot editor import pass.
 
 **Remaining M6 work:** native inventory UI, item selection/equip/unequip, world-drop approach, pickup range and full-inventory feedback require live GTX 970 playtest. Complete manual review before accepting M6.
 
@@ -174,7 +174,21 @@ Delivered in the first M7 implementation slice (2026-12-29):
 **Remaining M7 work:** native review of progression panel layout, attribute/passive interactions, point-state feedback and equipment/passive stat changes. Complete manual acceptance before closing M7.
 
 ### M8 — Campaign and world progression
-Port connected zones, transitions, objectives, encounter lifecycle, checkpoints, death recovery and idempotent rewards.
+**State:** In Progress — authored three-zone campaign topology, deterministic navigation validation, objective DAG, encounter spawn lifecycle, transitions, checkpoints, location triggers, death recovery, idempotent rewards and complete current-state save/load are implemented and integrated. Native UX acceptance remains pending.
+
+Delivered in the first M8 implementation slice (2026-12-29):
+- Authored Eldersong Chapter One campaign with Verdant Meadow, Forgotten Ruins and Crystal Sanctuary, each independently navigable with its own entry point, navigation grid, obstacles, encounters, checkpoints, location triggers and connected transitions.
+- `CampaignCatalog` fail-closed validation for campaign membership, zone navigation, transition source/destination/adjacency, reachable arrival points, checkpoint/location reachability, enemy spawn identity, reward references, objective DAG acyclicity and campaign zone reachability. Navigation grids are returned as detached copies.
+- `CampaignRuntime` implements objective activation/completion and prerequisite ordering, zone visits, objective-gated transitions, checkpoint activation, location discovery, encounter state, spawn-specific objectives, paid-XP reconciliation, idempotent encounter/objective rewards and checkpoint-based death recovery.
+- Encounter spawn IDs derive deterministically from encounter ID and authored spawn count. The benchmark presents multi-spawn encounters as sequential waves; paid spawn IDs are skipped on respawn/load.
+- World-item drops are tagged to their originating zone and remain hidden outside that zone rather than appearing in unrelated areas.
+- `SavedCampaignState` now persists reached locations while retaining backward-compatible reads for older campaign DTOs. `CampaignPersistence` and `InventoryPersistence` integrate campaign restore with the M2 typed save candidate.
+- `GameSaveProjection` captures/restores inventory, equipment, item ID sequence, progression, paid enemy XP, campaign progress, player health and world position as one detached candidate. F5 quick-save and F9 quick-load use the atomic `SaveStore`; R respawns at the active checkpoint.
+- Benchmark scene adds E interaction, zone transitions, checkpoint activation, location discovery, warm-fantasy ruins/crystal placeholder environments, sequential enemy waves and campaign objective HUD.
+
+**Executed evidence so far:** M8 campaign/world suite passes 76 assertions, 0 failures; complete save/runtime suite passes 23 assertions, 0 failures; integrated M1–M8 scene smoke passes 0 failures, including two zone transitions, multi-spawn encounter, checkpoint activation, location discovery, quick-save/load and death recovery. M2–M7 regression suites remain passing. Native mouse/keyboard feel, UI layout and visual review remain pending.
+
+**Remaining M8 work:** native playtest of all three zones, transition and checkpoint markers, objective readability, multi-wave pacing, death recovery and F5/F9 behavior; verify export-target persistence. Uncollected world drops persist across zone changes during a session but are not yet part of the save payload. Complete manual acceptance before M8 closure.
 
 ### M9 — Boss, crafting and replay
 Port boss state machine and committed telegraphs, first-clear rewards, station-gated crafting, Echo replay economy and safe replay persistence/reconstruction.
